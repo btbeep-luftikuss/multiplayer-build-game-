@@ -216,7 +216,7 @@ export class Renderer {
     };
     const farY = hill(-150, curve(3, 5, 1.3), '#bfe8d6', '#a3d6c2', '#7fb7a4', 0.55);
     const midY = hill(-95, curve(0, 4, 2.1), '#a6e2a2', '#86cf8d', '#5aa873', 0.45);
-    const nearY = hill(-55, curve(-3, 2.5, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32);
+    const nearY = hill(-55, curve(1.2, 2.2, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32);
 
     // trees on the hills and bushes along the fence: cartoon sprites (see scenery.js), one draw per layer
     const spriteTex = loadTexture(ASSETS.sprites, () => { for (const m of spriteMats) m.visible = true; });
@@ -226,13 +226,18 @@ export class Renderer {
     const spriteMats = [spriteMat, bushMat];
     this.nightTint.push([bushMat, '#ffffff', '#33405e']);
     const rnd = (() => { let s = 12345; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-    const forest = (z, f, x0, x1, n, h0, h1, mat, kinds = TREES) => {
+    // each stands on its hill (a little down the slope, at most `slope` below the crest) and never lower than
+    // `floor` (the meadow, which would hide its trunk); hills lower than `minTop` get no trees, since the hill
+    // in front would hide the bottom of them
+    const forest = (z, f, x0, x1, n, h0, h1, mat, { kinds = TREES, minTop = -Infinity, floor = -Infinity, slope = 0 } = {}) => {
       const list = [];
       for (let i = 0; i < n; i++) {
         const x = x0 + (x1 - x0) * (i + rnd()) / n;
         const kind = kinds[Math.floor(rnd() * kinds.length)];
         const h = (h0 + (h1 - h0) * rnd()) * (kind === 'pine' || kind === 'poplar' ? 1.15 : 1);
-        list.push({ x, y: f(x) - h * 0.06, z: (rnd() - 0.5) * 0.8, kind, h });
+        const down = slope * rnd();
+        if (f(x) < minTop) continue;
+        list.push({ x, y: Math.max(f(x) - down, floor) - h * 0.04, z: (rnd() - 0.5) * 0.8, kind, h });
       }
       const geos = list.map((t) => spriteGeometry(t.kind, t.h).translate(t.x, t.y, t.z));
       const m = new THREE.Mesh(mergeGeometries(geos), mat);
@@ -240,10 +245,10 @@ export class Renderer {
       m.position.z = z;
       back.add(m);
     };
-    forest(-148.5, farY, -280, 160, 46, 7, 10, spriteMat, ['pine', 'pine', 'oak', 'poplar']);
-    forest(-93.5, midY, -240, 150, 64, 6, 9, spriteMat);
-    forest(-53.5, nearY, -190, 120, 74, 3.6, 5.6, spriteMat);
-    forest(-7.4, () => 0, -60, 64, 44, 1.3, 2.1, bushMat, ['bush']);
+    forest(-148.5, farY, -280, 160, 60, 7, 10, spriteMat, { kinds: ['pine', 'pine', 'oak', 'poplar'], minTop: 2.5, slope: 0.6 });
+    forest(-93.5, midY, -240, 150, 84, 6, 9, spriteMat, { minTop: 0, slope: 0.6 });
+    forest(-53.5, nearY, -190, 120, 74, 3.6, 5.6, spriteMat, { floor: 0, slope: 1.4 });
+    forest(-7.4, () => 0, -60, 64, 44, 1.3, 2.1, bushMat, { kinds: ['bush'] });
     // distant cranes, for the building-site feel, with blinking tip lights
     const craneMat = this.toon('#f2c14e');
     this.blinkers = [];
@@ -268,12 +273,12 @@ export class Renderer {
       rail.position.set(0, y, -6.1);
       back.add(rail);
     }
-    // a meadow between the field and the hills, with mown stripes and a few flowers
+    // a meadow from the field back to the first hill, with mown stripes and a few flowers
     const mt = TX.meadowTexture();
-    mt.repeat.set(700 / 24, 60 / 24);
-    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(700, 60), new THREE.MeshBasicMaterial({ map: mt }));
+    mt.repeat.set(700 / 24, 49 / 24);
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(700, 49), new THREE.MeshBasicMaterial({ map: mt }));
     meadow.rotation.x = -Math.PI / 2;
-    meadow.position.set(0, -0.05, -36);
+    meadow.position.set(0, -0.05, -30.5);
     back.add(meadow);
     this.nightTint.push([meadow.material, '#ffffff', '#2c4a52']);
 
