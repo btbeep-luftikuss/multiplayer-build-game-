@@ -208,49 +208,74 @@ export function backdropTexture() {
   c.width = W; c.height = H;
   const g = c.getContext('2d');
   const r = rng(21);
-  // mountains
-  const peaks = [];
-  for (let x = -100; x < W + 200; x += 150 + r() * 120) peaks.push([x, 210 + r() * 90]);
-  const mg = g.createLinearGradient(0, 120, 0, H);
-  mg.addColorStop(0, '#b3bdee'); mg.addColorStop(1, '#d6e0f7');
-  g.fillStyle = mg;
-  g.beginPath(); g.moveTo(-100, H);
-  for (let i = 0; i < peaks.length; i++) {
-    const [x, y] = peaks[i];
-    const nx = peaks[i + 1] ? peaks[i + 1][0] : x + 200;
-    g.lineTo(x, y); g.lineTo((x + nx) / 2, y + 90 + r() * 40);
-  }
-  g.lineTo(W + 200, H); g.closePath(); g.fill();
-  g.fillStyle = '#ffffff';
-  for (const [x, y] of peaks) {
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x - 34, y + 40); g.lineTo(x - 14, y + 34); g.lineTo(x, y + 46); g.lineTo(x + 16, y + 32); g.lineTo(x + 34, y + 40); g.closePath(); g.fill();
-  }
-  // the city
-  const pastel = ['#f7c6c7', '#c6dcf7', '#f7e3b0', '#cbe8c4', '#e0cff2', '#f6d3b8', '#bfe4ea'];
-  let x = 0;
-  while (x < W) {
-    const w = 30 + r() * 50, h = 40 + r() * 90;
-    const top = H - 110 - h;
-    const color = pastel[Math.floor(r() * pastel.length)];
-    g.fillStyle = color; g.fillRect(x, top, w, h + 110);
-    g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(x + w - 8, top, 8, h + 110);
-    // windows
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    for (let wy = top + 12; wy < H - 120; wy += 18) for (let wx = x + 8; wx < x + w - 14; wx += 14) if (r() > 0.25) g.fillRect(wx, wy, 7, 9);
-    // a roof thing now and then
-    if (r() < 0.3) { g.fillStyle = '#8a8fb0'; g.fillRect(x + w / 2 - 2, top - 26, 4, 26); }
-    else if (r() < 0.3) { g.fillStyle = '#b07a4f'; g.fillRect(x + 10, top - 16, 18, 16); }
-    x += w + 2 + r() * 8;
-  }
-  // far green hills in front of the city
-  g.fillStyle = '#a9dcb8';
-  g.beginPath(); g.moveTo(0, H);
-  for (let hx = 0; hx <= W; hx += 16) g.lineTo(hx, H - 95 + Math.sin(hx / 90) * 18 + Math.sin(hx / 37) * 6);
-  g.lineTo(W, H); g.closePath(); g.fill();
+  // cartoon mountains: two ranges, each peak lit on the left and in shade on the right, with snow caps and
+  // a soft ink outline (the city in front of them is a picture of its own: see scenery.js)
+  g.lineJoin = 'round';
+  const range = (base, hmin, hmax, step, lit, dark, ink, snow) => {
+    const peaks = [];
+    for (let x = -120; x < W + 240; x += step * (0.75 + r() * 0.6)) peaks.push([x, base - hmin - r() * (hmax - hmin), step * (0.55 + r() * 0.3)]);
+    for (const [x, y, hw] of peaks) {
+      const lx = x - hw, rx = x + hw * (0.9 + r() * 0.3);
+      g.beginPath(); g.moveTo(lx, H); g.lineTo(lx + hw * 0.15, base); g.lineTo(x, y); g.lineTo(rx - hw * 0.1, base); g.lineTo(rx, H); g.closePath();
+      g.fillStyle = lit; g.fill();
+      g.save(); g.clip();
+      g.fillStyle = dark;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + hw * 0.08, H); g.lineTo(rx + 20, H); g.lineTo(rx + 20, y); g.closePath(); g.fill();
+      if (snow && base - y > 90) {
+        const sy = y + (base - y) * 0.32;
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x - hw * 0.4, sy);
+        for (let k = 1; k <= 4; k++) g.lineTo(x - hw * 0.4 + (hw * 0.8 * k) / 4, sy + (k % 2 ? 10 : -4));
+        g.closePath(); g.fill();
+        g.fillStyle = '#dfe6ff';
+        g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x + hw * 0.08, sy + 6); g.lineTo(x + hw * 0.4, sy + 6); g.closePath(); g.fill();
+      }
+      g.restore();
+      g.strokeStyle = ink; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(lx + hw * 0.15, base); g.lineTo(x, y); g.lineTo(rx - hw * 0.1, base); g.stroke();
+    }
+  };
+  range(420, 110, 200, 240, '#b9c3f0', '#9ea8e0', '#8089c9', true);
+  range(478, 60, 120, 170, '#a9cfe6', '#8fbad8', '#6f9cc0', false);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   cache.set('backdrop', t);
+  return t;
+}
+
+// the meadow between the field and the hills: mown stripes, a few flowers
+export function meadowTexture() {
+  if (cache.has('meadow')) return cache.get('meadow');
+  const [c, g] = canvas(256);
+  const r = rng(31);
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#7fd06b' : '#8bd875'; g.fillRect(0, i * 32, 256, 32); }
+  for (let i = 0; i < 300; i++) { g.fillStyle = r() < 0.5 ? '#72c35e' : '#97df80'; g.fillRect(r() * 256, r() * 256, 2, 5); }
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = ['#ffffff', '#ffe066', '#ff9ec7', '#c8a8ff'][i % 4];
+    g.beginPath(); g.arc(r() * 256, r() * 256, 2.2, 0, Math.PI * 2); g.fill();
+  }
+  const t = finish(c);
+  t.anisotropy = 8;
+  cache.set('meadow', t);
+  return t;
+}
+
+// cartoon sun rays (they turn slowly behind the sun)
+export function sunRaysTexture() {
+  if (cache.has('rays')) return cache.get('rays');
+  const [c, g] = canvas(256);
+  g.translate(128, 128);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const grad = g.createRadialGradient(0, 0, 20, 0, 0, 128);
+    grad.addColorStop(0, 'rgba(255,236,140,0.55)'); grad.addColorStop(1, 'rgba(255,236,140,0)');
+    g.fillStyle = grad;
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 128, a - 0.09, a + 0.09); g.closePath(); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  cache.set('rays', t);
   return t;
 }
 

@@ -109,6 +109,7 @@ To try it on one computer without phones, open `http://localhost:8080/?local` (t
 - `src/sim/sim.js`: the physics, on [planck.js](https://piqnt.com/planck.js/) (a JavaScript Box2D). Claws are dynamic bodies on rope joints from kinematic trolleys; a grip is a revolute joint with a torque-limited motor (so heavy, off-centre loads slip); a little gyro keeps claws upright.
 - `src/sim/game.js`: rounds, the clock, the final check, power-ups, refills, players coming and going.
 - `src/host/`: the TV: [three.js](https://threejs.org/) cartoon rendering of the 2D world (toon shading, outlines), the on-screen display, and synthesized sound (no audio files).
+- `src/assets/` and `src/host/scenery.js`: the scenery behind the field (the city skyline, with its lit windows for Lights Out, and the trees, bushes and clouds), cartoon pictures made with AssetForge by the scripts in `tools/scenery/` (see the README there). `npm run build` copies them to `docs/assets/`.
 - `src/phone/`: the controller.
 - `src/net/net.js`: [PeerJS](https://peerjs.com/) rooms (the TV hosts, phones connect), plus a same-computer mode for testing.
 - `src/shared/pieces.js`: all the pieces, materials and kits.

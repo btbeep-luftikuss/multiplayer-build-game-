@@ -1,10 +1,11 @@
 // The TV picture (three.js). The physics is flat (x, y); everything is drawn as chunky 3D toys
 // seen from the front, a little from above and to the side, with cartoon shading and outlines.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHAPES, MATERIALS, PIECES, outlineOf, extentsOf } from '../shared/pieces.js';
 import { LAYOUT, CLAW } from '../sim/sim.js';
 import * as TX from './textures.js';
+import { ASSETS, CITY, TREES, CLOUDS, loadTexture, spriteGeometry } from './scenery.js';
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
 const INK = '#1e1533';       // outline colour
@@ -143,65 +144,106 @@ export class Renderer {
   // ---------- the scenery that never changes ----------
 
   buildSky() {
+    // the sky: a deep cartoon blue fading to a warm horizon
     const c = document.createElement('canvas');
     c.width = 4; c.height = 256;
     const g = c.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#3fa4ff'); grad.addColorStop(0.5, '#93d2ff'); grad.addColorStop(0.85, '#d6efff'); grad.addColorStop(1, '#fff0d4');
+    grad.addColorStop(0, '#2f93f3'); grad.addColorStop(0.45, '#79c4ff'); grad.addColorStop(0.82, '#cdeeff'); grad.addColorStop(1, '#fff0d4');
     g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
     const sky = new THREE.CanvasTexture(c);
     sky.colorSpace = THREE.SRGBColorSpace;
     this.scene.background = sky;
     this.daySky = sky;
+    // haze: far-off things fade a little towards the horizon colour (it follows the camera: see updateCamera,
+    // and starts behind the field, so the play area is never hazy)
+    this.scene.fog = new THREE.Fog('#d3ecfb', 80, 700);
 
     const back = new THREE.Group();
     const flat = (color, opts = {}) => new THREE.MeshBasicMaterial({ color, ...opts });
+    this.nightTint = [];     // [material, day colour, night colour]: what dims when the lights go out
 
-    // the far backdrop, painted: snowy mountains and a pastel city skyline
+    // the far mountains, painted
     const bd = new THREE.Mesh(new THREE.PlaneGeometry(900, 120), new THREE.MeshBasicMaterial({ map: TX.backdropTexture(), transparent: true, depthWrite: false }));
     bd.position.set(0, 35, -240);
     back.add(bd);
 
-    // the sun, with a soft glow
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ map: TX.glowTexture(), transparent: true, depthWrite: false }));
-    glow.position.set(70, 62, -235);
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(8, 40), flat('#fff3a6'));
-    sun.position.set(70, 62, -234);
-    back.add(glow, sun);
+    // the sun: a cartoon disc with a rim, a soft glow and slowly turning rays
+    const rays = this.sunRays = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), new THREE.MeshBasicMaterial({ map: TX.sunRaysTexture(), transparent: true, depthWrite: false, fog: false }));
+    rays.position.set(70, 62, -236);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), new THREE.MeshBasicMaterial({ map: TX.glowTexture(), transparent: true, depthWrite: false, fog: false }));
+    glow.position.set(70, 62, -235.5);
+    const rim = new THREE.Mesh(new THREE.CircleGeometry(8.8, 48), flat('#ffb53b', { fog: false }));
+    rim.position.set(70, 62, -234.6);
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(8, 48), flat('#ffe766', { fog: false }));
+    sun.position.set(70, 62, -234.5);
+    back.add(rays, glow, rim, sun);
 
-    // rolling hills in two layers (bluer far away), the nearer one dotted with trees
-    const hill = (z, base, amp, color, seed) => {
-      const pts = [new THREE.Vector2(-320, -30)];
-      for (let x = -320; x <= 320; x += 8) pts.push(new THREE.Vector2(x, base + amp * (Math.sin(x / 37 + seed) * 0.6 + Math.sin(x / 13 + seed * 2) * 0.25 + Math.sin(x / 71 + seed * 3) * 0.5)));
-      pts.push(new THREE.Vector2(320, -30));
-      const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), flat(color));
+    // the city: a picture (see scenery.js), and its lit windows, added on top after dark
+    const CS = 0.72;   // the picture is in metres; drawn a little smaller, so it reads as far away
+    const cityGeo = new THREE.PlaneGeometry(CITY.w * CS, CITY.h * CS);
+    const cityMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, visible: false });
+    cityMat.map = loadTexture(ASSETS.city, () => { cityMat.visible = true; });
+    const city = new THREE.Mesh(cityGeo, cityMat);
+    city.position.set(CITY.x * CS - 30, CITY.base * CS - 2 + CITY.h * CS / 2, -205);
+    const lightsMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, visible: false });
+    lightsMat.map = loadTexture(ASSETS.cityLights, () => { this.cityLightsReady = true; lightsMat.visible = !!this.isNight; });
+    this.cityLights = new THREE.Mesh(cityGeo, lightsMat);
+    this.cityLights.position.copy(city.position).add(new THREE.Vector3(0, 0, 0.3));
+    this.cityLights.renderOrder = 5;   // after the night veil, so the windows shine through it
+    back.add(city, this.cityLights);
+
+    // rolling hills in three layers (paler far away), lighter along the top, with an ink line on the crest
+    const curve = (base, amp, seed) => (x) => base + amp * (Math.sin(x / 37 + seed) * 0.6 + Math.sin(x / 13 + seed * 2) * 0.25 + Math.sin(x / 71 + seed * 3) * 0.5);
+    const strip = (f, rows) => {
+      const xs = [];
+      for (let x = -330; x <= 330; x += 5) xs.push(x);
+      const pos = [], col = [], idx = [], cc = new THREE.Color(), R = rows.length;
+      for (const x of xs) for (const [dy, color] of rows) { pos.push(x, dy === null ? -30 : f(x) + dy, 0); cc.set(color); col.push(cc.r, cc.g, cc.b); }
+      for (let i = 0; i < xs.length - 1; i++) for (let r = 0; r < R - 1; r++) { const a = i * R + r, c2 = a + R; idx.push(a, a + 1, c2, a + 1, c2 + 1, c2); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      return geo;
+    };
+    const hill = (z, f, top, low, ink, line) => {
+      const m = new THREE.Mesh(strip(f, [[0, top], [-9, low], [null, low]]), new THREE.MeshBasicMaterial({ vertexColors: true }));
+      const crest = new THREE.Mesh(strip(f, [[line * 0.5, ink], [-line * 0.5, ink]]), new THREE.MeshBasicMaterial({ vertexColors: true }));
+      m.position.z = z; crest.position.z = z + 0.05;
+      back.add(m, crest);
+      return f;
+    };
+    const farY = hill(-150, curve(3, 5, 1.3), '#bfe8d6', '#a3d6c2', '#7fb7a4', 0.55);
+    const midY = hill(-95, curve(0, 4, 2.1), '#a6e2a2', '#86cf8d', '#5aa873', 0.45);
+    const nearY = hill(-55, curve(-3, 2.5, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32);
+
+    // trees on the hills and bushes along the fence: cartoon sprites (see scenery.js), one draw per layer
+    const spriteTex = loadTexture(ASSETS.sprites, () => { for (const m of spriteMats) m.visible = true; });
+    // cut-outs (not see-through blending), so they hide what is behind them, the city's night windows included
+    const spriteMat = new THREE.MeshBasicMaterial({ map: spriteTex, alphaTest: 0.5, alphaToCoverage: true, visible: false });
+    const bushMat = spriteMat.clone();
+    const spriteMats = [spriteMat, bushMat];
+    this.nightTint.push([bushMat, '#ffffff', '#33405e']);
+    const rnd = (() => { let s = 12345; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
+    const forest = (z, f, x0, x1, n, h0, h1, mat, kinds = TREES) => {
+      const list = [];
+      for (let i = 0; i < n; i++) {
+        const x = x0 + (x1 - x0) * (i + rnd()) / n;
+        const kind = kinds[Math.floor(rnd() * kinds.length)];
+        const h = (h0 + (h1 - h0) * rnd()) * (kind === 'pine' || kind === 'poplar' ? 1.15 : 1);
+        list.push({ x, y: f(x) - h * 0.06, z: (rnd() - 0.5) * 0.8, kind, h });
+      }
+      const geos = list.map((t) => spriteGeometry(t.kind, t.h).translate(t.x, t.y, t.z));
+      const m = new THREE.Mesh(mergeGeometries(geos), mat);
+      for (const gg of geos) gg.dispose();
       m.position.z = z;
       back.add(m);
-      return (x) => base + amp * (Math.sin(x / 37 + seed) * 0.6 + Math.sin(x / 13 + seed * 2) * 0.25 + Math.sin(x / 71 + seed * 3) * 0.5);
     };
-    hill(-150, 3, 5, '#b4dfd0', 1.3);
-    const midY = hill(-95, 0, 4, '#9ed6ad', 2.1);
-    const nearY = hill(-55, -3, 2.5, '#88cd95', 0.4);
-    // trees: round toon crowns on little trunks (instanced: one draw call each)
-    const N = 90;
-    const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), this.toon('#ffffff'), N);
-    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.35, 1, 6), this.toon('#8a5a36'), N);
-    const greens = ['#5cb877', '#6cc485', '#52ad70', '#78cc8c', '#5fb88a'];
-    const col = new THREE.Color();
-    for (let i = 0; i < N; i++) {
-      const near = i % 3 !== 0;
-      const z = near ? -55 + 1 : -95 + 1;
-      const x = -240 + ((i * 97) % 480) + Math.sin(i * 7.3) * 6;
-      const y = (near ? nearY(x) : midY(x)) - 0.8;
-      const s = (near ? 1.5 : 2.2) * (0.8 + ((i * 37) % 10) / 20);
-      tmpM.compose(tmpP.set(x, y + s * 1.6, z), tmpQ.identity(), tmpS.set(s, s * 1.15, s));
-      crowns.setMatrixAt(i, tmpM);
-      crowns.setColorAt(i, col.set(greens[i % greens.length]));
-      tmpM.compose(tmpP.set(x, y + s * 0.5, z - 0.3), tmpQ.identity(), tmpS.set(s * 0.5, s, s * 0.5));
-      trunks.setMatrixAt(i, tmpM);
-    }
-    back.add(crowns, trunks);
-
+    forest(-148.5, farY, -280, 160, 46, 7, 10, spriteMat, ['pine', 'pine', 'oak', 'poplar']);
+    forest(-93.5, midY, -240, 150, 64, 6, 9, spriteMat);
+    forest(-53.5, nearY, -190, 120, 74, 3.6, 5.6, spriteMat);
+    forest(-7.4, () => 0, -60, 64, 44, 1.3, 2.1, bushMat, ['bush']);
     // distant cranes, for the building-site feel, with blinking tip lights
     const craneMat = this.toon('#f2c14e');
     this.blinkers = [];
@@ -217,7 +259,7 @@ export class Renderer {
       back.add(crane);
     }
 
-    // a fence and bushes along the back of the field
+    // a fence along the back of the field (the bushes behind it are sprites: above)
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.25, 1.4, 0.25), this.toon('#fff4e0'), 60);
     for (let i = 0; i < 60; i++) { tmpM.compose(tmpP.set(-59 + i * 2, 0.7, -6.2), tmpQ.identity(), tmpS.set(1, 1, 1)); posts.setMatrixAt(i, tmpM); }
     back.add(posts);
@@ -226,36 +268,23 @@ export class Renderer {
       rail.position.set(0, y, -6.1);
       back.add(rail);
     }
-    const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), this.toon('#ffffff'), 40);
-    for (let i = 0; i < 40; i++) {
-      const s = 0.8 + ((i * 13) % 7) / 8;
-      tmpM.compose(tmpP.set(-60 + i * 3.1 + Math.sin(i) * 0.8, s * 0.5, -7.2), tmpQ.identity(), tmpS.set(s * 1.3, s, s));
-      bushes.setMatrixAt(i, tmpM);
-      bushes.setColorAt(i, col.set(greens[(i + 2) % greens.length]));
-    }
-    back.add(bushes);
-    // a meadow between the field and the hills
-    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(700, 60), flat('#7fd06b'));
+    // a meadow between the field and the hills, with mown stripes and a few flowers
+    const mt = TX.meadowTexture();
+    mt.repeat.set(700 / 24, 60 / 24);
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(700, 60), new THREE.MeshBasicMaterial({ map: mt }));
     meadow.rotation.x = -Math.PI / 2;
     meadow.position.set(0, -0.05, -36);
     back.add(meadow);
-    this.meadow = meadow;
+    this.nightTint.push([meadow.material, '#ffffff', '#2c4a52']);
 
-    // clouds
+    // clouds: cartoon sprites drifting along (moved every frame in update)
     this.clouds = [];
-    const cloudMat = this.toon('#ffffff');
+    const cloudGeos = CLOUDS.map((k) => spriteGeometry(k, 1, true));
     for (let i = 0; i < 12; i++) {
-      const cloud = new THREE.Group();
-      const n = 4 + (i % 3);
-      for (let k = 0; k < n; k++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), cloudMat);
-        const r = 1.4 + ((k * 31 + i * 7) % 10) / 7;
-        puff.position.set(k * 2.1 - n, (k === 1 || k === 2 ? 0.9 : 0) + Math.sin(k * 1.7) * 0.3, (k % 2) * 0.6);
-        puff.scale.setScalar(r);
-        cloud.add(puff);
-      }
-      cloud.position.set(-120 + i * 21, 26 + (i * 17) % 22, -70 - (i % 3) * 18);
-      cloud.scale.set(1.7, 0.85, 1);
+      const cloud = new THREE.Mesh(cloudGeos[i % cloudGeos.length], spriteMat);
+      const s = 7 + ((i * 7) % 5);
+      cloud.scale.set(s, s, 1);
+      cloud.position.set(-120 + i * 21, 27 + (i * 17) % 22, -70 - (i % 3) * 18);
       this.clouds.push(cloud);
       back.add(cloud);
     }
@@ -455,9 +484,9 @@ export class Renderer {
   // night (Lights Out): a starry sky, dim moonlight and a dark veil over the scenery
   setNight(on) {
     if (on && !this.night) {
-      const veil = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1200), new THREE.MeshBasicMaterial({ color: '#0b0f26', transparent: true, opacity: 0.8, depthWrite: false }));
+      const veil = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1200), new THREE.MeshBasicMaterial({ color: '#0b0f26', transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
       veil.position.set(0, 0, -45);
-      const moon = new THREE.Mesh(new THREE.CircleGeometry(5, 40), new THREE.MeshBasicMaterial({ color: '#f4f1d0' }));
+      const moon = new THREE.Mesh(new THREE.CircleGeometry(5, 40), new THREE.MeshBasicMaterial({ color: '#f4f1d0', fog: false }));
       moon.position.set(-60, 55, -44);
       this.night = new THREE.Group();
       this.night.add(veil, moon);
@@ -466,7 +495,9 @@ export class Renderer {
     if (this.night) this.night.visible = on;
     this.isNight = on;
     this.scene.background = on ? TX.nightSkyTexture() : this.daySky;
-    this.meadow.material.color.set(on ? '#1f3b2c' : '#7fd06b');
+    for (const [mat, day, night] of this.nightTint) mat.color.set(on ? night : day);
+    this.cityLights.material.visible = on && !!this.cityLightsReady;
+    this.scene.fog.color.set(on ? '#121733' : '#d3ecfb');
     this.hemi.intensity = on ? 0.16 : 1.25;
     this.sunLight.intensity = on ? 0.35 : 2.1;
     this.sunLight.color.set(on ? '#9fb4ff' : '#fff3df');
@@ -1075,6 +1106,7 @@ export class Renderer {
       b.children[0].rotation.z = -f; b.children[1].rotation.z = f;
     }
     for (const l of this.blinkers) l.visible = Math.sin(this.time * 3) > 0;
+    this.sunRays.rotation.z = this.time * 0.05;
     this.updateParticles(dt);
     this.updateCamera(dt, game);
   }
@@ -1262,6 +1294,8 @@ export class Renderer {
     );
     this.camera.lookAt(c.cx + Math.sin(yaw) * 0.0, c.cy, 0);
     this.camera.far = c.dist + 400;
+    this.scene.fog.near = c.dist + 12;
+    this.scene.fog.far = c.dist + 540;
     const el = this.renderer.domElement;
     const W = el.clientWidth || 1, H = el.clientHeight || 1;
     if (this.insetNow > 0.002) this.camera.setViewOffset(W, H, -this.insetNow * W / 2, 0, W, H);

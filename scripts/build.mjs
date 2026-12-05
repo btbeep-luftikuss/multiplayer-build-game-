@@ -26,12 +26,19 @@ export function writeIndex(version) {
   fs.writeFileSync('docs/404.html', '<!doctype html><meta charset="utf-8"><title>Claw Inc.</title><script>location.replace(location.pathname.replace(/[^/]*$/, "") + location.search)</script>');
 }
 
+// the scenery pictures (src/assets: made with AssetForge, see tools/scenery/) go next to the page
+export function copyAssets() {
+  fs.mkdirSync('docs/assets', { recursive: true });
+  for (const f of fs.readdirSync('src/assets')) fs.copyFileSync(`src/assets/${f}`, `docs/assets/${f}`);
+}
+
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   fs.mkdirSync('docs', { recursive: true });
   for (const e of entries) await esbuild.build({ ...options, ...e });
   const hash = crypto.createHash('sha1');
   for (const e of entries) hash.update(fs.readFileSync(e.outfile));
   writeIndex(hash.digest('hex').slice(0, 10));
+  copyAssets();
   fs.writeFileSync('docs/.nojekyll', '');
   console.log('built docs/');
 }
