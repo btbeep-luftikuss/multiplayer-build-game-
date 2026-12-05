@@ -79,6 +79,7 @@ export class Hud {
         <div class="levels-box">
           <div class="level-grid"></div>
           <div class="level-info"></div>
+          <button class="gallery-btn">🏆 Record builds</button>
         </div>
         <h2>Players <span class="count"></span></h2>
         <ul class="players"></ul>
@@ -120,6 +121,7 @@ export class Hud {
     $('.start', this.lobby).onclick = () => actions.start();
     $('.as-controller', this.lobby).onclick = () => actions.menu('controller');
     for (const b of this.lobby.querySelectorAll('.tabs button')) b.onclick = () => actions.mode(b.dataset.mode);
+    $('.gallery-btn', this.lobby).onclick = () => actions.gallery();
     $('#menu-btn', root).onclick = () => this.toggleMenu();
     this.menu.addEventListener('click', (ev) => {
       const act = ev.target?.dataset?.act;
@@ -309,7 +311,7 @@ export class Hud {
       $('.count', this.lobby).textContent = `${players.length}/8`;
       $('.start', this.lobby).disabled = players.length === 0;
     }
-    const lvKey = JSON.stringify([game.mode, game.levelId, game.progress, game.activeCount, game.level && game.level.mods]);
+    const lvKey = JSON.stringify([game.mode, game.levelId, game.progress, game.activeCount, game.level && game.level.mods, this.gallery?.count]);
     if (lvKey !== this.lastLevelsKey) {
       this.lastLevelsKey = lvKey;
       this.renderLevels(game);
@@ -355,6 +357,8 @@ export class Hud {
       card(l.id, l, l.id > game.progress.unlocked, !!pr?.done, pr?.best ?? null);
     }
     card('remix', REMIX, !game.remixUnlocked, game.progress.remix.wins > 0, game.progress.remix.best);
+    const kept = this.gallery ? this.gallery.count : 0;
+    $('.gallery-btn', this.lobby).textContent = `🏆 Record builds${kept ? ` (${kept})` : ''}`;
     const lv = game.level;
     const pr = game.levelId === 'remix' ? null : game.progress.levels[game.levelId];
     $('.level-info', this.lobby).innerHTML = `<div class="t">${lv.icon} ${game.levelId === 'remix' ? `Endless Remix <span class="small">(${game.progress.remix.wins} won)</span>` : `Level ${game.levelId}: ${esc(lv.name)}`}</div>` +
@@ -370,6 +374,7 @@ export class Hud {
     $('.verdict', R).innerHTML = lvl ? (res.success ? 'LEVEL COMPLETE!' : 'LEVEL FAILED') : res.success ? 'THE TOWER STANDS!' : res.height < 0.5 ? 'NO TOWER…' : 'NOT TALL ENOUGH';
     $('.level-line', R).innerHTML = !lvl ? '' : `${lvl.icon} ${lvl.id === 'remix' ? 'Endless Remix' : 'Level ' + lvl.id}: ${esc(lvl.name)}` +
       (res.success ? ` · in <b>${fmtTime(lvl.time)}</b>${res.newBest ? ' <span class="best">New best!</span>' : ''}` : '') +
+      (res.success && this.gallery?.saved(res) ? '<div class="saved">📸 This tower is now in the record builds gallery</div>' : '') +
       (res.unlocked ? `<div class="unlock">🔓 ${res.unlocked === 'remix' ? 'Endless Remix' : 'Level ' + res.unlocked}${res.remixOpen ? ' and the Endless Remix' : ''} unlocked!</div>` : '') +
       (res.allDone ? '<div class="unlock">🏆 Every level beaten! Try the Endless Remix next</div>' : '');
     const btns = $('.buttons', R);

@@ -171,6 +171,7 @@ function onStatus(s) {
   $('#pad .inventory').classList.toggle('busy', !!s.sb);
   if (s.ph !== 'result') { result = null; resultHidden = false; }
   if (!prev || prev.ph !== s.ph || prev.ld !== s.ld || prev.free !== s.free || prev.lv !== s.lv) { renderLeaderBar(); renderCards(); renderOverlay(); }
+  else if (prev.gl !== s.gl) renderLeaderBar();
 }
 
 function meter(sel, v) {
@@ -311,7 +312,9 @@ let resultHidden = false; // the results were put away to smash the tower
 function renderLeaderBar() {
   const bar = $('#pad .leader-bar');
   if (!st) { bar.innerHTML = ''; return; }
-  if (st.ph === 'lobby') {
+  if (st.ph === 'lobby' && st.gl && st.ld) {
+    bar.innerHTML = '<div class="lvname">🏆 Record builds on the TV</div><button data-bar="gprev">◀</button><button data-bar="gnext">▶</button><button class="settings" data-bar="gclose">✕ Close</button>';
+  } else if (st.ph === 'lobby') {
     const what = st.md === 'levels' && st.lv ? `<div class="lvname">${esc(st.lv)}</div>` : '';
     bar.innerHTML = what + (st.ld
       ? `<button class="start">▶ START</button><button class="settings">⚙ ${st.md === 'levels' ? 'Levels' : 'Settings'}</button>`
@@ -321,6 +324,9 @@ function renderLeaderBar() {
   } else bar.innerHTML = '';
   bar.querySelector('[data-bar=results]')?.addEventListener('click', () => { resultHidden = false; renderOverlay(); renderLeaderBar(); });
   bar.querySelector('[data-bar=again]')?.addEventListener('click', () => send({ t: 'start' }));
+  bar.querySelector('[data-bar=gprev]')?.addEventListener('click', () => send({ t: 'gallery', step: -1 }));
+  bar.querySelector('[data-bar=gnext]')?.addEventListener('click', () => send({ t: 'gallery', step: 1 }));
+  bar.querySelector('[data-bar=gclose]')?.addEventListener('click', () => send({ t: 'gallery', on: false }));
   bar.querySelector('.start')?.addEventListener('click', () => send({ t: 'start' }));
   bar.querySelector('.settings')?.addEventListener('click', () => { settingsOpen = true; renderOverlay(); });
 }
@@ -352,7 +358,7 @@ function renderOverlay() {
         const locked = l.id > lvInfo.unlocked;
         return `<button class="lv ${lvInfo.level === l.id ? 'sel' : ''} ${l.done ? 'done' : ''}" ${locked ? 'disabled' : ''} data-level="${l.id}"><b>${l.id}</b> ${locked ? '🔒' : l.icon} ${esc(l.name)}${l.done ? ` <span class="best">✓ ${l.best !== null ? fmtTime(l.best) : ''}</span>` : ''}</button>`;
       }).join('') + `<button class="lv ${lvInfo.level === 'remix' ? 'sel' : ''}" ${lvInfo.remix ? '' : 'disabled'} data-level="remix">${lvInfo.remix ? '🎲' : '🔒'} Endless Remix${lvInfo.remix ? ` <span class="best">${lvInfo.remixWins} won</span>` : ` <span class="best">beat Level ${REMIX_AFTER}</span>`}</button></div>`;
-      html += '<button class="big" data-act="close">Done</button>';
+      html += '<button data-act="gallery">🏆 Show the record builds on the TV</button><button class="big" data-act="close">Done</button>';
     } else html += '<h2>Settings</h2>' + Object.entries(SETTINGS).map(([k, s]) => `<div class="setting"><div class="t">${s.title}</div><div class="opts">${s.opts.map((v) => `<button class="${cfg[k] === v ? 'sel' : ''}" data-set="${k}" data-val='${JSON.stringify(v)}'>${s.show(v)}</button>`).join('')}</div></div>`).join('') + '<button class="big" data-act="close">Done</button>';
   } else if (st?.ph === 'result' && result && result.lv && !resultHidden) {
     const L = result.lv;
@@ -395,6 +401,7 @@ $('#overlay').addEventListener('click', (e) => {
     case 'next': send({ t: 'next' }); break;
     case 'code': link?.close(); link = null; me = null; connState = 'idle'; menuOpen = false; renderOverlay(); show('join'); break;
     case 'close': settingsOpen = false; menuOpen = false; renderOverlay(); break;
+    case 'gallery': send({ t: 'gallery', on: true }); settingsOpen = false; renderOverlay(); break;
     case 'again': send({ t: 'start' }); break;
     case 'lobby': send({ t: 'lobby' }); break;
     case 'hide': resultHidden = true; send({ t: 'smash', on: true }); renderOverlay(); renderLeaderBar(); break;

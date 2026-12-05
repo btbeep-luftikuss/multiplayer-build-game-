@@ -933,6 +933,27 @@ export class Sim {
   // ---------- the tower ----------
 
   // everything standing on the build pad (directly or on other pieces), not held, not flying
+  // the tower as it stands, for the gallery of record builds: each piece (type, x, y, angle) and the
+  // outline of what it was built on (the pad, which differs from level to level), all in metres
+  snapshot() {
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    const pieces = [...this.tower.set].filter((p) => !p.dead).map((p) => { const q = p.body.getPosition(); return [p.type, r3(q.x), r3(q.y), r3(p.body.getAngle())]; });
+    const pads = [];
+    for (const pb of this.padBodies) {
+      for (let f = pb.body.getFixtureList(); f; f = f.getNext()) {
+        const sh = f.getShape();
+        if (sh.getType() !== 'polygon') continue;
+        pads.push({ k: pb.kind, pts: sh.m_vertices.map((v) => { const w = pb.body.getWorldPoint(v); return [r3(w.x), r3(w.y)]; }) });
+      }
+    }
+    // what holds a tilting slab or a jelly pad up
+    for (const b of [this.pivot, this.tub]) if (b) pads.push({ k: 'base', pts: [[-b.hw, 0], [b.hw, 0], [b.hw, r3(b.h)], [-b.hw, r3(b.h)]] });
+    return {
+      pieces, pads, padTop: r3(this.padTop), finish: r3(this.finishY), height: r3(this.tower.height),
+      ground: r3(this.layout.groundHalf), gap: this.mods.bridge ? r3(this.split) : 0, mods: Object.keys(this.mods),
+    };
+  }
+
   measureTower() {
     const set = new Set();
     const queue = [];

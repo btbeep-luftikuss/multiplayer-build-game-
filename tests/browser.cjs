@@ -116,6 +116,41 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await tv.screenshot({ path: path.join(out, 'tv-levels.png') });
   ok(await tv.evaluate(() => window.__claw.game.level.name === 'Endless Remix'), 'every level loads and plays on the TV, hazards and all');
 
+  // the gallery of record builds: a won level keeps its tower; the leader shows it on the TV from their phone
+  const won = await tv.evaluate(() => {
+    const g = window.__claw.game;
+    g.toLobby(); g.setLevel(1); g.startRound();
+    for (let i = 0; i < 200; i++) g.step();
+    for (let i = 0; i < 9; i++) g.sim.createPiece('stone-cube', 0, 0, g.sim.padTop + 0.5 + i, 0);
+    for (let i = 0; i < 60 * 30 && g.phase !== 'result'; i++) g.step();
+    return !!g.result?.success;
+  });
+  await sleep(2400);
+  const saved = await tv.evaluate(() => (JSON.parse(localStorage.getItem('claw-records') || '{}')['1'] || {}).pieces?.length || 0);
+  ok(won && saved === 9, `a won level's tower is kept on the TV (${saved} pieces)`);
+  ok(await tv.isVisible('#results .saved'), 'and the results say so');
+  await tv.evaluate(() => window.__claw.game.toLobby());
+  await ana.waitForSelector('.leader-bar .settings');
+  await ana.click('.leader-bar .settings');
+  await ana.click('#overlay [data-act=gallery]');
+  await tv.waitForFunction(() => window.__claw.gallery.isOpen && !window.__claw.gallery.queue.length && document.querySelector('#gallery .gcard[data-id="1"] canvas'), null, { timeout: 15000 });
+  const pic = await tv.evaluate(() => {
+    const c = document.querySelector('#gallery .gcard[data-id="1"] canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set();
+    for (let i = 0; i < d.length; i += 4 * 37) seen.add((d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | d[i + 2] >> 3);
+    return { colours: seen.size, cards: document.querySelectorAll('#gallery .gcard').length };
+  });
+  ok(pic.cards === 21 && pic.colours > 40, `the gallery shows a card for every level, with a picture of the tower (${pic.colours} colours)`);
+  await ana.waitForSelector('.leader-bar [data-bar=gnext]');
+  await ana.click('.leader-bar [data-bar=gnext]');
+  await tv.waitForFunction(() => window.__claw.gallery.zoomId === '1' && document.querySelector('#gallery .zoom canvas'), null, { timeout: 5000 });
+  await tv.screenshot({ path: path.join(out, 'tv-gallery.png') });
+  ok(true, 'the leader flips through the records from their phone');
+  await ana.click('.leader-bar [data-bar=gclose]');
+  await tv.waitForFunction(() => !window.__claw.gallery.isOpen, null, { timeout: 5000 });
+  ok(true, 'and closes the gallery');
+
   ok(errors.length === 0, `no errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`);
   await browser.close();
   console.log(failures ? `\n${failures} check(s) failed` : '\nbrowser test passed');

@@ -2,6 +2,7 @@
 import { Sim, STEP, LAYOUT } from '../src/sim/sim.js';
 import { Game } from '../src/sim/game.js';
 import { LEVELS, levelHeight, remixLevel } from '../src/shared/levels.js';
+import { cleanRecords, keepBuild } from '../src/host/records.js';
 
 let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
@@ -208,6 +209,50 @@ console.log('Levels: progress');
   if (g3.result?.success) ok(g3.progress.remix.wins === 1 && g3.result.next === 'remix', 'a won remix counts, and the next one is ready');
   const mix = remixLevel(3, Math.random);
   ok(Object.keys(mix.mods).length >= 2 && mix.height > 10, `a remix mixes mechanics (${Object.keys(mix.mods).join(', ')}) and gets harder`);
+}
+
+console.log('Levels: record builds');
+{
+  const g = new Game();
+  g.addPlayer('a', 'Ana'); g.addPlayer('b', 'Bo');
+  g.setMode('levels');
+  g.startRound();
+  run(g, 3.1);
+  g.drainEvents();
+  for (let i = 0; i < 9; i++) g.sim.createPiece('stone-cube', 0, 0, g.sim.padTop + 0.5 + i, 0);
+  run(g, 10);
+  const ev = g.drainEvents().find((e) => e.type === 'build');
+  const b = ev?.build;
+  ok(g.result?.success && ev && ev.id === 1 && ev.newBest, 'a won level sends its tower to the TV');
+  ok(b && b.pieces.length === 9 && b.pieces.every(([t, x, y, a]) => t === 'stone-cube' && Math.abs(x) < 0.5 && y > g.sim.padTop && Number.isFinite(a)), `with every piece of the tower and where it stood (${b?.pieces.length})`);
+  ok(b && b.time === g.result.level.time && b.name === LEVELS[0].name && Math.abs(b.height - g.result.height) < 0.01 && b.finish > b.padTop, 'its time, height and finish line');
+  ok(b && b.pads.length >= 1 && b.pads.every((p) => p.pts.length >= 3), 'and the outline of what it stood on');
+  ok(b && b.players.length === 2 && b.players[0].name === 'Ana' && /^#/.test(b.players[0].color), 'and who was playing');
+  ok(JSON.stringify(b).length < 4000, `small enough to keep (${JSON.stringify(b).length} bytes)`);
+  // the TV keeps the first one, then only faster ones
+  const recs = {};
+  ok(keepBuild(recs, ev) && recs['1'].pieces.length === 9, 'the first win of a level is kept');
+  ok(!keepBuild(recs, { ...ev, newBest: false, build: { ...b, time: b.time + 5 } }) && recs['1'].time === b.time, 'a slower one is not');
+  ok(keepBuild(recs, { ...ev, newBest: false, build: { ...b, time: b.time - 5 } }) && recs['1'].time === b.time - 5, 'a faster one replaces it');
+  const back = cleanRecords(JSON.parse(JSON.stringify({ ...recs, 2: { pieces: [['nope', 0, 0, 0]], time: 3 }, 99: recs['1'], remix: 'x' })));
+  ok(Object.keys(back).join() === '1' && back['1'].pieces.length === 9, 'what comes back from storage is checked');
+  ok(Object.keys(cleanRecords('junk')).length === 0 && Object.keys(cleanRecords(null)).length === 0, 'and junk is ignored');
+  // every level's ground can be pictured (pads in place, a base under a rocking or soft one)
+  const shapes = [];
+  for (const l of LEVELS) {
+    const h = new Game({ progress: { unlocked: 20 } });
+    h.addPlayer('a', 'A');
+    h.setMode('levels'); h.setLevel(l.id); h.startRound(); run(h, 3.1);
+    const x = h.sim.split ? -(h.sim.split / 2 + h.sim.layout.padHalf) / 2 : 0; // (on a rooftop or a cliff)
+    for (let i = 0; i < 3; i++) h.sim.createPiece('stone-cube', 0, x, h.sim.padTop + 0.6 + i * 1.05, 0);
+    run(h, 2);
+    const s = h.sim.snapshot();
+    const good = s.pads.length > 0 && s.pads.every((p) => p.pts.every(([px, py]) => Number.isFinite(px) && Number.isFinite(py))) && s.pieces.length >= 1;
+    if (!good) shapes.push(l.id);
+    if (l.mods.tilt || (l.mods.soft && h.sim.tub)) ok(s.pads.some((p) => p.k === 'base'), `Level ${l.id}: the base under its ${l.mods.tilt ? 'rocking' : 'soft'} pad is pictured too`);
+    if (l.mods.bridge) ok(s.gap > 0 && s.pads.filter((p) => p.k === 'cliff').length === 2, 'Bridge the Gap: both cliffs and the gap');
+  }
+  ok(shapes.length === 0, `every level's tower and ground can be pictured${shapes.length ? ` (not: ${shapes})` : ''}`);
 }
 
 console.log('Soft and rocking bases: no false collapses');

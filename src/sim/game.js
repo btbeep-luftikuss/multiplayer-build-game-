@@ -534,6 +534,12 @@ export class Game {
     r.level = { id, name: this.level.name, icon: this.level.icon, time };
     if (!success) return;
     const pr = this.progress;
+    // the tower that did it, for the gallery of record builds (the TV keeps the fastest one of each level)
+    const builders = r.players.filter((p) => p.placed > 0);
+    const build = {
+      ...this.sim.snapshot(), time, name: this.level.name, icon: this.level.icon, date: Date.now(),
+      players: (builders.length ? builders : r.players).map((p) => ({ name: p.name, color: p.color })),
+    };
     if (id === 'remix') {
       pr.remix.wins++;
       r.newBest = pr.remix.best === null || time < pr.remix.best;
@@ -555,6 +561,7 @@ export class Game {
       }
     }
     this.emit({ type: 'progress', progress: pr });
+    this.emit({ type: 'build', id, newBest: !!r.newBest, build });
   }
 
   // ---------- what the phones get ----------

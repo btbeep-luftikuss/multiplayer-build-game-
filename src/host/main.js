@@ -6,6 +6,7 @@ import { createHost, randomCode, cleanCode } from '../net/net.js';
 import { Renderer } from './render.js';
 import { Hud } from './hud.js';
 import { Sound } from './audio.js';
+import { Gallery } from './gallery.js';
 import css from '../styles/tv.css';
 
 const params = new URLSearchParams(location.search);
@@ -45,6 +46,7 @@ const hud = new Hud(document.getElementById('ui'), {
   smash: (on) => game.smash(on),
   mode: (m) => game.setMode(m),
   level: (id) => game.setLevel(id),
+  gallery: () => gallery.toggle(),
   setting: (k, v) => { if (game.setSetting(k, v)) store.set('settings', game.settings); },
   menu: (act, btn) => {
     if (act === 'restart') game.startRound();
@@ -63,6 +65,10 @@ const hud = new Hud(document.getElementById('ui'), {
     void btn;
   },
 });
+// the record builds of each level (kept on this screen, like the progress)
+const gallery = new Gallery(document.getElementById('ui'), renderer, game, { records: store.get('records'), save: (r) => store.set('records', r) });
+hud.gallery = gallery;
+
 function updateMenuLabels() {
   const m = document.getElementById('menu');
   m.querySelector('[data-act=sound]').textContent = `Sound: ${sound.muted ? 'off' : 'on'}`;
@@ -141,6 +147,10 @@ function onPhone(cid, m) {
     case 'smash': game.smash(m.on !== false); break;
     case 'mode': if (leader) game.setMode(m.m); break;
     case 'level': if (leader) game.setLevel(m.id === 'remix' ? 'remix' : Number(m.id)); break;
+    case 'gallery':
+      if (!leader || game.phase !== 'lobby') break;
+      if (m.step) { if (!gallery.isOpen) gallery.open(); gallery.step(m.step > 0 ? 1 : -1); } else gallery.toggle(m.on !== false);
+      break;
     default: break;
   }
 }
@@ -200,7 +210,7 @@ setInterval(() => {
     const s = lastSent.get(p.id);
     if (s && s.inv !== p.invVersion) sendInventory(p);
     if (s && s.cfg !== cfgKey) sendSettings(p);
-    net.send(p.id, game.statusFor(p.id), true);
+    net.send(p.id, { ...game.statusFor(p.id), gl: gallery.isOpen ? 1 : 0 }, true);
   }
 }, 100);
 
@@ -213,6 +223,11 @@ if (params.has('keys')) {
 addEventListener('keydown', (ev) => {
   if (ev.repeat) return;
   const k = ev.key.toLowerCase();
+  if (gallery.isOpen && !hud.menuOpen) {
+    if (k === 'escape' || k === 'backspace') gallery.back();
+    else if (k === 'arrowright' || k === 'arrowleft') gallery.step(k === 'arrowright' ? 1 : -1);
+    return;
+  }
   if (k === 'escape') { hud.toggleMenu(); return; }
   if (hud.menuOpen) return;
   if (k === 'enter' && (game.phase === 'lobby' || game.phase === 'result')) { startOrRestart(); return; }
@@ -252,6 +267,7 @@ function frame(now) {
   if (steps === 5) acc = 0;
   for (const e of game.drainEvents()) {
     renderer.onEvent(e, game);
+    gallery.onEvent(e);
     hud.onEvent(e, game, renderer);
     sound.onEvent(e);
     relay(e);
@@ -264,9 +280,10 @@ function frame(now) {
   if (strain > 0.8 && creakT <= 0) { sound.creak(); creakT = 0.6 + Math.random(); }
   renderer.update(dt, game);
   hud.update(game, renderer, dt);
+  gallery.update();
   renderer.render();
 }
 requestAnimationFrame(frame);
 
 // for automated tests and the curious
-window.__claw = { game, renderer, hud, sound, net, PIECES };
+window.__claw = { game, renderer, hud, sound, net, gallery, PIECES };

@@ -36,7 +36,7 @@ function hullOf(geo) {
   return m;
 }
 
-function extrude(pts, bevel = 0.07, depth = DEPTH) {
+export function extrude(pts, bevel = 0.07, depth = DEPTH) {
   const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10,
@@ -606,7 +606,21 @@ export class Renderer {
   }
 
   makePieceView(piece) {
-    const def = PIECES[piece.type];
+    const { group, mesh, outline } = this.pieceGroup(piece.type);
+    // a string for balloons (drawn from the knot to whatever it's tied to)
+    let string = null;
+    if (piece.special === 'balloon') {
+      string = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 5), this.toon('#ffffff'));
+      string.visible = false;
+      this.scene.add(string);
+    }
+    this.scene.add(group);
+    return { group, mesh, outline, string, piece, wobble: 0, phase: 0, born: this.time, inkColor: INK, flash: 0 };
+  }
+
+  // one piece as a 3D toy (not yet in any scene): also used for the pictures in the gallery of record builds
+  pieceGroup(type) {
+    const def = PIECES[type];
     const look = SHAPES[def.shape].look;
     const { geo, hull } = this.pieceGeometry(def.shape);
     const group = new THREE.Group();
@@ -661,15 +675,7 @@ export class Renderer {
       plate.position.z = (look === 'column' ? (ex.x1 - ex.x0) / 2 : DEPTH / 2) + 0.01; // (on the front of a round post)
       group.add(plate);
     }
-    // a string for balloons (drawn from the knot to whatever it's tied to)
-    let string = null;
-    if (piece.special === 'balloon') {
-      string = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 5), this.toon('#ffffff'));
-      string.visible = false;
-      this.scene.add(string);
-    }
-    this.scene.add(group);
-    return { group, mesh, outline, string, piece, wobble: 0, phase: 0, born: this.time, inkColor: INK, flash: 0 };
+    return { group, mesh, outline };
   }
 
   removePieceView(id) {

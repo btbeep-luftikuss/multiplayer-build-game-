@@ -17,6 +17,8 @@ The **TV** (any big screen with a web browser, such as a laptop plugged into the
 
 Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play** to **Levels**: twenty handcrafted challenges, each with its own time limit, height goal, pieces and mechanics. Beat a level to unlock the next. The level select shows which levels are done and the team's best time for each; progress is saved on the TV.
 
+**Record builds**: the TV keeps the tower that beat each level fastest, exactly as it stood at the end, with who built it. Open the gallery with **🏆 Record builds** under the level select (or from the leader's phone, in the ⚙ Levels list) to see a 3D picture of every level's record tower; pick one for a close-up, and flip through them with ◀ ▶ (on the phone, or the arrow keys). A faster win replaces the tower kept. Like progress, the records are saved on the TV.
+
 | # | Level | What's new |
 |---|---|---|
 | 1 | Training Grounds | Flat ground, plenty of time, simple blocks |
@@ -109,6 +111,7 @@ To try it on one computer without phones, open `http://localhost:8080/?local` (t
 - `src/sim/sim.js`: the physics, on [planck.js](https://piqnt.com/planck.js/) (a JavaScript Box2D). Claws are dynamic bodies on rope joints from kinematic trolleys; a grip is a revolute joint with a torque-limited motor (so heavy, off-centre loads slip); a little gyro keeps claws upright.
 - `src/sim/game.js`: rounds, the clock, the final check, power-ups, refills, players coming and going.
 - `src/host/`: the TV: [three.js](https://threejs.org/) cartoon rendering of the 2D world (toon shading, outlines), the on-screen display, and synthesized sound (no audio files).
+- `src/host/gallery.js` and `src/host/records.js`: the record builds. A won level sends its tower (each piece's type, position and angle, and the outline of the ground it stood on) to the TV, which keeps the fastest one of each level in its browser storage and draws them again with the game's own 3D pieces, using a second small WebGL renderer.
 - `src/assets/` and `src/host/scenery.js`: the scenery behind the field (the city skyline, with its lit windows for Lights Out, and the trees, bushes and clouds), cartoon pictures made with AssetForge by the scripts in `tools/scenery/` (see the README there). `npm run build` copies them to `docs/assets/`.
 - `src/phone/`: the controller.
 - `src/net/net.js`: [PeerJS](https://peerjs.com/) rooms (the TV hosts, phones connect), plus a same-computer mode for testing.
