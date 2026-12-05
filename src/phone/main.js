@@ -27,7 +27,7 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
 document.body.className = 'phone';
 document.body.innerHTML = `
 <div id="join" class="screen">
-  <h1 class="logo"><span>CLAW</span>STRUCTION</h1>
+  <h1 class="logo"><span>CLAW</span> INC.</h1>
   <p class="sub">Your phone is the controller. Look at the TV!</p>
   <label>Room code<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
   <label>Your name<input id="name" maxlength="12" autocomplete="nickname" spellcheck="false"></label>

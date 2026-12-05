@@ -63,7 +63,7 @@ export class Hud {
         <button id="menu-btn" title="Menu (Esc)">☰</button>
       </div>
       <div id="lobby" class="panel">
-        <h1 class="logo"><span>CLAW</span>STRUCTION</h1>
+        <h1 class="logo"><span>CLAW</span> INC.</h1>
         <p class="tagline">Build one tower together before the clock runs out. Your phone is the controller.</p>
         <div class="join">
           <canvas class="qr" width="400" height="400"></canvas>

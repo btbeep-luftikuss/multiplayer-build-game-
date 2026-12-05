@@ -1,4 +1,4 @@
-# Clawstruction
+# Claw Inc.
 
 A couch co-op party game for 2–8 players. Build **one** free-standing tower together with swinging claws, and get it over the finish line before the clock runs out.
 

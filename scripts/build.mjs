@@ -23,7 +23,7 @@ export function writeIndex(version) {
   const html = fs.readFileSync('src/index.html', 'utf8').replaceAll('__VERSION__', version);
   fs.writeFileSync('docs/index.html', html);
   // GitHub Pages shows 404.html for unknown paths: send people to the game
-  fs.writeFileSync('docs/404.html', '<!doctype html><meta charset="utf-8"><title>Clawstruction</title><script>location.replace(location.pathname.replace(/[^/]*$/, "") + location.search)</script>');
+  fs.writeFileSync('docs/404.html', '<!doctype html><meta charset="utf-8"><title>Claw Inc.</title><script>location.replace(location.pathname.replace(/[^/]*$/, "") + location.search)</script>');
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {

@@ -221,7 +221,7 @@ body.has-keys .keys-hint { display: block; }
 }
 `;var Ce=new URLSearchParams(location.search),Zt=Ce.has("local"),q={get(t){try{return localStorage.getItem("claw-"+t)}catch{return null}},set(t,e){try{localStorage.setItem("claw-"+t,e)}catch{}}},y=t=>document.querySelector(t),O=t=>String(t).replace(/[&<>"']/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[e]),ve=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`,ke=t=>{try{navigator.vibrate?.(t)}catch{}},On=Zt?{get:t=>{try{return sessionStorage.getItem("claw-"+t)}catch{return null}},set:(t,e)=>{try{sessionStorage.setItem("claw-"+t,e)}catch{}}}:q,Ye=On.get("cid");Ye||(Ye=Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,8),On.set("cid",Ye));var en=["Hook","Grabby","Pinchy","Claws","Crane","Winch","Clamp","Stacker","Wobbles","Tilt"];document.head.appendChild(Object.assign(document.createElement("style"),{textContent:In}));document.body.className="phone";document.body.innerHTML=`
 <div id="join" class="screen">
-  <h1 class="logo"><span>CLAW</span>STRUCTION</h1>
+  <h1 class="logo"><span>CLAW</span> INC.</h1>
   <p class="sub">Your phone is the controller. Look at the TV!</p>
   <label>Room code<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
   <label>Your name<input id="name" maxlength="12" autocomplete="nickname" spellcheck="false"></label>

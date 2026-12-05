@@ -1,7 +1,7 @@
 // Phones talk to the TV over WebRTC data channels (PeerJS). PeerJS's free public server only
 // introduces a phone to the TV; after that, messages go straight between them on the home network
 // (or through a relay when a network won't allow a direct line). The TV claims the room's id
-// ("clawstruction-v1-<code>"), and each phone connects to it.
+// ("clawstruction-v1-<code>": the game's old name, kept so every version can still connect), and each phone connects to it.
 //
 // For testing on one computer there is also a "local" transport (BroadcastChannel between tabs),
 // used when the page has ?local in its address. Both transports call the same callbacks.
