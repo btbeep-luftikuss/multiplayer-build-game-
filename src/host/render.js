@@ -793,6 +793,9 @@ export class Renderer {
       hinge.position.set(px, bottom - 0.03, pz);
       hinge.rotation.y = Math.atan2(-dz / d, dx / d);
       const swing = new THREE.Group();
+      // the front prong is nearer the camera and in full view, so it's made a little smaller to look the
+      // same size as the two behind (and its tip then lines up with theirs, seen from a little above)
+      if (pz > 0) swing.scale.setScalar(0.88);
       const wire = new THREE.Mesh(wireGeo, metal);
       wire.castShadow = true;
       const tip = new THREE.Mesh(tipGeo, col);
