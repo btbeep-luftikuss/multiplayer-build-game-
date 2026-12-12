@@ -782,9 +782,16 @@ export class Renderer {
     // under the housing, bows out just enough to clear the piece and hooks back in at a rubber tip, and swings on its
     // hinge towards or away from the piece
     const bend = [[0, 0], [0.08, -0.06], [0.13, -0.18], [0.15, -0.36], [0.14, -0.54], [0.11, -0.68], [0.06, -0.76], [0.02, -0.74]];
-    const wireGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bend.map(([u, y]) => new THREE.Vector3(u, y, 0))), 32, 0.055, 7, false);
-    const wireHull = this.outlines ? hullOf(wireGeo) : null;
-    const knuckleGeo = new THREE.SphereGeometry(0.09, 12, 8), tipGeo = new THREE.SphereGeometry(0.08, 12, 8);
+    const curve = new THREE.CatmullRomCurve3(bend.map(([u, y]) => new THREE.Vector3(u, y, 0)));
+    // the front prong is nearer the camera and in full view, so it's drawn a little smaller to look the same
+    // size as the two behind (and its tip then lines up with theirs, seen from a little above): it gets a
+    // fatter wire and tip to make up for it, so all three are just as thick
+    const FRONT = 0.88;
+    const prongGeo = [1, FRONT].map((k) => {
+      const wire = new THREE.TubeGeometry(curve, 32, 0.055 / k, 7, false);
+      return { wire, hull: this.outlines ? hullOf(wire) : null, tip: new THREE.SphereGeometry(0.08 / k, 12, 8) };
+    });
+    const knuckleGeo = new THREE.SphereGeometry(0.09, 12, 8);
     const prongs = [];
     for (const [px, pz] of [[0, 0.46], [-0.22, -0.46], [0.22, -0.46]]) {
       // the way the prong opens: straight out towards (or away from) the camera, the back ones fanned a little
@@ -793,15 +800,14 @@ export class Renderer {
       hinge.position.set(px, bottom - 0.03, pz);
       hinge.rotation.y = Math.atan2(-dz / d, dx / d);
       const swing = new THREE.Group();
-      // the front prong is nearer the camera and in full view, so it's made a little smaller to look the
-      // same size as the two behind (and its tip then lines up with theirs, seen from a little above)
-      if (pz > 0) swing.scale.setScalar(0.88);
-      const wire = new THREE.Mesh(wireGeo, metal);
+      const g = prongGeo[pz > 0 ? 1 : 0];
+      if (pz > 0) swing.scale.setScalar(FRONT);
+      const wire = new THREE.Mesh(g.wire, metal);
       wire.castShadow = true;
-      const tip = new THREE.Mesh(tipGeo, col);
+      const tip = new THREE.Mesh(g.tip, col);
       tip.position.set(bend[bend.length - 1][0], bend[bend.length - 1][1], 0);
       swing.add(wire, tip);
-      if (wireHull) swing.add(new THREE.Mesh(wireHull, this.ink()));
+      if (g.hull) swing.add(new THREE.Mesh(g.hull, this.ink()));
       hinge.add(new THREE.Mesh(knuckleGeo, dark), swing);
       spin.add(hinge);
       prongs.push(swing);
