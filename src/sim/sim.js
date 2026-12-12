@@ -1026,7 +1026,7 @@ export class Sim {
     const knotY = pos.y - 0.55;
     let best = null, bestD = 2.2;
     for (const p of this.pieces) {
-      if (p === balloon || p.dead || p.special === 'balloon' || p.prop || p.heldBy.size) continue;
+      if (p === balloon || p.dead || p.special === 'balloon' || p.prop || p.heldBy.size || !this.sameSide(p, balloon)) continue;
       const c = p.body.getWorldCenter();
       if (c.y > pos.y + 0.3) continue;
       const d = Math.hypot(c.x - pos.x, p.top - knotY);
@@ -1087,10 +1087,17 @@ export class Sim {
     this.world.queryAABB(box, (fx) => {
       const ud = fx.getBody().getUserData();
       const o = ud?.kind === 'piece' ? ud.piece : null;
-      if (o && o !== piece && !o.dead && !o.heldBy.size && o.body.isDynamic() && o.special !== 'balloon' && !o.prop) out.add(o);
+      if (o && o !== piece && !o.dead && !o.heldBy.size && o.body.isDynamic() && o.special !== 'balloon' && !o.prop && this.sameSide(o, piece)) out.add(o);
       return true;
     });
     return out;
+  }
+
+  // VS: two pieces on the same side of the walls (a team's magnet or balloon never reaches over to another team)
+  sameSide(a, b) {
+    if (!this.vs) return true;
+    const L = this.layout;
+    return L.teamAt(a.body.getWorldCenter().x) === L.teamAt(b.body.getWorldCenter().x);
   }
 
   // time's up: claws let go, and the temporary helpers (support beams, balloons) go away

@@ -85,6 +85,80 @@ console.log('One shared pile');
   void lost;
 }
 
+console.log('A wait between pieces');
+{
+  const g = vsGame(2);
+  const clear = () => { for (const p of [...g.sim.pieces]) g.sim.removePiece(p, 'tidy'); };
+  const i = g.pool.findIndex((it) => it.id === 'wood-cube');
+  ok(g.spawn('p0', i, 0) && (clear(), g.spawn('p0', i, 0)), 'in the lobby pieces are free, with no wait');
+  clear();
+  g.startRound();
+  run(g, 3.2);
+  ok(g.spawn('p0', i, 0), 'the first piece comes at once');
+  clear();
+  g.drainEvents();
+  ok(!g.spawn('p0', i, 0), 'the next one has to wait');
+  ok(g.drainEvents().some((e) => e.type === 'toast' && /ready in 5 s/.test(e.text)), '  and the phone says how long');
+  ok(Math.abs(g.statusFor('p0').nx - 5) < 0.11 && g.statusFor('p1').nx === 0, '  the wait is counted down on that player\'s phone only');
+  ok(g.spawn('p1', i, 0), 'everyone has their own wait: the other player can still take a piece');
+  clear();
+  run(g, 4.5);
+  ok(!g.spawn('p0', i, 0), 'still waiting after 4.5 s');
+  run(g, 0.6);
+  clear();
+  ok(g.spawn('p0', i, 0) && g.statusFor('p0').nx > 4.8, 'after 5 s the next piece comes, and the wait starts again');
+  g.teamPower[0].push({ id: 'sp-boost', n: 1, max: 1, special: true });
+  const k = g.invList(g.players.get('p0')).findIndex((it) => it.id === 'sp-boost');
+  ok(g.spawn('p0', k, 0), 'a Super Claw (it doesn\'t go on the shelf) works during the wait');
+  const f = new Game({ settings: { roundTime: 120 } });
+  f.addPlayer('a', 'A'); f.addPlayer('b', 'B');
+  f.startRound();
+  run(f, 3.2);
+  const fa = f.players.get('a');
+  ok(f.spawn('a', 0, 0) && (f.sim.removePiece([...f.sim.pieces][0], 'tidy'), f.spawn('a', 0, 0)) && f.statusFor('a').nx === 0, 'no wait outside VS');
+  void fa;
+}
+
+console.log('Team power-ups');
+{
+  const g = vsGame(4);
+  g.startRound();
+  run(g, 3.2);
+  const P = [...g.players.values()];
+  const team = (t) => P.filter((p) => g.teamOf(p) === t);
+  const pool0 = JSON.stringify(g.pool);
+  g.giveTeamPowerup('sp-magnet');
+  ok(g.teamPower.every((l) => l.length === 1 && l[0].id === 'sp-magnet'), 'every team gets the same power-up');
+  ok(P.every((p) => g.invList(p)[0].id === 'sp-magnet') && JSON.stringify(g.pool) === pool0, '  in its own list, not the shared pile');
+  ok(g.inventoryFor(P[0].id).items[0].tm === 1 && !g.inventoryFor(P[0].id).items.slice(1).some((it) => it.tm), '  and the phones tag it as the team\'s');
+  const [a, mate] = team(0), [b] = team(1);
+  ok(g.spawn(a.id, 0, 0), 'a player takes their team\'s power-up');
+  ok(g.teamPower[0].length === 0 && !g.invList(mate).some((it) => it.special), '  and it\'s gone for their teammate too');
+  ok(g.teamPower[1].length === 1 && g.invList(b)[0].id === 'sp-magnet', '  but the other team still has theirs');
+  g.nextPower = g.elapsed;
+  g.drainEvents();
+  run(g, 1);
+  const ev = g.drainEvents();
+  ok(ev.some((e) => e.type === 'teampowerup') && g.teamPower[0][0].id === g.teamPower[1][0].id && g.teamPower[0][0].id !== 'sp-magnet', 'they come along on their own, the same for every team');
+  ok(ev.filter((e) => e.type === 'toast' && /Your team got a/.test(e.text)).length === 4, '  and every phone hears about it');
+  const before = JSON.stringify(g.teamPower);
+  g.onSimEvent({ type: 'collapse' });
+  ok(JSON.stringify(g.teamPower) === before && !g.drainEvents().some((e) => e.type === 'powerup'), 'no rescue power-ups in VS (one team only would get it)');
+  const off = vsGame(2, { powerups: false });
+  off.startRound();
+  run(off, 3.2);
+  off.nextPower = off.elapsed;
+  run(off, 1);
+  ok(off.teamPower.every((l) => l.length === 0), 'with power-ups off, there are none');
+  // a magnet next to the wall doesn't pull or clamp pieces on the other side of it
+  const sim = g.sim, w = sim.walls[0];
+  const mag = sim.createPiece('sp-magnet', 0, w.x - w.hw - 0.25, sim.padTop + 4);
+  const theirs = sim.createPiece('wood-cube', 0, w.x + w.hw + 0.35, sim.padTop + 4);
+  const mine = sim.createPiece('wood-cube', 0, w.x - w.hw - 1.0, sim.padTop + 4);
+  const near = sim.near(mag, 0.6);
+  ok(near.has(mine) && !near.has(theirs), 'a team\'s magnet never reaches over the wall');
+}
+
 console.log('Two towers');
 {
   const g = vsGame(2);

@@ -268,7 +268,7 @@ export class Sound {
       case 'remove': if (e.reason === 'pop') this.pop(); else if (e.reason === 'expired' || e.reason === 'aid') this.pop(); break;
       case 'weld': this.weld(); break;
       case 'anchor': this.anchor(); break;
-      case 'powerup': this.powerup(); break;
+      case 'powerup': case 'teampowerup': this.powerup(); break;
       case 'count': this.count(e.n); break;
       case 'phase': if (e.phase === 'countdown') this.count(3); this.fast = false; break;
       case 'go': this.go(); break;

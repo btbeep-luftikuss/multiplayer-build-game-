@@ -33,7 +33,7 @@ export function drawQR(canvas, text, dark = '#1e1533') {
 const SETTING_LABELS = {
   roundTime: { title: 'Round time', show: (v) => fmtTime(v), modes: ['free', 'vs'] },
   difficulty: { title: 'Finish line', show: (v) => ({ easy: 'Low', normal: 'Medium', hard: 'High' }[v]), modes: ['free'] },
-  powerups: { title: 'Power-ups', show: (v) => (v ? 'On' : 'Off'), modes: ['free'] },
+  powerups: { title: 'Power-ups', show: (v) => (v ? 'On' : 'Off'), modes: ['free', 'vs'] },
   cannons: { title: 'Cannons', show: (v) => (v ? 'On' : 'Off'), modes: ['vs'] },
 };
 
@@ -81,7 +81,7 @@ export class Hud {
         </div>
         <div class="tabs"><button data-mode="free">Free Play</button><button data-mode="levels">Levels</button><button data-mode="vs">VS</button></div>
         <div class="vs-box">
-          <p class="small">Teams build side by side, a wall between them, from <b>one shared pile of pieces</b>: whatever one team takes, the other can't. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers (two each in a one-on-one).</p>
+          <p class="small">Teams build side by side, a wall between them, from <b>one shared pile of pieces</b>: whatever one team takes, the other can't, and everyone waits 5 seconds between pieces. Every team gets the same power-ups, for that team only. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers (two each in a one-on-one).</p>
           <div class="teams"></div>
         </div>
         <div class="levels-box">
@@ -540,6 +540,7 @@ export class Hud {
       case 'holdfail': this.banner(game.phase === 'play' ? 'IT FELL!<div class="small">Keep building!</div>' : 'IT FELL!', 'bad', 2.2); break;
       case 'uncrossed': this.feed('⚠️ The tower dropped below the line!'); break;
       case 'collapse': this.banner('COLLAPSE!', 'bad', 1.8); break;
+      case 'teampowerup': this.feed(`🎁 Every team got a <b>${esc(PIECES[e.piece].name)}</b>`); break;
       case 'powerup':
         this.feed(`${e.rescue ? '🚑 Rescue! ' : '🎁 '}${who(e.slot)} got a <b>${esc(PIECES[e.piece].name)}</b>`);
         break;

@@ -195,6 +195,7 @@ function relay(e) {
   if (e.type === 'flip') { const p = bySlot(e.slot); if (p) net.send(p.id, { t: 'buzz', p: [60, 40, 60, 40, 60] }); }
   if (BUZZ[e.type] && e.slot !== undefined) { const p = bySlot(e.slot); if (p) net.send(p.id, { t: 'buzz', p: BUZZ[e.type] }); }
   if (e.type === 'powerup') { const p = bySlot(e.slot); if (p) net.send(p.id, { t: 'buzz', p: [40, 60, 40, 60, 120] }); }
+  if (e.type === 'teampowerup') for (const p of game.players.values()) if (p.present && p.connected) net.send(p.id, { t: 'buzz', p: [40, 60, 40, 60, 120] });
   const all = (msg) => { for (const p of game.players.values()) if (p.connected) net.send(p.id, msg); };
   if (e.type === 'go') all({ t: 'buzz', p: [200] });
   if (e.type === 'quakewarn') all({ t: 'buzz', p: [400, 100, 400] });

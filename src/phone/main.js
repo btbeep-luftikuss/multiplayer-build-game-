@@ -79,6 +79,7 @@ let inv = { items: [] };
 let cfg = null;
 let result = null;
 let spawnAngle = 0;     // in 45° steps
+let waitTotal = 0;      // VS: how long the current wait for the next piece is (for its bar)
 let connState = 'idle';
 
 function show(screen) {
@@ -194,7 +195,14 @@ function onStatus(s) {
   else if (s.ph === 'hold') { count.innerHTML = `${s.cd}<small>hands off!</small>`; count.className = 'show hold'; }
   else if (prev?.ph === 'countdown' && s.ph === 'play') { count.textContent = 'GO!'; count.className = 'show go'; setTimeout(() => { if (st.ph === 'play') count.className = ''; }, 900); }
   else if (s.ph !== 'play' || !count.classList.contains('go')) count.className = '';
-  $('#pad .inventory').classList.toggle('busy', !!s.sb);
+  // the pieces wait: for the last one to leave the shelf, or in VS for the few seconds between pieces
+  const invBox = $('#pad .inventory');
+  if (s.nx > (prev?.nx || 0)) waitTotal = s.nx;
+  const waiting = !s.sb && s.nx > 0;
+  invBox.classList.toggle('busy', !!s.sb);
+  invBox.classList.toggle('wait', waiting);
+  invBox.dataset.label = s.sb ? 'Pick up your piece first' : waiting ? `Next piece in ${Math.ceil(s.nx)} s` : '';
+  invBox.style.setProperty('--k', waiting && waitTotal > 0 ? (1 - s.nx / waitTotal).toFixed(3) : 1);
   if (s.ph !== 'result') { result = null; resultHidden = false; }
   if (!prev || prev.ph !== s.ph || prev.ld !== s.ld || prev.free !== s.free || prev.lv !== s.lv || prev.md !== s.md || prev.tm !== s.tm || prev.ok !== s.ok) { renderLeaderBar(); renderCards(); renderOverlay(); }
   else if (prev.gl !== s.gl) renderLeaderBar();
@@ -232,11 +240,15 @@ function renderCards() {
     const def = PIECES[it.id];
     if (!def) return;
     const b = document.createElement('button');
-    b.className = 'card' + (it.sp ? ' special' : '') + (!free && it.n <= 0 ? ' empty' : '');
-    b.innerHTML = `${pieceIcon(it.id, spawnAngle)}<span class="nm">${esc(def.name)}</span><span class="n">${free ? '∞' : '×' + it.n}</span>`;
+    b.className = 'card' + (it.sp ? ' special' : '') + (def.special === 'boost' ? ' boost' : '') + (!free && it.n <= 0 ? ' empty' : '');
+    // (VS: a power-up with a TEAM tag is your team's own; the other teams got the same one)
+    const tc = it.tm && st?.tms ? st.tms[st.tm]?.color : '';
+    b.innerHTML = `${pieceIcon(it.id, spawnAngle)}<span class="nm">${esc(def.name)}</span><span class="n">${free ? '∞' : '×' + it.n}</span>${it.tm ? `<span class="tg" style="--tc:${tc || '#1e1533'}">TEAM</span>` : ''}`;
     b.onclick = () => {
       if (!free && it.n <= 0) { toast(`No ${def.name} left`); return; }
-      if (st?.sb) { toast('Pick up the piece on your shelf first'); buzz(40); return; }
+      // (the Super Claw doesn't go on the shelf, so it never has to wait)
+      if (def.special !== 'boost' && st?.sb) { toast('Pick up the piece on your shelf first'); buzz(40); return; }
+      if (def.special !== 'boost' && st?.nx > 0) { toast(`Your next piece is ready in ${Math.ceil(st.nx)} s`); buzz(40); return; }
       send({ t: 'spawn', k, a: spawnAngle * Math.PI / 4 });
       buzz(12);
       b.classList.remove('tapped'); void b.offsetWidth; b.classList.add('tapped');
@@ -327,7 +339,7 @@ $('#pad .menu-btn').onclick = () => { menuOpen = !menuOpen; renderOverlay(); };
 const SETTINGS = {
   roundTime: { title: 'Round time', opts: [120, 180, 240, 300, 360], show: fmtTime, modes: ['free', 'vs'] },
   difficulty: { title: 'Finish line', opts: ['easy', 'normal', 'hard'], show: (v) => ({ easy: 'Low', normal: 'Medium', hard: 'High' }[v]), modes: ['free'] },
-  powerups: { title: 'Power-ups', opts: [true, false], show: (v) => (v ? 'On' : 'Off'), modes: ['free'] },
+  powerups: { title: 'Power-ups', opts: [true, false], show: (v) => (v ? 'On' : 'Off'), modes: ['free', 'vs'] },
   cannons: { title: 'Cannons after building', opts: [true, false], show: (v) => (v ? 'On' : 'Off'), modes: ['vs'] },
 };
 let menuOpen = false;
@@ -383,7 +395,7 @@ function renderOverlay() {
   else if (settingsOpen && st?.ld && cfg) {
     const mode = lvInfo?.mode || 'free';
     html = `<h2>Game mode</h2><div class="setting"><div class="opts"><button class="${mode === 'free' ? 'sel' : ''}" data-mode="free">Free Play</button><button class="${mode === 'levels' ? 'sel' : ''}" data-mode="levels">Levels</button><button class="${mode === 'vs' ? 'sel' : ''}" data-mode="vs">VS</button></div></div>`;
-    if (mode === 'vs') html += '<p class="small">Teams build side by side from one shared pile of pieces; the taller tower wins. 2, 3, 4 or 6 players.</p>';
+    if (mode === 'vs') html += '<p class="small">Teams build side by side from one shared pile of pieces, one piece every 5 seconds each; every team gets the same power-ups, for that team only. The taller tower wins. 2, 3, 4 or 6 players.</p>';
     if (mode === 'levels' && lvInfo) {
       html += '<div class="levels">' + lvInfo.list.map((l) => {
         const locked = l.id > lvInfo.unlocked;
@@ -422,7 +434,7 @@ function renderOverlay() {
       `<label class="rename">Name <input maxlength="12" value="${esc(me?.name || '')}"><button data-act="rename">Save</button></label>` +
       (st?.ld && (st.ph === 'play' || st.ph === 'countdown' || st.ph === 'hold') ? `<button data-act="restart">Restart the round</button>` : '') +
       `<button data-act="fullscreen">Full screen</button><button data-act="code">Leave the game</button><button class="big" data-act="close">Back</button>` +
-      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn what's on your shelf: the new piece, or one you put back down there (pieces glued together turn as one). Pieces can't be turned in the claw: put it down on your shelf to turn it. Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of pieces shared with the other team (what they take, you can't). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: aim with the pad, press FIRE. Knock out the piece holding a tower up!</div>`;
+      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn what's on your shelf: the new piece, or one you put back down there (pieces glued together turn as one). Pieces can't be turned in the claw: put it down on your shelf to turn it. Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of pieces shared with the other team (what they take, you can't). You get one piece every 5 seconds. Power-ups tagged TEAM are your team's alone (the other team gets the same ones). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: aim with the pad, press FIRE. Knock out the piece holding a tower up!</div>`;
   }
   o.innerHTML = html;
   o.classList.toggle('show', !!html);

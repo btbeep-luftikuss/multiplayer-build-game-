@@ -55,11 +55,13 @@ Switch the TV lobby (or the leader's ⚙) to **VS** and the players split into t
 - **2, 4 or 6 players**: two teams (Left and Right) of 1, 2 or 3. **3 players**: three teams of one (Left, Middle and Right). VS can't start with 1, 5, 7 or 8 players; the lobby says so.
 - The field is split into one section per team with a **wall** between them: claws and pieces can't cross it. Each team has its own build pad, and the teams' shelves stand against the outer edges of the field (with three teams, the middle team's shelf stands against its left wall).
 - Everyone takes from **one shared pile**: the kits of everyone playing, put together. A piece one team takes is gone for everybody, and every phone shows what's left. When the pile is nearly empty, a piece comes back to it every few seconds.
-- There's no finish line and no power-ups: build as tall as you can until the clock runs out. Each phone shows its team, and the TV shows each team's height (👑 on the tallest).
+- Each player gets **one piece every 5 seconds** (only in VS): after taking one, the phone counts down to the next.
+- **Power-ups** (on or off in the settings): every 35–55 seconds every team gets the same one, in that team's own list (tagged TEAM on its phones). Any player on the team can use it, and the other teams can't. A team's magnets and balloons don't reach over the wall either. There are no rescue power-ups in VS.
+- There's no finish line: build as tall as you can until the clock runs out. Each phone shows its team, and the TV shows each team's height (👑 on the tallest).
 - **Cannons** (on by default, a VS setting): when the time is up, each tower in turn is shown, and every player on the other teams gets a shot at it from a cannon on the wall beside it. In a 1v1, each player gets **two** shots. The shooter's phone aims with the pad (the TV shows the sights and the arc) and fires with the big **FIRE** button; after 12 seconds it fires by itself. One cannonball isn't very strong, but a hit in the right place does real damage: knock the support out from under a stilt or a wide plank and everything on it comes down.
 - The **tallest tower still standing** at the end wins (within 5 cm is a draw). The results show each team's height, and what it was before the cannons.
 
-Round time and cannons on or off are the VS settings.
+Round time, power-ups on or off, and cannons on or off are the VS settings.
 
 ### Playing from a computer
 
@@ -94,7 +96,7 @@ Balloons and support beams go away when time runs out: the tower has to stand on
 
 ### Settings (TV lobby, or the leader's phone)
 
-Round time (2–6 minutes), finish line height (low, medium, high; it also rises with more players), power-ups on or off. In VS: round time, and cannons on or off.
+Round time (2–6 minutes), finish line height (low, medium, high; it also rises with more players), power-ups on or off. In VS: round time, power-ups on or off, and cannons on or off.
 
 ## Putting it online (GitHub Pages)
 

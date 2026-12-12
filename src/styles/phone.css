@@ -80,8 +80,11 @@ body.has-keys .keys-hint { display: block; }
 #pad .card.special { background: linear-gradient(135deg, #fff3a8, #ffd1f0); box-shadow: 0 0 0 3px var(--me); animation: glow 1s ease-in-out infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 0 3px var(--me), 0 0 14px 4px var(--me); } }
 #pad .card.empty { opacity: 0.35; }
-#pad .inventory.busy .card { opacity: 0.45; filter: grayscale(0.5); }
-#pad .inventory.busy::after { content: 'Pick up your piece first'; position: absolute; left: 50%; transform: translateX(-50%); top: -12px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 800; padding: 0 10px; border-radius: 10px; border: 2px solid var(--me); pointer-events: none; }
+#pad .card .tg { position: absolute; top: 3px; left: 5px; font-size: 11px; font-weight: 800; color: #fff; background: var(--tc); border: 2px solid #1e1533; border-radius: 7px; padding: 0 4px; line-height: 1.3; }
+#pad .inventory.busy .card, #pad .inventory.wait .card:not(.boost) { opacity: 0.45; filter: grayscale(0.5); }
+/* VS: the wait for the next piece fills a bar along the bottom */
+#pad .inventory.wait::before { content: ''; position: absolute; left: 70px; right: 0; bottom: -7px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--me) calc(var(--k, 0) * 100%), rgba(255, 255, 255, 0.18) 0); pointer-events: none; }
+#pad .inventory.busy::after, #pad .inventory.wait::after { content: attr(data-label); position: absolute; left: 50%; transform: translateX(-50%); top: -12px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 800; padding: 0 10px; border-radius: 10px; border: 2px solid var(--me); pointer-events: none; }
 #pad .inventory { position: relative; }
 #pad .card.tapped { animation: tap 0.25s; }
 @keyframes tap { 50% { transform: scale(0.9); } }

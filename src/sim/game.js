@@ -22,6 +22,8 @@ const DROP_AFTER = 45;       // a player gone this long loses their claw
 // VS mode's cannon round: the camera moving to the next tower, the time to aim (then it fires by itself),
 // and the wait after each shot (and after the last one) for things to stop falling
 const CANNON_INTRO = 2, AIM_TIME = 12, AFTER_SHOT = 2.5, AFTER_LAST = 2.5, AIM_SPEED = 6;
+// VS: each player waits this long between pieces (so nobody can empty the shared pile in a few taps)
+export const SPAWN_WAIT = 5;
 
 // VS mode: two teams for 2, 4 or 6 players, or three teams of one for 3 players, named by where they
 // build on the TV
@@ -73,6 +75,7 @@ export class Game {
     this.progress = cleanProgress(progress);
     this.mode = mode === 'levels' || mode === 'vs' ? mode : 'free';
     this.pool = null;         // VS: the one pile of pieces everyone shares (every player's inv is this list)
+    this.teamPower = null;    // VS: each team's own power-ups (every team gets the same ones), one list per team
     this.cannon = null;       // VS: the cannon round, while it's on
     this.levelId = 1;
     this.remixDef = null;
@@ -123,7 +126,7 @@ export class Game {
     const p = {
       id, slot, name: cleanName(name, `Player ${slot + 1}`), color: PLAYER_COLORS[slot].hex, colorName: PLAYER_COLORS[slot].name,
       kit: KITS[slot % KITS.length], inv: this.mode === 'vs' && this.pool ? this.pool : kitInventory(slot, this.activeCount + 1, this.level ? this.level.pool : null), connected: true, leftAt: -1, present: false,
-      joinedAt: this.clock(), stats: this.freshStats(), specialsGot: 0, lastRestock: 0, invVersion: 1,
+      joinedAt: this.clock(), stats: this.freshStats(), specialsGot: 0, lastRestock: 0, invVersion: 1, nextSpawn: 0,
     };
     this.players.set(id, p);
     this.placePlayer(p);
@@ -168,6 +171,8 @@ export class Game {
     if (this.mode === 'vs' && p.inv === this.pool) for (const q of this.players.values()) q.invVersion++;
     else p.invVersion++;
   }
+  // VS: a team's power-ups changed: its players' phones need the new list
+  bumpTeam(t) { for (const q of this.players.values()) if (this.teamOf(q) === t) q.invVersion++; }
   freshStats() { return { placed: 0, highest: 0, grabs: 0, lost: 0 }; }
   clock() { return this.t; }
 
@@ -210,8 +215,15 @@ export class Game {
   spawn(id, index, angle = 0) {
     const p = this.players.get(id);
     if (!p || !p.present) return false;
-    const item = p.inv[index];
+    const list = this.invList(p), item = list[index];
     if (!item || !PIECES[item.id]) return false;
+    // (in VS a power-up is the team's: when it's used up it goes from the team's list)
+    const used = () => {
+      const src = this.mode === 'vs' && item.special ? this.teamPower?.[this.teamOf(p)] : p.inv;
+      const i = src ? src.indexOf(item) : -1;
+      if (i >= 0) src.splice(i, 1);
+    };
+    const changed = () => { if (this.mode === 'vs' && item.special) this.bumpTeam(this.teamOf(p)); else this.bumpInv(p); };
     if (!this.canSpawn()) { this.toast(p, this.phase === 'countdown' ? 'Wait for GO!' : this.phase === 'hold' ? 'Hands off: wait and see if it stands!' : 'Round over'); return false; }
     const free = this.phase === 'lobby';
     if (!free && item.n <= 0) { this.toast(p, `No ${PIECES[item.id].name} left`); return false; }
@@ -221,22 +233,35 @@ export class Game {
       if (!claw) return false;
       claw.boostUntil = this.sim.time + 20;
       claw.slipUntil = -1;
-      if (!free) { item.n--; if (item.n <= 0) p.inv.splice(index, 1); this.bumpInv(p); }
+      if (!free) { item.n--; if (item.n <= 0) used(); changed(); }
       this.emit({ type: 'boost', slot: p.slot });
       this.toast(p, 'SUPER CLAW! Faster, quicker, stronger for 20 s', true);
       return true;
     }
     // one at a time: the last piece has to leave the shelf before the next one arrives
     if (this.sim.shelfBusy(p.slot)) { this.toast(p, 'Take your last piece off your shelf first'); return false; }
+    // VS: and a few seconds between pieces
+    const wait = this.spawnWait(p);
+    if (wait > 0) { this.toast(p, `Your next piece is ready in ${Math.ceil(wait)} s`); return false; }
     const piece = this.sim.spawnOnPlatform(p.slot, item.id, angle);
     if (!piece) { this.toast(p, 'No room on your shelf: clear it first'); return false; }
     if (free) this.tidyLobby();
     else {
       item.n--;
-      if (item.special && item.n <= 0) p.inv.splice(index, 1);
-      this.bumpInv(p);
+      if (item.special && item.n <= 0) used();
+      changed();
+      if (this.mode === 'vs') p.nextSpawn = this.t + SPAWN_WAIT;
     }
     return true;
+  }
+
+  // VS: seconds until this player can take another piece (0: now)
+  spawnWait(p) { return this.mode === 'vs' && this.phase === 'play' ? Math.max(0, (p.nextSpawn || 0) - this.t) : 0; }
+
+  // what a player can take: their kit, or in VS their team's power-ups and then the shared pile
+  invList(p) {
+    if (this.mode !== 'vs') return p.inv;
+    return [...(this.teamPower?.[this.teamOf(p)] || []), ...(this.pool || p.inv)];
   }
 
   // free play in the lobby: don't let the floor fill up
@@ -258,8 +283,8 @@ export class Game {
   }
 
   roundTime() { return this.level ? this.level.time : this.settings.roundTime; }
-  // (in VS power-ups would land in the shared pile for anyone to take, so there are none)
-  powerupsOn() { return this.mode === 'vs' ? false : this.level ? this.level.powerups : this.settings.powerups; }
+  // (in VS they don't go in the shared pile: every team gets the same ones, for that team only)
+  powerupsOn() { return this.level ? this.level.powerups : this.settings.powerups; }
   targetHeight() { return this.level ? levelHeight(this.level, this.activeCount) : finishHeightFor(this.activeCount, this.settings.difficulty); }
   kitFor(p) { return this.mode === 'vs' ? this.pool : kitInventory(p.slot, this.activeCount, this.level ? this.level.pool : null); }
 
@@ -377,12 +402,14 @@ export class Game {
     this.newSim();
     this.cannon = null;
     if (this.mode === 'vs') this.refreshPool();
+    this.teamPower = this.mode === 'vs' ? Array.from({ length: this.sim.vs.teams }, () => []) : null;
     for (const p of this.players.values()) {
       p.inv = this.kitFor(p);
       p.invVersion++;
       p.stats = this.freshStats();
       p.specialsGot = 0;
       p.lastRestock = 0;
+      p.nextSpawn = 0;
     }
     this.result = null;
     this.crossed = false;
@@ -400,6 +427,7 @@ export class Game {
   toLobby() {
     this.newSim();
     this.cannon = null;
+    this.teamPower = null;
     if (this.mode === 'vs') this.refreshPool();
     for (const p of this.players.values()) { p.inv = this.kitFor(p); p.invVersion++; }
     this.result = null;
@@ -482,7 +510,14 @@ export class Game {
       if (!p.connected && p.leftAt >= 0 && now - p.leftAt > DROP_AFTER) this.removePlayer(p.id);
     }
     if (this.phase !== 'play') return;
-    if (this.mode === 'vs') { this.restockPool(); return; }
+    if (this.mode === 'vs') {
+      this.restockPool();
+      if (this.powerupsOn() && this.elapsed >= this.nextPower && this.timeLeft > 15) {
+        this.giveTeamPowerup(null);
+        this.nextPower = this.elapsed + 35 + this.random() * 20;
+      }
+      return;
+    }
     const h = this.sim.tower.height;
     // (when the finish line drifts, the tower crossing it back and forth isn't news)
     if (!this.crossed && h >= this.earlyGoal()) { this.crossed = true; this.emit({ type: 'crossed', height: h }); }
@@ -519,6 +554,23 @@ export class Game {
     it.n++;
     this.poolRestock = this.elapsed;
     for (const p of this.players.values()) { p.invVersion++; this.toast(p, `Restock: +1 ${PIECES[it.id].name} in the shared pile`); }
+  }
+
+  // VS: the same power-up for every team, in that team's own list (the other teams can't take it)
+  giveTeamPowerup(type) {
+    if (!this.teamPower) return;
+    if (!type) {
+      const options = SPECIAL_IDS.filter((t) => t !== this.lastPowerType);
+      type = options[Math.floor(this.random() * options.length)];
+    }
+    this.lastPowerType = type;
+    this.teamPower.forEach((list, t) => {
+      const have = list.find((it) => it.id === type);
+      if (have) { have.n++; have.max++; } else list.unshift({ id: type, n: 1, max: 1, special: true });
+      this.bumpTeam(t);
+    });
+    this.emit({ type: 'teampowerup', piece: type });
+    for (const p of this.players.values()) if (p.present) this.toast(p, `🎁 Your team got a ${PIECES[type].name} (so did every team): ${PIECES[type].tip}`, true);
   }
 
   givePowerup(type, rescue) {
@@ -560,7 +612,7 @@ export class Game {
       const p = bySlot(e.slot);
       if (p) this.toast(p, `🔀 Your controls are flipped: left is right${e.both ? ' and up is down' : ''}!`, true);
     } else if (e.type === 'collapse') {
-      if (this.phase === 'play' && this.powerupsOn() && this.elapsed - this.lastRescue > 25 && this.timeLeft > 20) {
+      if (this.phase === 'play' && this.mode !== 'vs' && this.powerupsOn() && this.elapsed - this.lastRescue > 25 && this.timeLeft > 20) {
         this.lastRescue = this.elapsed;
         this.givePowerup(this.random() < 0.5 ? 'sp-scaffold' : 'sp-balloon', true);
       }
@@ -808,6 +860,7 @@ export class Game {
       lv: this.level ? `${this.levelId === 'remix' ? 'Remix' : 'Level ' + this.levelId}: ${this.level.name}` : '',
       bo: c ? Math.max(0, Math.ceil(c.boostUntil - this.sim.time)) : 0,
       fx: c && c.flipUntil > this.sim.time ? (c.flipBoth ? 2 : 1) : 0,
+      nx: Math.ceil(this.spawnWait(p) * 10) / 10,
       ...(this.mode === 'vs' ? this.vsStatus(p) : {}),
     };
   }
@@ -830,6 +883,6 @@ export class Game {
     if (!p) return null;
     const lv = this.level;
     const vs = this.mode === 'vs';
-    return { t: 'inv', v: p.invVersion, kit: vs ? 'Shared pile' : lv ? lv.name : p.kit.name, icon: vs ? '🤝' : lv ? lv.icon : p.kit.icon, items: p.inv.map((it) => ({ id: it.id, n: it.n, sp: !!it.special })) };
+    return { t: 'inv', v: p.invVersion, kit: vs ? 'Shared pile' : lv ? lv.name : p.kit.name, icon: vs ? '🤝' : lv ? lv.icon : p.kit.icon, items: this.invList(p).map((it) => ({ id: it.id, n: it.n, sp: !!it.special, ...(vs && it.special ? { tm: 1 } : {}) })) };
   }
 }

@@ -183,6 +183,18 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await tv.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 20000 });
   await bo.waitForSelector('#pad .me .tm:not(:empty)');
   ok(true, 'each phone shows its team');
+  // one piece every 5 seconds: the phone counts down to the next one
+  await bo.click('#pad .cards .card:not(.special)');
+  await tv.waitForFunction(() => window.__claw.game.sim.pieces.size > 0, null, { timeout: 5000 });
+  await tv.evaluate(() => { const sim = window.__claw.game.sim; for (const p of [...sim.pieces]) sim.removePiece(p, 'tidy'); });
+  await bo.waitForSelector('#pad .inventory.wait');
+  ok(/Next piece in [1-5] s/.test(await bo.getAttribute('#pad .inventory', 'data-label')), 'VS: the phone counts down to the next piece');
+  // the same power-up for every team, tagged as the team's own
+  await tv.evaluate(() => window.__claw.game.giveTeamPowerup('sp-goo'));
+  await bo.waitForSelector('#pad .card.special .tg');
+  await ana.waitForSelector('#pad .card.special .tg');
+  await bo.screenshot({ path: path.join(out, 'phone-vs-wait.png') });
+  ok(true, 'every team gets the power-up, tagged TEAM on their phones');
   await tv.evaluate(() => {
     const g = window.__claw.game, sim = g.sim;
     for (const sec of sim.layout.vs.sections) for (let i = 0; i < 4; i++) sim.createPiece('wood-cube', 0, sec.padX, sim.padTop + 0.5 + i);
