@@ -391,8 +391,8 @@ export class Renderer {
       post.castShadow = true;
       w.add(post);
     }
-    // the finish line: a dotted band behind the build and a glowing sheet across it (in a group of its
-    // own, which follows the line when it moves)
+    // the finish line: one dotted band and a glowing sheet across the build (in a group of its own, which
+    // follows the line when it moves)
     const fy = sim.finishY;
     const fg = this.finishGroup = new THREE.Group();
     this.finishBuiltY = fy;
@@ -400,13 +400,12 @@ export class Renderer {
     const fw = sim.layout.groundHalf * 2;
     const dots = TX.dotsTexture();
     dots.repeat.set(fw / 0.6, 1);
-    this.finishBand = new THREE.Mesh(new THREE.PlaneGeometry(fw, 0.3), new THREE.MeshBasicMaterial({ map: dots, transparent: true, depthWrite: false }));
-    this.finishBand.position.set(0, fy, -1.05);
+    // (at the tower's own depth, so it sits exactly at the finish height, and drawn over everything, so it
+    // reads across the tower too: one line, not one behind the build and another in front of it)
+    this.finishBand = new THREE.Mesh(new THREE.PlaneGeometry(fw, 0.3), new THREE.MeshBasicMaterial({ map: dots, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }));
+    this.finishBand.position.set(0, fy, 0);
+    this.finishBand.renderOrder = 5;
     fg.add(this.finishBand);
-    // and the same dots in front of the build, so the line reads across the tower too
-    const front = new THREE.Mesh(new THREE.PlaneGeometry(fw, 0.3), new THREE.MeshBasicMaterial({ map: dots, transparent: true, opacity: 0.55, depthWrite: false }));
-    front.position.set(0, fy, 1.05);
-    fg.add(front);
     this.finishSheet = new THREE.Mesh(new THREE.PlaneGeometry(fw, 2.2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
     this.finishSheet.rotation.x = -Math.PI / 2;
     this.finishSheet.position.set(0, fy, 0);
