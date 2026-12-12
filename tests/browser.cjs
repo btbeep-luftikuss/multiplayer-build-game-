@@ -170,6 +170,43 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await tv.waitForFunction(() => !window.__claw.gallery.isOpen, null, { timeout: 5000 });
   ok(true, 'and closes the gallery');
 
+  // VS: the leader picks it on their phone; two teams with a wall between them; then the cannon round,
+  // where the shooter's phone aims and fires
+  // (closing the gallery from the phone goes back to the settings sheet)
+  if (!(await ana.isVisible('#overlay [data-mode=vs]'))) { await ana.waitForSelector('.leader-bar .start'); await ana.click('.leader-bar .settings'); }
+  await ana.evaluate(() => { document.querySelector('#overlay').scrollTop = 0; });
+  await ana.click('#overlay [data-mode=vs]');
+  await tv.waitForFunction(() => window.__claw.game.mode === 'vs' && window.__claw.game.sim.walls.length === 1, null, { timeout: 5000 });
+  ok(await tv.evaluate(() => document.querySelectorAll('#lobby .vs-box .team').length === 2), 'VS from the phone: the TV shows two teams, a wall between them');
+  await ana.click('#overlay [data-act=close]');
+  await ana.click('.leader-bar .start');
+  await tv.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 20000 });
+  await bo.waitForSelector('#pad .me .tm:not(:empty)');
+  ok(true, 'each phone shows its team');
+  await tv.evaluate(() => {
+    const g = window.__claw.game, sim = g.sim;
+    for (const sec of sim.layout.vs.sections) for (let i = 0; i < 4; i++) sim.createPiece('wood-cube', 0, sec.padX, sim.padTop + 0.5 + i);
+    g.timeLeft = 0.5;
+  });
+  await tv.waitForFunction(() => window.__claw.game.phase === 'cannon' && window.__claw.game.cannon.stage === 'aim', null, { timeout: 20000 });
+  const shooterIdx = await tv.evaluate(() => [...window.__claw.game.players.keys()].indexOf(window.__claw.game.shooterId()));
+  const sp = phones[shooterIdx];
+  await sp.waitForSelector('body.my-shot');
+  ok((await sp.textContent('#pad .grab')).trim() === 'FIRE', 'the cannon round: the shooter\'s big button says FIRE');
+  const aimY = await tv.evaluate(() => window.__claw.game.cannon.aim.y);
+  await drag(sp, '.stick.both', 0, 60, 500);
+  ok(await tv.evaluate((y) => window.__claw.game.cannon.aim.y < y - 0.5, aimY), 'the pad aims the cannon');
+  await sp.click('#pad .grab', { force: true });
+  await tv.waitForFunction(() => window.__claw.game.cannon && window.__claw.game.cannon.stage !== 'aim', null, { timeout: 5000 });
+  await sleep(700);
+  await tv.screenshot({ path: path.join(out, 'tv-vs-cannon.png') });
+  ok(true, 'FIRE fires');
+  await tv.evaluate(() => { const g = window.__claw.game; for (let i = 0; i < 60 * 80 && g.phase !== 'result'; i++) { if (g.cannon && g.cannon.stage === 'aim') g.fire(g.shooterId()); g.step(); } });
+  await sleep(2500);
+  ok(await tv.isVisible('#results.vs'), 'the VS results on the TV');
+  ok(await ana.isVisible('#overlay .team-line'), 'and on the phones');
+  await tv.screenshot({ path: path.join(out, 'tv-vs-result.png') });
+
   ok(errors.length === 0, `no errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`);
   await browser.close();
   console.log(failures ? `\n${failures} check(s) failed` : '\nbrowser test passed');

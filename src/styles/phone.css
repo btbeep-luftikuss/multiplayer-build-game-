@@ -135,8 +135,11 @@ body.has-keys .keys-hint { display: block; }
 }
 
 /* ---------- on top ---------- */
-.sheet { position: fixed; inset: 0; display: none; flex-direction: column; align-items: stretch; justify-content: center; gap: 12px; padding: 24px; background: rgba(30, 21, 51, 0.94); z-index: 10; text-align: center; overflow: auto; }
+.sheet { position: fixed; inset: 0; display: none; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 12px; padding: 24px; background: rgba(30, 21, 51, 0.94); z-index: 10; text-align: center; overflow: auto; }
 .sheet.show { display: flex; }
+/* centred when it fits, but a long sheet (the level list on a small phone) starts at the top instead of spilling off it */
+.sheet > :first-child { margin-top: auto; }
+.sheet > :last-child { margin-bottom: auto; }
 .sheet h2 { margin: 0; font-size: 28px; line-height: 1.1; }
 .sheet h2.win { color: #5dff8a; }
 .sheet h2.lose { color: #ff8c97; }
@@ -179,3 +182,17 @@ body.has-keys .keys-hint { display: block; }
   body.touch-big #pad.show { width: min(760px, 96vw); }
   body.phone { background: #120c22; }
 }
+
+/* VS: your team; the cannon round (your shot: the big button fires) */
+#pad .me .tm { flex: none; font-size: 12px; color: #fff; border: 2px solid #000; border-radius: 8px; padding: 0 6px; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
+#pad .me .tm:empty { display: none; }
+#pad .claw-state.cannon { background: #3a2a4a; color: #ffd36b; }
+body.my-shot #pad .claw-state.cannon { background: #ffb020; color: #1e1533; }
+body.cannon #pad .buttons .grab { background: #6a6280; }
+body.my-shot #pad .buttons .grab { background: #ff5a2a; color: #fff; animation: fire-pulse 0.8s ease-in-out infinite alternate; }
+body.cannon #pad .turn, body.cannon #pad .inventory { opacity: 0.35; pointer-events: none; }
+@keyframes fire-pulse { from { transform: scale(1); } to { transform: scale(1.04); box-shadow: 0 0 0 6px rgba(255, 90, 42, 0.45); } }
+#overlay .team-line { margin: 4px 0; padding: 2px 8px; border-left: 10px solid var(--c); background: rgba(255, 255, 255, 0.08); border-radius: 8px; text-align: left; }
+body.cannon #pad .status { grid-template-columns: 1fr; }
+body.cannon #pad .status .meter { display: none; }
+body.cannon:not(.my-shot) #pad .drop { opacity: 0.35; }

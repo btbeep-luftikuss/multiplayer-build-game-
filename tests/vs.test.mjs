@@ -1,0 +1,206 @@
+// VS mode, run in Node: `npm test`. Teams, the walls between them, the shared pile of pieces, each team's
+// tower, and the cannon round.
+import { Game, vsPlayable } from '../src/sim/game.js';
+import { STEP, CANNON } from '../src/sim/sim.js';
+
+let failures = 0;
+const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
+const run = (g, s, each) => { for (let i = 0; i < Math.round(s / STEP); i++) { if (each) each(); g.step(); } };
+const vsGame = (n, settings = {}) => {
+  const g = new Game({ mode: 'vs', settings: { roundTime: 120, ...settings } });
+  for (let i = 0; i < n; i++) g.addPlayer('p' + i, 'P' + i);
+  return g;
+};
+// a column of wooden cubes standing on a team's pad
+const column = (g, team, n, dx = 0) => {
+  const sim = g.sim, x = sim.layout.vs.sections[team].padX + dx;
+  for (let i = 0; i < n; i++) sim.createPiece('wood-cube', 0, x, sim.padTop + 0.5 + i);
+};
+
+console.log('Teams');
+ok([2, 3, 4, 6].every(vsPlayable) && ![1, 5, 7, 8].some(vsPlayable), 'VS is for 2, 3, 4 or 6 players');
+for (const [n, teams, size] of [[2, 2, 1], [3, 3, 1], [4, 2, 2], [6, 2, 3]]) {
+  const g = vsGame(n);
+  const V = g.sim.layout.vs;
+  const counts = Array(V.teams).fill(0);
+  for (const p of g.players.values()) counts[g.teamOf(p)]++;
+  ok(V.teams === teams && counts.every((c) => c === size), `${n} players: ${teams} teams of ${size}`);
+  ok(g.sim.walls.length === teams - 1 && g.sim.padBodies.length === teams, `  with a wall between each two teams, and a pad each`);
+  ok(g.sim.walls.every((w) => w.h > g.sim.topY - 1), '  the walls reach up to just under the top bar');
+  // every shelf in its own team's section; with two teams, all of them outside the pads
+  const inSection = [...g.players.values()].every((p) => {
+    const L = g.sim.layout.slot(p.slot), sec = V.sections[g.teamOf(p)];
+    return Math.min(L.x0, L.x1) >= sec.lo && Math.max(L.x0, L.x1) <= sec.hi;
+  });
+  ok(inSection, '  every shelf is in its own team\'s section');
+  if (teams === 2) {
+    const half = g.sim.layout.padHalf;
+    const outside = [...g.players.values()].every((p) => {
+      const L = g.sim.layout.slot(p.slot), sec = V.sections[g.teamOf(p)];
+      return Math.min(Math.abs(L.x0), Math.abs(L.x1)) > Math.abs(sec.padX) + half;
+    });
+    ok(outside, '  every shelf is on the outside, beyond its team\'s pad');
+  }
+}
+const five = vsGame(5);
+ok(!five.startRound() && five.phase === 'lobby', '5 players can\'t start a VS round');
+ok(five.drainEvents().some((e) => e.type === 'toast' && /2, 3, 4 or 6/.test(e.text)), '  and the phones say why');
+
+console.log('The walls');
+{
+  const g = vsGame(2);
+  g.startRound();
+  run(g, 3.2);
+  const wall = g.sim.walls[0];
+  const [c0, c1] = [g.claw(g.players.get('p0')), g.claw(g.players.get('p1'))];
+  run(g, 6, () => { g.input('p0', 1, 0); g.input('p1', -1, 0); });
+  ok(c0.x < wall.x - wall.hw && c1.x > wall.x + wall.hw, `each claw stays on its own side of the wall (${c0.x.toFixed(1)}, ${c1.x.toFixed(1)})`);
+  const cube = g.sim.createPiece('wood-cube', 0, wall.x - 3, g.sim.padTop + 3);
+  cube.body.setLinearVelocity({ x: 14, y: 2 });
+  run(g, 2);
+  ok(cube.body.getPosition().x < wall.x, 'a piece thrown at the wall bounces back: it can\'t get into the other team\'s section');
+}
+
+console.log('One shared pile');
+{
+  const g = vsGame(2);
+  const [a, b] = [g.players.get('p0'), g.players.get('p1')];
+  ok(a.inv === b.inv && a.inv === g.pool, 'everyone has the same pile');
+  const kinds = new Set(g.pool.map((it) => it.id));
+  ok(kinds.has('wood-cube') && kinds.has('stone-brick'), 'with everyone\'s kits in it (Lumberyard and Quarry)');
+  g.startRound();
+  run(g, 3.2);
+  const i = g.pool.findIndex((it) => it.id === 'wood-cube');
+  const n = g.pool[i].n, vb = b.invVersion;
+  ok(g.spawn('p0', i, 0) && g.pool[i].n === n - 1, 'a piece taken by one team is gone from the pile');
+  ok(b.invVersion > vb, '  and the other team\'s phones hear about it');
+  g.pool[i].n = 0;
+  run(g, 1.5); // (the shelf clears)
+  for (const p of g.sim.pieces) g.sim.removePiece(p, 'tidy');
+  ok(!g.spawn('p1', i, 0), 'when the pile runs out of something, nobody can take it');
+  g.drainEvents();
+  const lost = g.sim.createPiece('wood-cube', 0, 0, -20);
+  run(g, 0.2);
+  ok(g.pool[i].n === 1, 'a piece that falls off the world goes back in the pile');
+  void lost;
+}
+
+console.log('Two towers');
+{
+  const g = vsGame(2);
+  g.startRound();
+  run(g, 3.2);
+  column(g, 0, 4);
+  column(g, 1, 2);
+  run(g, 2);
+  const [l, r] = g.sim.tower.teams;
+  ok(Math.abs(l.h - 4) < 0.1 && Math.abs(r.h - 2) < 0.1, `each team's tower is measured on its own (${l.h.toFixed(1)} m and ${r.h.toFixed(1)} m)`);
+  ok(g.statusFor('p0').h === Math.round(l.h * 10) / 10 && g.statusFor('p1').h === Math.round(r.h * 10) / 10, 'each phone shows its own team\'s height');
+  g.settings.cannons = false;
+  g.timeLeft = 0.01;
+  run(g, 5);
+  ok(g.phase === 'result' && g.result.vs && g.result.winner === 0, 'cannons off: when the time runs out, the taller tower wins');
+  ok(g.result.teams[0].players.length === 1 && g.result.teams[0].players[0].name === 'P0', '  and the results say who was on which team');
+}
+{
+  const g = vsGame(2, { cannons: false });
+  g.startRound();
+  run(g, 3.2);
+  column(g, 0, 3);
+  column(g, 1, 3);
+  g.timeLeft = 0.01;
+  run(g, 5);
+  ok(g.result.winner === -1, 'two towers the same height: a draw');
+}
+
+console.log('Cannons');
+const cannonRound = (n) => {
+  const g = vsGame(n);
+  g.startRound();
+  run(g, 3.2);
+  for (let t = 0; t < g.sim.layout.vs.teams; t++) column(g, t, 5);
+  g.timeLeft = 0.01;
+  run(g, 4.6);
+  return g;
+};
+for (const [n, shots, each] of [[2, 4, 2], [3, 6, 1], [4, 4, 1], [6, 6, 1]]) {
+  const g = cannonRound(n);
+  const q = g.cannon && g.cannon.queue;
+  const perPlayer = q ? new Map() : null;
+  if (q) for (const s of q) perPlayer.set(s.id, (perPlayer.get(s.id) || 0) + 1);
+  const fair = q && [...perPlayer.values()].every((k) => k === each * (g.sim.layout.vs.teams - 1)) && q.every((s) => g.teamOf(g.players.get(s.id)) !== s.target);
+  ok(g.phase === 'cannon' && q.length === shots && fair, `${n} players: ${shots} shots, ${each === 2 ? 'two' : 'one'} per player at each other team's tower, never their own`);
+}
+{
+  const g = cannonRound(2);
+  const shooter = g.shooterId(), other = shooter === 'p0' ? 'p1' : 'p0';
+  ok(g.claw(g.players.get('p0')).enabled === false, 'claws are hands off in the cannon round');
+  run(g, 2.2); // (the camera moves over)
+  ok(g.cannon.stage === 'aim', 'then it\'s time to aim');
+  const aim0 = { ...g.cannon.aim };
+  g.input(other, 1, 1);
+  run(g, 0.5);
+  ok(g.cannon.aim.x === aim0.x && g.cannon.aim.y === aim0.y, 'only the shooter moves the sights');
+  g.grab(other);
+  ok(g.cannon.stage === 'aim', '  and only the shooter can fire');
+  g.input(shooter, 0, -1);
+  run(g, 0.3);
+  g.input(shooter, 0, 0);
+  ok(g.cannon.aim.y < aim0.y, 'the stick moves the sights');
+  const area = g.sim.aimArea(g.cannon.target);
+  g.input(shooter, 1, 1);
+  run(g, 4);
+  g.input(shooter, 0, 0);
+  ok(g.cannon.aim.x <= area.x1 && g.cannon.aim.y <= area.y1, 'the sights stay over the target\'s section');
+  const tw = g.sim.tower.teams[g.cannon.target];
+  g.cannon.aim = { x: tw.x, y: g.sim.padTop + 2.5 }; // (back on the tower)
+  g.grab(shooter);
+  ok(g.cannon.stage === 'fly' && [...g.sim.pieces].some((p) => p.special === 'ball'), 'FIRE: a cannonball flies');
+  let blast = null;
+  run(g, 3, () => { for (const e of g.drainEvents()) if (e.type === 'blast') blast = e; });
+  ok(!!blast, 'it bursts when it hits something');
+  ok(![...g.sim.pieces].some((p) => p.special === 'ball'), '  and is gone');
+  // the next turn fires on its own when the shooter doesn't
+  while (g.cannon.stage !== 'aim') run(g, 0.1);
+  const i = g.cannon.i;
+  run(g, 12.2);
+  ok(g.cannon.i > i || g.cannon.stage !== 'aim', 'out of time to aim: the cannon fires by itself');
+  run(g, 40, () => { if (g.phase === 'cannon' && g.cannon.stage === 'aim') g.fire(g.shooterId()); });
+  ok(g.phase === 'result' && g.result.vs && g.result.cannons, 'after the last shot: the results');
+  ok(g.result.teams.every((t) => t.before !== null), '  with each tower\'s height before the cannons');
+}
+
+console.log('Weak spots');
+// a plank on two stilts with a column on top: a shot at the top knocks a little off, a shot at the top of
+// a stilt (just under the plank, where it's easiest to knock out) brings the lot down
+const stilts = (target) => {
+  const g = vsGame(2);
+  g.startRound();
+  run(g, 3.2);
+  const sim = g.sim, x = sim.layout.vs.sections[0].padX, y0 = sim.padTop;
+  for (let i = 0; i < 3; i++) { sim.createPiece('wood-cube', 0, x - 1.2, y0 + 0.5 + i); sim.createPiece('wood-cube', 0, x + 1.2, y0 + 0.5 + i); }
+  sim.createPiece('wood-plank', 0, x, y0 + 3.15);
+  for (let i = 0; i < 4; i++) sim.createPiece('wood-cube', 0, x, y0 + 3.8 + i);
+  run(g, 3);
+  const h0 = sim.tower.teams[0].h;
+  const [tx, ty] = target(x, y0, h0);
+  sim.fireCannon(0, tx, ty);
+  run(g, 6);
+  return [h0, sim.tower.teams[0].h];
+};
+const [topBefore, topAfter] = stilts((x, y0, h) => [x, y0 + h - 0.4]);
+ok(topAfter > topBefore - 1.6 && topAfter < topBefore - 0.5, `a shot at the top knocks a piece or so off (${topBefore.toFixed(1)} → ${topAfter.toFixed(1)} m)`);
+const [legBefore, legAfter] = stilts((x, y0) => [x + 1.2, y0 + 2.2]);
+ok(legAfter < legBefore * 0.6, `a shot at a stilt brings the tower down (${legBefore.toFixed(1)} → ${legAfter.toFixed(1)} m)`);
+ok(CANNON.speed > 0 && CANNON.push < 10, 'the blast itself is only a modest push');
+
+console.log('Settings');
+{
+  const g = new Game();
+  ok(g.setMode('vs') && g.mode === 'vs' && g.sim.vs, 'VS can be picked in the lobby');
+  ok(g.setSetting('cannons', false) && g.settings.cannons === false, 'the cannons can be turned off');
+  ok(g.setMode('free') && !g.sim.vs, 'and back to free play');
+}
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nall VS checks passed');
+process.exit(failures ? 1 : 0);

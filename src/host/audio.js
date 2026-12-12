@@ -291,6 +291,11 @@ export class Sound {
       case 'collapse': this.crash(); break;
       case 'crossed': this.powerup(); break;
       case 'result': if (e.result.success) this.win(); else this.fail(); break;
+      // VS's cannons: a boom as it fires, a bang where it lands, a fanfare for each new turn
+      case 'cannons': this.warn(); break;
+      case 'cannonturn': this.tone({ type: 'triangle', f: 520, f2: 780, dur: 0.16, vol: 0.12 }); this.tone({ type: 'triangle', f: 780, dur: 0.2, vol: 0.12, when: 0.16 }); break;
+      case 'fire': this.noise({ dur: 0.7, vol: 0.45, type: 'lowpass', freq: 500 }); this.tone({ f: 130, f2: 45, dur: 0.35, vol: 0.3 }); break;
+      case 'blast': this.noise({ dur: 0.9, vol: 0.5, type: 'lowpass', freq: 900 }); this.tone({ f: 85, f2: 30, dur: 0.5, vol: 0.3 }); break;
       case 'join': case 'rejoin': this.join(); break;
       default: break;
     }

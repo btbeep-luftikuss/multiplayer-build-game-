@@ -2,7 +2,7 @@
 // the lobby (how to join, players, settings) and the results.
 import qrcode from 'qrcode-generator';
 import { PIECES } from '../shared/pieces.js';
-import { SETTING_CHOICES } from '../sim/game.js';
+import { SETTING_CHOICES, vsPlayable, teamInfo } from '../sim/game.js';
 import { LEVELS, REMIX, MOD_INFO, levelHeight } from '../shared/levels.js';
 import { LAYOUT } from '../sim/sim.js';
 
@@ -29,10 +29,12 @@ export function drawQR(canvas, text, dark = '#1e1533') {
   }
 }
 
+// (modes: which game modes have the setting)
 const SETTING_LABELS = {
-  roundTime: { title: 'Round time', show: (v) => fmtTime(v) },
-  difficulty: { title: 'Finish line', show: (v) => ({ easy: 'Low', normal: 'Medium', hard: 'High' }[v]) },
-  powerups: { title: 'Power-ups', show: (v) => (v ? 'On' : 'Off') },
+  roundTime: { title: 'Round time', show: (v) => fmtTime(v), modes: ['free', 'vs'] },
+  difficulty: { title: 'Finish line', show: (v) => ({ easy: 'Low', normal: 'Medium', hard: 'High' }[v]), modes: ['free'] },
+  powerups: { title: 'Power-ups', show: (v) => (v ? 'On' : 'Off'), modes: ['free'] },
+  cannons: { title: 'Cannons', show: (v) => (v ? 'On' : 'Off'), modes: ['vs'] },
 };
 
 export class Hud {
@@ -51,6 +53,8 @@ export class Hud {
         <div id="meter"><div class="track"><div class="fill"></div><div class="goal"><span>FINISH</span></div><div class="best"></div></div><div class="label"></div></div>
         <div id="finish-label">FINISH <b></b></div>
         <div id="height-label"></div>
+        <div id="team-labels"></div>
+        <div id="cannon-bar"></div>
         <div id="level-chip"><b class="name"></b><span class="mods"></span></div>
         <div id="level-intro"></div>
         <div id="zone-label">🪐 LOW GRAVITY</div>
@@ -75,7 +79,11 @@ export class Hud {
             <div class="net">Connecting to the internet…</div>
           </div>
         </div>
-        <div class="tabs"><button data-mode="free">Free Play</button><button data-mode="levels">Levels</button></div>
+        <div class="tabs"><button data-mode="free">Free Play</button><button data-mode="levels">Levels</button><button data-mode="vs">VS</button></div>
+        <div class="vs-box">
+          <p class="small">Teams build side by side, a wall between them, from <b>one shared pile of pieces</b>: whatever one team takes, the other can't. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers (two each in a one-on-one).</p>
+          <div class="teams"></div>
+        </div>
         <div class="levels-box">
           <div class="level-grid"></div>
           <div class="level-info"></div>
@@ -171,10 +179,12 @@ export class Hud {
     if (resultsUp && game.smashing && game.result && bar._res !== game.result) {
       bar._res = game.result;
       const r = game.result, lvl = r.level;
-      bar.innerHTML = `<span class="msg">😈 Smash time! ${r.success ? '★'.repeat(r.stars) : '✗'} ${lvl ? (r.success ? 'Level complete' : 'Level failed') : r.success ? 'The tower stood' : 'Not tall enough'}</span>`;
+      bar.innerHTML = r.vs
+        ? `<span class="msg">😈 Smash time! ${r.winner >= 0 ? `👑 ${esc(r.teams[r.winner].name)} team won` : 'A draw'}</span>`
+        : `<span class="msg">😈 Smash time! ${r.success ? '★'.repeat(r.stars) : '✗'} ${lvl ? (r.success ? 'Level complete' : 'Level failed') : r.success ? 'The tower stood' : 'Not tall enough'}</span>`;
       const add = (text, fn, cls = '') => { const b = el('button', cls, text); b.onclick = fn; bar.appendChild(b); };
       if (lvl && r.success && r.next) add('Next ▶', () => this.actions.next(), 'go');
-      add(lvl ? 'Retry' : 'Play again', () => this.actions.start(), lvl && r.success && r.next ? '' : 'go');
+      add(lvl ? 'Retry' : r.vs ? 'Rematch' : 'Play again', () => this.actions.start(), lvl && r.success && r.next ? '' : 'go');
       add('Results', () => this.actions.smash(false));
     }
     r.inset = inLobby ? 0.36 : 0;
@@ -183,9 +193,14 @@ export class Hud {
     const timer = $('#timer', this.root);
     const t = phase === 'lobby' ? game.settings.roundTime : phase === 'countdown' ? game.settings.roundTime : game.timeLeft;
     $('.t', timer).textContent = fmtTime(Math.ceil(t));
-    $('.sub', timer).textContent = phase === 'lobby' ? 'warm-up' : phase === 'judge' || phase === 'hold' ? 'hold it…' : phase === 'result' ? 'round over' : '';
+    $('.sub', timer).textContent = phase === 'lobby' ? 'warm-up' : phase === 'judge' || phase === 'hold' ? 'hold it…' : phase === 'cannon' ? 'cannons!' : phase === 'result' ? 'round over' : '';
     timer.classList.toggle('hurry', phase === 'play' && game.timeLeft <= 30);
     timer.classList.toggle('panic', phase === 'play' && game.timeLeft <= 10);
+
+    // VS: a height on each team's tower instead of the meter and the finish line
+    const vs = !!sim.vs;
+    this.root.classList.toggle('vs', vs);
+    this.updateTeams(game, r, vs);
 
     // height meter
     const top = sim.finishHeight * 1.3;
@@ -205,7 +220,7 @@ export class Hud {
     $('b', fl).textContent = `${m1(sim.finishHeight)} m`;
     fl.classList.toggle('over', h >= sim.finishHeight);
     const hl = $('#height-label', this.root);
-    if (h > 0.2) {
+    if (h > 0.2 && !vs) {
       // (two towers: next to the lower one; over a chasm: next to the top piece)
       const lowSide = sim.tower.sides ? (sim.tower.sides[0].h <= sim.tower.sides[1].h ? sim.tower.sides[0] : sim.tower.sides[1]) : null;
       const hp = r.project((lowSide ? lowSide.x : sim.mods.bridge ? sim.tower.topX : sim.tower.x) + 3.6, sim.padTop + h, -1);
@@ -291,6 +306,35 @@ export class Hud {
     }
   }
 
+  // VS: each team's height over its tower (a crown on the tallest), and in the cannon round whose shot it is
+  updateTeams(game, r, vs) {
+    const box = $('#team-labels', this.root);
+    const bar = $('#cannon-bar', this.root);
+    const sim = game.sim, teams = vs ? sim.tower.teams || [] : [];
+    while (box.children.length > teams.length) box.lastChild.remove();
+    while (box.children.length < teams.length) box.appendChild(el('div', 'tl'));
+    const T = vs ? sim.layout.vs.teams : 0;
+    const best = Math.max(0, ...teams.map((t) => t.h));
+    teams.forEach((tw, t) => {
+      const d = box.children[t], info = teamInfo(T, t);
+      const x = tw.h > 0.2 ? tw.x : sim.layout.vs.sections[t].padX;
+      const p = r.project(x, sim.padTop + Math.max(tw.h, 0) + 1.1, -1);
+      d.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+      d.style.setProperty('--c', info.color);
+      const lead = tw.h > 0.2 && tw.h >= best - 0.05 && teams.filter((o) => o.h >= best - 0.05).length === 1;
+      const html = `${lead ? '👑 ' : ''}${info.name.toUpperCase()} <b>${tw.h.toFixed(1)} m</b>`;
+      if (d._html !== html) { d.innerHTML = html; d._html = html; }
+      d.style.display = game.phase === 'lobby' && tw.h < 0.2 ? 'none' : '';
+    });
+    const cv = vs && game.phase === 'cannon' ? game.cannonView() : null;
+    bar.classList.toggle('show', !!cv && cv.stage !== 'done' && !!cv.team);
+    if (cv && cv.team) {
+      const html = `💥 <b style="color:${cv.color}">${esc(cv.name)}</b> fires at the <b style="color:${cv.team.color}">${cv.team.name.toUpperCase()}</b> tower` +
+        (cv.of > 1 ? ` · shot ${cv.k} of ${cv.of}` : '') + (cv.stage === 'aim' ? ` <span class="secs">${Math.ceil(cv.left)}</span>` : cv.stage === 'intro' ? ' <span class="small">aim with your stick…</span>' : '');
+      if (bar._html !== html) { bar.innerHTML = html; bar._html = html; }
+    }
+  }
+
   updateLobby(game) {
     const players = [...game.players.values()].sort((a, b) => a.slot - b.slot);
     const leader = game.leader();
@@ -316,12 +360,28 @@ export class Hud {
       this.lastLevelsKey = lvKey;
       this.renderLevels(game);
     }
-    const skey = JSON.stringify(game.settings);
+    if (game.mode === 'vs') {
+      const setup = game.vsSetup();
+      const tkey = JSON.stringify([...setup.seats]) + key;
+      if (tkey !== this.lastTeamsKey) {
+        this.lastTeamsKey = tkey;
+        const n = game.activeCount, ok = vsPlayable(n);
+        const rows = Array.from({ length: setup.teams }, (_, t) => {
+          const info = teamInfo(setup.teams, t);
+          const names = players.filter((p) => setup.seats.get(p.slot)?.team === t).map((p) => `<span style="color:${p.color}">${esc(p.name)}</span>`);
+          return `<div class="team" style="--c:${info.color}"><b>${info.name} team</b> ${names.join(' + ') || '<span class="small">nobody yet</span>'}</div>`;
+        }).join('');
+        $('.vs-box .teams', this.lobby).innerHTML = rows + (ok ? '' : `<div class="vs-note">VS needs 2, 3, 4 or 6 players: ${n === 0 ? 'join on your phones!' : `there ${n === 1 ? 'is 1' : `are ${n}`} now`}</div>`);
+        $('.start', this.lobby).disabled = !ok;
+      }
+    } else this.lastTeamsKey = '';
+    const skey = JSON.stringify([game.settings, game.mode]);
     if (skey !== this.lastSettingsKey) {
       this.lastSettingsKey = skey;
       const box = $('.settings', this.lobby);
       box.innerHTML = '';
       for (const [k, meta] of Object.entries(SETTING_LABELS)) {
+        if (!meta.modes.includes(game.mode === 'vs' ? 'vs' : 'free')) continue;
         const row = el('div', 'setting');
         row.appendChild(el('span', 'title', meta.title));
         const opts = el('span', 'opts');
@@ -340,8 +400,11 @@ export class Hud {
   renderLevels(game) {
     const levels = game.mode === 'levels';
     this.lobby.classList.toggle('mode-levels', levels);
+    this.lobby.classList.toggle('mode-vs', game.mode === 'vs');
     for (const b of this.lobby.querySelectorAll('.tabs button')) b.classList.toggle('sel', b.dataset.mode === game.mode);
-    $('.start', this.lobby).textContent = levels ? `Start ${game.levelId === 'remix' ? 'the Remix' : 'Level ' + game.levelId}` : 'Start the round';
+    $('.start', this.lobby).textContent = levels ? `Start ${game.levelId === 'remix' ? 'the Remix' : 'Level ' + game.levelId}` : game.mode === 'vs' ? 'Start the VS round' : 'Start the round';
+    if (game.mode !== 'vs') $('.start', this.lobby).disabled = game.activeCount === 0;
+    $('.tagline', this.lobby).textContent = game.mode === 'vs' ? 'Team against team: build the taller tower. Your phone is the controller.' : 'Build one tower together before the clock runs out. Your phone is the controller.';
     if (!levels) return;
     const grid = $('.level-grid', this.lobby);
     grid.innerHTML = '';
@@ -368,7 +431,9 @@ export class Hud {
   }
 
   showResult(res) {
+    if (res.vs) { this.showVsResult(res); return; }
     const R = this.results;
+    R.classList.remove('vs');
     R.classList.toggle('win', res.success);
     const lvl = res.level;
     $('.verdict', R).innerHTML = lvl ? (res.success ? 'LEVEL COMPLETE!' : 'LEVEL FAILED') : res.success ? 'THE TOWER STANDS!' : res.height < 0.5 ? 'NO TOWER…' : 'NOT TALL ENOUGH';
@@ -395,6 +460,30 @@ export class Hud {
     $('.awards', R).innerHTML = res.awards.map((a) => `<div class="award"><span class="title">${esc(a.title)}</span> ${esc(a.name)}</div>`).join('');
     const rows = res.players.sort((a, b) => b.placed - a.placed).map((p) => `<tr><td><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</td><td>${p.placed}</td><td>${p.highest.toFixed(1)} m</td><td>${p.lost}</td></tr>`).join('');
     $('.table', R).innerHTML = `<tr><th></th><th>placed</th><th>highest</th><th>dropped</th></tr>${rows}`;
+  }
+
+  // VS: who won (or a draw), each team's tower (and how tall it was before the cannons), and everyone's numbers
+  showVsResult(res) {
+    const R = this.results;
+    R.classList.add('vs');
+    R.classList.toggle('win', res.winner >= 0);
+    const w = res.winner >= 0 ? res.teams[res.winner] : null;
+    $('.verdict', R).innerHTML = w ? `<span style="color:${w.color}">${esc(w.name.toUpperCase())}</span> TEAM WINS!` : res.height < 0.2 ? 'NO TOWERS…' : "IT'S A DRAW!";
+    $('.level-line', R).innerHTML = '';
+    $('.stars', R).innerHTML = '';
+    $('.numbers', R).innerHTML = res.teams.slice().sort((a, b) => b.h - a.h).map((t) => `<div class="team-row" style="--c:${t.color}">` +
+      `<span class="tname">${t.team === res.winner ? '👑 ' : ''}${esc(t.name)}</span><span class="who">${t.players.map((p) => esc(p.name)).join(' + ') || '—'}</span>` +
+      `<b>${t.h.toFixed(1)} m</b>${res.cannons && t.before !== null && t.before - t.h > 0.05 ? `<span class="small">was ${t.before.toFixed(1)} m before the cannons</span>` : res.cannons ? '<span class="small">survived the cannons!</span>' : ''}</div>`).join('');
+    $('.awards', R).innerHTML = res.awards.map((a) => `<div class="award"><span class="title">${esc(a.title)}</span> ${esc(a.name)}</div>`).join('');
+    const tcolor = (t) => (t >= 0 && res.teams[t] ? res.teams[t].color : '#cccccc');
+    const rows = res.players.sort((a, b) => a.team - b.team || b.placed - a.placed).map((p) => `<tr><td><span class="dot" style="background:${p.color};box-shadow:0 0 0 0.35vh ${tcolor(p.team)}"></span>${esc(p.name)}</td><td>${p.placed}</td><td>${p.highest.toFixed(1)} m</td><td>${p.lost}</td></tr>`).join('');
+    $('.table', R).innerHTML = `<tr><th></th><th>placed</th><th>highest</th><th>dropped</th></tr>${rows}`;
+    const btns = $('.buttons', R);
+    btns.innerHTML = '';
+    const button = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = fn; btns.appendChild(b); };
+    button('Rematch', 'big', () => this.actions.start());
+    button('Change settings', '', () => this.actions.lobby());
+    button('Smash the towers 😈', '', () => this.actions.smash(true));
   }
 
   banner(text, kind = '', seconds = 2.2) {
@@ -435,7 +524,16 @@ export class Hud {
       case 'count': this.banner(String(e.n), 'count', 1); break;
       case 'go': this.banner('BUILD!', 'go', 1.3); break;
       case 'warn': this.banner(e.n === 60 ? '1 minute left' : '30 seconds!', 'warn', 1.6); break;
-      case 'timeup': this.banner("TIME'S UP!<div class='small'>Hands off… will it stand?</div>", 'timeup', 3.6); break;
+      case 'timeup': this.banner(game.mode === 'vs' ? `TIME'S UP!<div class='small'>${game.settings.cannons ? 'Hands off… and get ready for the cannons!' : 'Hands off… which tower stands tallest?'}</div>` : "TIME'S UP!<div class='small'>Hands off… will it stand?</div>", 'timeup', 3.6); break;
+      case 'cannons': this.banner('💥 CANNONS!<div class="small">Aim with your stick, then FIRE</div>', 'bad', 2.2); break;
+      case 'cannonturn':
+        if (e.fresh && e.k === 1) this.feed(`💥 The <b>${esc(e.team)}</b> tower is under fire`);
+        break;
+      case 'blast': {
+        if (game.phase === 'cannon') this.pop(r, e.x, e.y + 0.9, e.hit ? 'BOOM!' : 'missed!', e.hit ? '#ffb020' : '#ffffff');
+        break;
+      }
+      case 'vsneed': this.banner(`VS needs 2, 3, 4 or 6 players<div class="small">There ${e.n === 1 ? 'is 1' : `are ${e.n}`} now</div>`, 'warn', 2.6); break;
       case 'crossed': this.banner('OVER THE LINE!<div class="small">Keep it there…</div>', 'good', 2.4); break;
       case 'hold': this.banner(`${e.n}<div class="small">Hands off! Will it stand?</div>`, 'count', 1); break;
       case 'holdcount': this.banner(`${e.n}<div class="small">Hands off! Will it stand?</div>`, 'count', 1); break;

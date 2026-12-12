@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHAPES, MATERIALS, PIECES, outlineOf, extentsOf } from '../shared/pieces.js';
-import { LAYOUT, CLAW } from '../sim/sim.js';
+import { LAYOUT, CLAW, CANNON, GRAVITY } from '../sim/sim.js';
+import { teamInfo } from '../sim/game.js';
 import * as TX from './textures.js';
 import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
 
@@ -125,7 +126,7 @@ export class Renderer {
     } else if (s.look === 'log') {
       geo = new THREE.CylinderGeometry(s.parts[0].r, s.parts[0].r, DEPTH * 0.92, 24);
       geo.rotateX(Math.PI / 2);
-    } else if (s.look === 'ball' || s.look === 'meteor') {
+    } else if (s.look === 'ball' || s.look === 'meteor' || s.look === 'shot') {
       geo = new THREE.SphereGeometry(s.parts[0].r, 24, 16);
     } else if (s.look === 'balloon') {
       geo = new THREE.SphereGeometry(s.parts[0].r, 24, 16);
@@ -441,7 +442,137 @@ export class Renderer {
       this.topMarker2.material = this.topMarker.material.clone();
       w.add(this.topMarker2);
     }
+    this.vsView = sim.vs ? this.buildVs(sim, w) : null;
     this.scene.add(w);
+  }
+
+  // VS: no finish line (the taller tower wins). The walls between the teams' sections, a band in each
+  // team's colour along its pad, a marker on each tower's top, and the cannon (moved to whichever wall
+  // it fires from) with its sights and the dotted path the shot will take.
+  buildVs(sim, w) {
+    this.finishGroup.visible = false;
+    const T = sim.layout.vs.teams;
+    const concrete = this.toon('#ffffff', { map: TX.concreteTexture() });
+    const cap = this.toon('#ffffff', { map: TX.stripesTexture('#ff9f1c', '#3a3a48', 2) });
+    for (const wall of sim.walls) {
+      const geo = new THREE.BoxGeometry(wall.hw * 2, wall.h, 3.4);
+      const mesh = new THREE.Mesh(geo, concrete);
+      mesh.position.set(wall.x, wall.h / 2, 0);
+      mesh.castShadow = mesh.receiveShadow = true;
+      if (this.outlines) mesh.add(new THREE.Mesh(hullOf(geo), this.ink()));
+      const top = new THREE.Mesh(new THREE.BoxGeometry(wall.hw * 2 + 0.24, 0.4, 3.6), cap);
+      top.position.set(wall.x, wall.h - 0.2, 0);
+      w.add(mesh, top);
+    }
+    const markers = [];
+    sim.padBodies.forEach((pb) => {
+      const { color } = teamInfo(T, pb.team);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(pb.hw * 2 + 0.04, 0.14, 0.06), this.toon(color));
+      band.position.set(pb.body.getPosition().x, sim.padTop - 0.08, 1.13); // (along the front top edge)
+      w.add(band);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.08), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
+      m.position.set(pb.body.getPosition().x, sim.padTop, -1.02);
+      w.add(m);
+      markers.push(m);
+    });
+    this.topMarker.visible = false;
+    // the cannon: an iron barrel on a drum, on a bracket bolted to the wall
+    const iron = this.toon('#4a4f5c'), dark = this.toon('#2a2d35');
+    const gun = new THREE.Group();
+    const part = (geo, mat, parent, x = 0, y = 0, z = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      parent.add(m);
+      if (this.outlines) { const o = new THREE.Mesh(hullOf(geo), this.ink()); o.position.copy(m.position); parent.add(o); }
+      return m;
+    };
+    const mount = new THREE.Group();
+    gun.add(mount);
+    part(new THREE.BoxGeometry(0.16, 1.3, 1.3), dark, mount, -0.5, -0.1, 0);       // the plate on the wall
+    part(new THREE.BoxGeometry(0.6, 0.22, 0.9), iron, mount, -0.25, -0.5, 0);      // the shelf it sits on
+    const drum = new THREE.CylinderGeometry(0.4, 0.4, 0.8, 20);
+    drum.rotateX(Math.PI / 2);
+    part(drum, dark, gun);
+    const barrel = new THREE.Group();
+    gun.add(barrel);
+    const tube = new THREE.CylinderGeometry(0.24, 0.3, 1.25, 20);
+    tube.rotateZ(-Math.PI / 2);
+    part(tube, iron, barrel, 0.55, 0, 0);
+    const rim = new THREE.CylinderGeometry(0.3, 0.3, 0.14, 20);
+    rim.rotateZ(-Math.PI / 2);
+    part(rim, dark, barrel, 1.15, 0, 0);
+    gun.visible = false;
+    w.add(gun);
+    // the sights, drawn over everything, in the shooter's colour
+    const sightMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, depthWrite: false });
+    const sight = new THREE.Group();
+    sight.add(new THREE.Mesh(new THREE.RingGeometry(0.42, 0.58, 40), sightMat));
+    for (const [x, y, bw, bh] of [[0, 0.78, 0.1, 0.4], [0, -0.78, 0.1, 0.4], [0.78, 0, 0.4, 0.1], [-0.78, 0, 0.4, 0.1]]) {
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), sightMat);
+      bar.position.set(x, y, 0);
+      sight.add(bar);
+    }
+    sight.add(new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), sightMat));
+    sight.renderOrder = 10;
+    for (const c of sight.children) c.renderOrder = 10;
+    sight.visible = false;
+    w.add(sight);
+    const DOTS = 26;
+    const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false }), DOTS);
+    dots.renderOrder = 9;
+    dots.visible = false;
+    dots.frustumCulled = false;
+    w.add(dots);
+    return { gun, mount, barrel, sight, sightMat, dots, DOTS, markers, team: -1 };
+  }
+
+  // VS, each frame: the tower markers, and in the cannon round the cannon, its sights and the shot's path
+  updateVs(dt, sim, game) {
+    const V = this.vsView;
+    const teams = sim.tower.teams || [];
+    V.markers.forEach((m, t) => {
+      const tw = teams[t];
+      m.visible = !!tw && tw.h > 0.2;
+      if (tw) m.position.set(tw.x, sim.padTop + tw.h, -1.02);
+    });
+    const cv = game.cannonView ? game.cannonView() : null;
+    V.gun.visible = !!cv && !!cv.gun;
+    V.sight.visible = V.dots.visible = false;
+    if (!cv || !cv.gun) return;
+    const gun = cv.gun;
+    V.gun.position.set(gun.x, gun.y, 0);
+    V.mount.scale.x = gun.face; // (the bracket on the wall side)
+    // the path the ball will take (the same arc the physics will fly)
+    const ax = cv.aim.x - gun.x, ay = cv.aim.y - gun.y, ad = Math.hypot(ax, ay) || 1;
+    const fx = gun.x + (ax / ad) * 0.75, fy = gun.y + (ay / ad) * 0.75;
+    const dx = cv.aim.x - fx, dy = cv.aim.y - fy;
+    const T = Math.max(0.3, Math.hypot(dx, dy) / CANNON.speed);
+    const vx = dx / T, vy = dy / T + 0.5 * GRAVITY * T;
+    const want = Math.atan2(vy, vx);
+    V.barrel.rotation.z = V.aimAngle === undefined || V.team !== cv.target ? want : V.aimAngle + Math.atan2(Math.sin(want - V.aimAngle), Math.cos(want - V.aimAngle)) * (1 - Math.exp(-dt * 18));
+    V.aimAngle = V.barrel.rotation.z;
+    V.team = cv.target;
+    // the kick when it fires
+    V.kick = Math.max(0, (V.kick || 0) - dt * 3);
+    V.barrel.position.set(-Math.cos(V.aimAngle) * 0.35 * V.kick, -Math.sin(V.aimAngle) * 0.35 * V.kick, 0);
+    if (cv.stage !== 'intro' && cv.stage !== 'aim') return;
+    V.sight.visible = true;
+    V.sight.position.set(cv.aim.x, cv.aim.y, 1.2);
+    V.sight.rotation.z = this.time * 0.8;
+    V.sight.scale.setScalar(1 + 0.08 * Math.sin(this.time * 7));
+    V.sightMat.color.set(cv.color);
+    V.sightMat.opacity = cv.stage === 'intro' ? 0.5 : 0.95;
+    if (cv.stage !== 'aim') return;
+    V.dots.visible = true;
+    const crawl = (this.time * 1.5) % 1;
+    for (let i = 0; i < V.DOTS; i++) {
+      const t = ((i + crawl) / V.DOTS) * T;
+      tmpP.set(fx + vx * t, fy + vy * t - 0.5 * GRAVITY * t * t, 0.9);
+      tmpM.compose(tmpP, tmpQ.identity(), tmpS.setScalar(0.7 + 0.5 * (i / V.DOTS)));
+      V.dots.setMatrixAt(i, tmpM);
+    }
+    V.dots.instanceMatrix.needsUpdate = true;
   }
 
   // night (Lights Out): a starry sky, dim moonlight and a dark veil over the scenery
@@ -950,10 +1081,25 @@ export class Renderer {
         this.puff(e.x, this.sim.padTop + 0.5, { n: 40, color: '#e9dcc4', size: 0.55, speed: 5, life: 1.2 });
         break;
       case 'result':
-        if (e.result.success) {
+        if (e.result.vs) {
+          // VS: confetti over the winners' tower, in their colour
+          const tw = e.result.winner >= 0 && this.sim?.tower.teams ? this.sim.tower.teams[e.result.winner] : null;
+          if (tw) this.confettiBurst(tw.x, this.sim.padTop + tw.h + 1, 220, [e.result.teams[e.result.winner].color, '#ffffff', '#ffc928']);
+        } else if (e.result.success) {
           const x = this.sim ? this.sim.tower.x : 0;
           this.confettiBurst(x, this.sim ? this.sim.finishY : 8, 260);
         }
+        break;
+      case 'fire':
+        this.puff(e.x, e.y, { n: 26, color: '#efe9df', size: 0.42, speed: 3.2, life: 1, up: 0.6 });
+        this.puff(e.x, e.y, { n: 12, color: '#ffb020', size: 0.22, speed: 4.5, life: 0.35 });
+        this.shake(0.25);
+        if (this.vsView) this.vsView.kick = 1;
+        break;
+      case 'blast':
+        this.puff(e.x, e.y, { n: 34, color: '#ffb020', size: 0.3, speed: 5.5, life: 0.5, up: 0.6 });
+        this.puff(e.x, e.y, { n: 26, color: '#5b5560', size: 0.5, speed: 2.4, life: 1.3, up: 1.4 });
+        this.shake(0.45);
         break;
       case 'crossed': this.confettiBurst(this.sim ? this.sim.tower.x : 0, this.sim ? this.sim.finishY : 8, 90); break;
       case 'grab': case 'release': { const v = view(e.piece); if (v) v.wobble = Math.min(1, v.wobble + 0.35); break; }
@@ -1102,6 +1248,7 @@ export class Renderer {
         m.material.color.set(side.h >= sim.finishHeight ? '#5dff8a' : '#ffffff');
       }
     }
+    if (this.vsView) { this.topMarker.visible = false; this.updateVs(dt, sim, game); }
 
     for (const c of this.clouds) { c.position.x += dt * 0.6; if (c.position.x > 140) c.position.x = -140; }
     this.airBalloon.position.x += dt * 0.9;
@@ -1145,6 +1292,7 @@ export class Renderer {
     if (sim.mods.ice && Math.random() < dt * 30) add({ x: rnd(view.x0, view.x1), y: sim.topY + 1, vx: rnd(-0.3, 0.3), vy: -rnd(0.8, 1.5), life: 12, size: rnd(0.05, 0.11), color: '#ffffff' });
     // meteors: a fiery trail, and a target where the next one will land
     for (const p of sim.pieces) {
+      if (p.special === 'ball' && Math.random() < dt * 40) { const q = p.body.getPosition(); this.puff(q.x, q.y, { n: 1, color: '#d8d2c8', size: 0.22, speed: 0.3, life: 0.6 }); }
       if (p.special !== 'meteor' || Math.random() > dt * 60) continue;
       const q = p.body.getPosition();
       add({ x: q.x + rnd(-0.12, 0.12), y: q.y + 0.2, vx: 0, vy: rnd(0.5, 1.5), life: 0.45, size: rnd(0.12, 0.24), color: Math.random() < 0.5 ? '#ffd040' : '#ff5a14', z: rnd(-0.2, 0.2) });
@@ -1259,12 +1407,19 @@ export class Renderer {
     const wMin = h * aspect * share;
     // …and it zooms out to keep every claw and the whole tower in sight (the whole field in the lobby)
     let x0 = -6, x1 = 6;
-    if (game.phase === 'lobby') { x0 = -L.halfW; x1 = L.halfW; }
-    for (const c of sim.claws.values()) {
-      const hx = c.body.getPosition().x, r = c.hold ? 2.6 : 1.8;
-      x0 = Math.min(x0, c.x - r, hx - r); x1 = Math.max(x1, c.x + r, hx + r);
+    const cv = game.phase === 'cannon' && game.cannonView ? game.cannonView() : null;
+    if (cv && cv.gun) {
+      // VS's cannon round: the tower being shot at, and the cannon on the wall
+      const area = sim.aimArea(cv.target);
+      x0 = Math.min(area.x0, cv.gun.x) - 0.8; x1 = Math.max(area.x1, cv.gun.x) + 0.8;
+    } else {
+      if (game.phase === 'lobby') { x0 = -L.halfW; x1 = L.halfW; }
+      for (const c of sim.claws.values()) {
+        const hx = c.body.getPosition().x, r = c.hold ? 2.6 : 1.8;
+        x0 = Math.min(x0, c.x - r, hx - r); x1 = Math.max(x1, c.x + r, hx + r);
+      }
+      for (const p of sim.tower.set) { const x = p.body.getPosition().x; x0 = Math.min(x0, x - 1.5); x1 = Math.max(x1, x + 1.5); }
     }
-    for (const p of sim.tower.set) { const x = p.body.getPosition().x; x0 = Math.min(x0, x - 1.5); x1 = Math.max(x1, x + 1.5); }
     if (x1 - x0 < wMin) {
       // room to spare: centre on the action, but don't look past the ends of the field
       const lim = L.halfW + 0.5;
@@ -1275,7 +1430,7 @@ export class Renderer {
     }
     let w = (x1 - x0) / share;
     let cx = (x0 + x1) / 2 + w * (1 - share) / 2;
-    if ((game.phase === 'judge' || game.phase === 'hold') && sim.tower.count) {
+    if ((game.phase === 'judge' || game.phase === 'hold') && sim.tower.count && !sim.vs) {
       // time's up: lean in on the tower
       const k = clamp(game.phaseT / 1.2, 0, 1) * 0.35;
       cx = lerp(cx, sim.tower.x, k);

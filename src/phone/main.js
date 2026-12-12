@@ -38,7 +38,7 @@ document.body.innerHTML = `
 </div>
 <div id="pad" class="screen">
   <header>
-    <div class="me"><span class="dot"></span><span class="nm"></span></div>
+    <div class="me"><span class="dot"></span><span class="nm"></span><span class="tm"></span></div>
     <div class="clock">0:00</div>
     <div class="hgt"></div>
     <button class="menu-btn" aria-label="Menu">⋯</button>
@@ -122,7 +122,7 @@ function onMessage(m) {
       $('#pad .nm').textContent = m.name;
       connState = 'open';
       renderOverlay();
-      toast(`You're the ${m.colorName} claw! ${m.icon} ${m.kit} kit`);
+      toast(m.vs ? `You're the ${m.colorName} claw! In VS everyone shares one pile of pieces` : `You're the ${m.colorName} claw! ${m.icon} ${m.kit} kit`);
       break;
     case 'full': connState = 'full'; renderOverlay(); break;
     case 'st': onStatus(m); break;
@@ -138,13 +138,34 @@ function onMessage(m) {
 function onStatus(s) {
   const prev = st;
   st = s;
-  $('#pad .clock').textContent = s.ph === 'lobby' ? 'warm-up' : s.ph === 'judge' || s.ph === 'hold' ? 'hands off!' : fmtTime(s.tl);
+  $('#pad .clock').textContent = s.ph === 'lobby' ? 'warm-up' : s.ph === 'judge' || s.ph === 'hold' ? 'hands off!' : s.ph === 'cannon' ? 'cannons!' : fmtTime(s.tl);
   $('#pad .clock').classList.toggle('hurry', s.ph === 'play' && s.tl <= 30);
-  $('#pad .hgt').innerHTML = `<b>${s.h.toFixed(1)}</b>/${s.f} m`;
-  $('#pad .hgt').classList.toggle('over', s.h >= s.f);
+  if (s.tms) {
+    // VS: every team's height, your team's in bold
+    $('#pad .hgt').innerHTML = s.hs.map((h, t) => `<span style="color:${s.tms[t].color}">${t === s.tm ? `<b>${h.toFixed(1)}</b>` : h.toFixed(1)}</span>`).join('·') + ' m';
+    $('#pad .hgt').classList.remove('over');
+    const tm = s.tms[s.tm];
+    $('#pad .me .tm').textContent = tm ? `${tm.name} team` : '';
+    $('#pad .me .tm').style.background = tm ? tm.color : '';
+  } else {
+    $('#pad .hgt').innerHTML = `<b>${s.h.toFixed(1)}</b>/${s.f} m`;
+    $('#pad .hgt').classList.toggle('over', s.h >= s.f);
+    $('#pad .me .tm').textContent = '';
+  }
   const state = $('#pad .claw-state');
   state.className = 'claw-state ' + ['open', 'closed', 'holding'][s.g];
   state.innerHTML = (s.fx ? '🔀 ' : '') + (s.bo ? `⚡${s.bo} ` : '') + (s.g === 2 ? `✊ ${esc(s.hn)}` : s.g === 1 ? '✊ closed' : '✋ open');
+  // VS's cannon round: the stick aims and GRAB (or DROP) fires, for whoever's turn it is
+  const cn = s.ph === 'cannon' ? s.cn : null;
+  document.body.classList.toggle('cannon', !!cn);
+  document.body.classList.toggle('my-shot', !!cn && cn.me);
+  if (cn) {
+    const tg = s.tms[cn.tg];
+    state.className = 'claw-state cannon';
+    state.innerHTML = cn.st === 'done' ? '💥 last shot fired…' : cn.me
+      ? `💥 YOUR SHOT${cn.of > 1 ? ` ${cn.k}/${cn.of}` : ''} at ${esc(tg ? tg.name : '')}${cn.st === 'aim' ? ` · ${cn.tl}s` : ''}`
+      : `💥 ${esc(cn.sh)} → ${esc(tg ? tg.name : '')} tower${cn.tg === s.tm ? ' (yours!)' : ''}`;
+  }
   // Mixed-up claws: the pad shows when left and right (and maybe up and down) are swapped
   const stick = $('#pad .stick.both');
   stick.classList.toggle('flipped', !!s.fx);
@@ -155,7 +176,12 @@ function onStatus(s) {
       : '<span class="v">▲ rope up</span><span class="h">◀ MOVE ▶</span><span class="v">▼ rope down</span>';
   }
   const grab = $('#pad .grab');
-  grab.textContent = s.g === 2 ? 'LET GO' : s.g === 1 ? 'OPEN' : 'GRAB';
+  grab.textContent = cn ? (cn.me ? 'FIRE' : '…') : s.g === 2 ? 'LET GO' : s.g === 1 ? 'OPEN' : 'GRAB';
+  if (stick._cn !== !!cn) {
+    stick._cn = !!cn;
+    if (cn) $('.label', stick).innerHTML = '<span class="v">▲ aim up</span><span class="h">◀ AIM ▶</span><span class="v">▼ aim down</span>';
+    else stick._fx = -1; // (put the usual labels back next time)
+  }
   grab.classList.toggle('holding', s.g === 2);
   $('#pad .drop').classList.toggle('busy', s.au);
   for (const t of document.querySelectorAll('#pad .turn')) t.classList.toggle('off', s.g === 2); // only on the shelf
@@ -170,7 +196,7 @@ function onStatus(s) {
   else if (s.ph !== 'play' || !count.classList.contains('go')) count.className = '';
   $('#pad .inventory').classList.toggle('busy', !!s.sb);
   if (s.ph !== 'result') { result = null; resultHidden = false; }
-  if (!prev || prev.ph !== s.ph || prev.ld !== s.ld || prev.free !== s.free || prev.lv !== s.lv) { renderLeaderBar(); renderCards(); renderOverlay(); }
+  if (!prev || prev.ph !== s.ph || prev.ld !== s.ld || prev.free !== s.free || prev.lv !== s.lv || prev.md !== s.md || prev.tm !== s.tm || prev.ok !== s.ok) { renderLeaderBar(); renderCards(); renderOverlay(); }
   else if (prev.gl !== s.gl) renderLeaderBar();
 }
 
@@ -297,10 +323,12 @@ $('#pad .menu-btn').onclick = () => { menuOpen = !menuOpen; renderOverlay(); };
 
 // ---------- the leader's controls ----------
 
+// (modes: which game modes have the setting)
 const SETTINGS = {
-  roundTime: { title: 'Round time', opts: [120, 180, 240, 300, 360], show: fmtTime },
-  difficulty: { title: 'Finish line', opts: ['easy', 'normal', 'hard'], show: (v) => ({ easy: 'Low', normal: 'Medium', hard: 'High' }[v]) },
-  powerups: { title: 'Power-ups', opts: [true, false], show: (v) => (v ? 'On' : 'Off') },
+  roundTime: { title: 'Round time', opts: [120, 180, 240, 300, 360], show: fmtTime, modes: ['free', 'vs'] },
+  difficulty: { title: 'Finish line', opts: ['easy', 'normal', 'hard'], show: (v) => ({ easy: 'Low', normal: 'Medium', hard: 'High' }[v]), modes: ['free'] },
+  powerups: { title: 'Power-ups', opts: [true, false], show: (v) => (v ? 'On' : 'Off'), modes: ['free'] },
+  cannons: { title: 'Cannons after building', opts: [true, false], show: (v) => (v ? 'On' : 'Off'), modes: ['vs'] },
 };
 let menuOpen = false;
 let settingsOpen = false;
@@ -315,7 +343,9 @@ function renderLeaderBar() {
   if (st.ph === 'lobby' && st.gl && st.ld) {
     bar.innerHTML = '<div class="lvname">🏆 Record builds on the TV</div><button data-bar="gprev">◀</button><button data-bar="gnext">▶</button><button class="settings" data-bar="gclose">✕ Close</button>';
   } else if (st.ph === 'lobby') {
-    const what = st.md === 'levels' && st.lv ? `<div class="lvname">${esc(st.lv)}</div>` : '';
+    const tm = st.tms && st.tms[st.tm];
+    const what = st.md === 'levels' && st.lv ? `<div class="lvname">${esc(st.lv)}</div>`
+      : st.md === 'vs' ? `<div class="lvname">⚔️ VS${tm ? ` · you're on the <b style="color:${tm.color}">${tm.name}</b> team` : ''}${st.ok ? '' : ' · needs 2, 3, 4 or 6 players'}</div>` : '';
     bar.innerHTML = what + (st.ld
       ? `<button class="start">▶ START</button><button class="settings">⚙ ${st.md === 'levels' ? 'Levels' : 'Settings'}</button>`
       : `<div class="wait">Warm up! The leader starts the round.</div>`);
@@ -328,7 +358,7 @@ function renderLeaderBar() {
   bar.querySelector('[data-bar=gnext]')?.addEventListener('click', () => send({ t: 'gallery', step: 1 }));
   bar.querySelector('[data-bar=gclose]')?.addEventListener('click', () => send({ t: 'gallery', on: false }));
   bar.querySelector('.start')?.addEventListener('click', () => send({ t: 'start' }));
-  bar.querySelector('.settings')?.addEventListener('click', () => { settingsOpen = true; renderOverlay(); });
+  bar.querySelector('.settings')?.addEventListener('click', () => { settingsOpen = true; renderOverlay(); $('#overlay').scrollTop = 0; });
 }
 
 function renderOverlay() {
@@ -352,14 +382,15 @@ function renderOverlay() {
   }
   else if (settingsOpen && st?.ld && cfg) {
     const mode = lvInfo?.mode || 'free';
-    html = `<h2>Game mode</h2><div class="setting"><div class="opts"><button class="${mode === 'free' ? 'sel' : ''}" data-mode="free">Free Play</button><button class="${mode === 'levels' ? 'sel' : ''}" data-mode="levels">Levels</button></div></div>`;
+    html = `<h2>Game mode</h2><div class="setting"><div class="opts"><button class="${mode === 'free' ? 'sel' : ''}" data-mode="free">Free Play</button><button class="${mode === 'levels' ? 'sel' : ''}" data-mode="levels">Levels</button><button class="${mode === 'vs' ? 'sel' : ''}" data-mode="vs">VS</button></div></div>`;
+    if (mode === 'vs') html += '<p class="small">Teams build side by side from one shared pile of pieces; the taller tower wins. 2, 3, 4 or 6 players.</p>';
     if (mode === 'levels' && lvInfo) {
       html += '<div class="levels">' + lvInfo.list.map((l) => {
         const locked = l.id > lvInfo.unlocked;
         return `<button class="lv ${lvInfo.level === l.id ? 'sel' : ''} ${l.done ? 'done' : ''}" ${locked ? 'disabled' : ''} data-level="${l.id}"><b>${l.id}</b> ${locked ? '🔒' : l.icon} ${esc(l.name)}${l.done ? ` <span class="best">✓ ${l.best !== null ? fmtTime(l.best) : ''}</span>` : ''}</button>`;
       }).join('') + `<button class="lv ${lvInfo.level === 'remix' ? 'sel' : ''}" ${lvInfo.remix ? '' : 'disabled'} data-level="remix">${lvInfo.remix ? '🎲' : '🔒'} Endless Remix${lvInfo.remix ? ` <span class="best">${lvInfo.remixWins} won</span>` : ` <span class="best">beat Level ${REMIX_AFTER}</span>`}</button></div>`;
       html += '<button data-act="gallery">🏆 Show the record builds on the TV</button><button class="big" data-act="close">Done</button>';
-    } else html += '<h2>Settings</h2>' + Object.entries(SETTINGS).map(([k, s]) => `<div class="setting"><div class="t">${s.title}</div><div class="opts">${s.opts.map((v) => `<button class="${cfg[k] === v ? 'sel' : ''}" data-set="${k}" data-val='${JSON.stringify(v)}'>${s.show(v)}</button>`).join('')}</div></div>`).join('') + '<button class="big" data-act="close">Done</button>';
+    } else html += '<h2>Settings</h2>' + Object.entries(SETTINGS).filter(([, s]) => s.modes.includes(mode === 'vs' ? 'vs' : 'free')).map(([k, s]) => `<div class="setting"><div class="t">${s.title}</div><div class="opts">${s.opts.map((v) => `<button class="${cfg[k] === v ? 'sel' : ''}" data-set="${k}" data-val='${JSON.stringify(v)}'>${s.show(v)}</button>`).join('')}</div></div>`).join('') + '<button class="big" data-act="close">Done</button>';
   } else if (st?.ph === 'result' && result && result.lv && !resultHidden) {
     const L = result.lv;
     html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'LEVEL COMPLETE!' : 'LEVEL FAILED'}</h2>` +
@@ -371,6 +402,14 @@ function renderOverlay() {
         ? (result.ok && L.next ? `<button class="big" data-act="next">${L.next === 'remix' ? 'Endless Remix ▶' : 'Next level ▶'}</button><button data-act="again">Retry</button>` : `<button class="big" data-act="again">Retry</button>`) + `<button data-act="lobby">Level select</button>`
         : `<p class="small">Waiting for the leader…</p>`) +
       `<button data-act="hide">Smash the tower 😈</button>`;
+  } else if (st?.ph === 'result' && result && result.vs && !resultHidden) {
+    const V = result.vs, w = V.winner >= 0 ? V.teams[V.winner] : null;
+    html = `<h2 class="${w && V.winner === V.mine ? 'win' : w ? 'lose' : ''}">${!w ? 'IT\'S A DRAW!' : V.winner === V.mine ? 'YOUR TEAM WINS!' : `${esc(w.name.toUpperCase())} TEAM WINS`}</h2>` +
+      V.teams.map((t, i) => `<p class="team-line" style="--c:${t.color}">${i === V.winner ? '👑 ' : ''}<b>${esc(t.name)}</b>${i === V.mine ? ' (you)' : ''}: <b>${t.h.toFixed(1)} m</b>${V.cannons && t.before !== null && t.before - t.h > 0.05 ? ` <span class="small">(was ${t.before.toFixed(1)})</span>` : ''}</p>`).join('') +
+      `<p>You placed ${result.placed} piece${result.placed === 1 ? '' : 's'}</p>` +
+      (result.awards.length ? `<p class="awards">${result.awards.map((a) => `🏅 ${esc(a)}`).join('<br>')}</p>` : '') +
+      (st.ld ? `<button class="big" data-act="again">Rematch</button><button data-act="lobby">Change settings</button>` : `<p class="small">Waiting for the leader…</p>`) +
+      `<button data-act="hide">Smash the towers 😈</button>`;
   } else if (st?.ph === 'result' && result && !resultHidden) {
     html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'THE TOWER STANDS!' : 'NOT TALL ENOUGH'}</h2>` +
       (result.ok ? `<div class="stars">${[1, 2, 3].map((i) => `<span class="${i <= result.stars ? 'on' : ''}">★</span>`).join('')}</div>` : '') +
@@ -383,7 +422,7 @@ function renderOverlay() {
       `<label class="rename">Name <input maxlength="12" value="${esc(me?.name || '')}"><button data-act="rename">Save</button></label>` +
       (st?.ld && (st.ph === 'play' || st.ph === 'countdown' || st.ph === 'hold') ? `<button data-act="restart">Restart the round</button>` : '') +
       `<button data-act="fullscreen">Full screen</button><button data-act="code">Leave the game</button><button class="big" data-act="close">Back</button>` +
-      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn what's on your shelf: the new piece, or one you put back down there (pieces glued together turn as one). Pieces can't be turned in the claw: put it down on your shelf to turn it. Build one tower with everyone, over the finish line, and keep it standing when the time runs out!</div>`;
+      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn what's on your shelf: the new piece, or one you put back down there (pieces glued together turn as one). Pieces can't be turned in the claw: put it down on your shelf to turn it. Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of pieces shared with the other team (what they take, you can't). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: aim with the pad, press FIRE. Knock out the piece holding a tower up!</div>`;
   }
   o.innerHTML = html;
   o.classList.toggle('show', !!html);

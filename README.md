@@ -1,6 +1,6 @@
 # Claw Inc.
 
-A couch co-op party game for 2–8 players. Build **one** free-standing tower together with swinging claws, and get it over the finish line before the clock runs out.
+A couch co-op party game for 2–8 players. Build **one** free-standing tower together with swinging claws, and get it over the finish line before the clock runs out. Or split into teams in **VS** mode and build against each other, then blast each other's towers with a cannon.
 
 The **TV** (any big screen with a web browser, such as a laptop plugged into the TV) shows the game. Every player's **phone** is their controller: scan the QR code on the TV, type a name, and you're in. Nothing to install.
 
@@ -48,6 +48,19 @@ After any round, **Smash the tower 😈** (on the TV's results or a phone) tucks
 
 Beating Level 10 also opens the **Endless Remix**: a random mix of two or three of the levels' mechanics (never two kinds of moving ground at once), a little harder after every win. A new **Super Claw** power-up can turn up in any game: tap it on your phone and for 20 seconds your claw is faster, quicker on the rope, and grips harder without slipping.
 
+### VS mode
+
+Switch the TV lobby (or the leader's ⚙) to **VS** and the players split into teams that build against each other:
+
+- **2, 4 or 6 players**: two teams (Left and Right) of 1, 2 or 3. **3 players**: three teams of one (Left, Middle and Right). VS can't start with 1, 5, 7 or 8 players; the lobby says so.
+- The field is split into one section per team with a **wall** between them: claws and pieces can't cross it. Each team has its own build pad, and the teams' shelves stand against the outer edges of the field (with three teams, the middle team's shelf stands against its left wall).
+- Everyone takes from **one shared pile**: the kits of everyone playing, put together. A piece one team takes is gone for everybody, and every phone shows what's left. When the pile is nearly empty, a piece comes back to it every few seconds.
+- There's no finish line and no power-ups: build as tall as you can until the clock runs out. Each phone shows its team, and the TV shows each team's height (👑 on the tallest).
+- **Cannons** (on by default, a VS setting): when the time is up, each tower in turn is shown, and every player on the other teams gets a shot at it from a cannon on the wall beside it. In a 1v1, each player gets **two** shots. The shooter's phone aims with the pad (the TV shows the sights and the arc) and fires with the big **FIRE** button; after 12 seconds it fires by itself. One cannonball isn't very strong, but a hit in the right place does real damage: knock the support out from under a stilt or a wide plank and everything on it comes down.
+- The **tallest tower still standing** at the end wins (within 5 cm is a draw). The results show each team's height, and what it was before the cannons.
+
+Round time and cannons on or off are the VS settings.
+
 ### Playing from a computer
 
 A computer can be a controller too. In the TV lobby, **💻 Use this computer as a controller too** opens a controller in a new tab (the TV keeps running in the first one); the TV's ☰ menu can also switch the screen over to a controller. Any computer can open the game's address with `?join=CODE`, or with `?phone` to type the code in. On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, and 1–9 take a piece (the mouse works on the pad and buttons too).
@@ -81,7 +94,7 @@ Balloons and support beams go away when time runs out: the tower has to stand on
 
 ### Settings (TV lobby, or the leader's phone)
 
-Round time (2–6 minutes), finish line height (low, medium, high; it also rises with more players), power-ups on or off.
+Round time (2–6 minutes), finish line height (low, medium, high; it also rises with more players), power-ups on or off. In VS: round time, and cannons on or off.
 
 ## Putting it online (GitHub Pages)
 
@@ -109,7 +122,7 @@ To try it on one computer without phones, open `http://localhost:8080/?local` (t
 ### How it's built
 
 - `src/sim/sim.js`: the physics, on [planck.js](https://piqnt.com/planck.js/) (a JavaScript Box2D). Claws are dynamic bodies on rope joints from kinematic trolleys; a grip is a revolute joint with a torque-limited motor (so heavy, off-centre loads slip); a little gyro keeps claws upright.
-- `src/sim/game.js`: rounds, the clock, the final check, power-ups, refills, players coming and going.
+- `src/sim/game.js`: rounds, the clock, the final check, power-ups, refills, players coming and going, and VS (teams, the shared pile, the cannon round and the result).
 - `src/host/`: the TV: [three.js](https://threejs.org/) cartoon rendering of the 2D world (toon shading, outlines), the on-screen display, and synthesized sound (no audio files).
 - `src/host/gallery.js` and `src/host/records.js`: the record builds. A won level sends its tower (each piece's type, position and angle, and the outline of the ground it stood on) to the TV, which keeps the fastest one of each level in its browser storage and builds them again, side by side along one street, with the game's own 3D pieces and backdrop (the hills and trees come from `scenery.js`, shared with the field). The street has a WebGL renderer of its own that only draws when the view moves; the field isn't drawn while it's open.
 - `src/assets/` and `src/host/scenery.js`: the scenery behind the field (the city skyline, with its lit windows for Lights Out, and the trees, bushes and clouds), cartoon pictures made with AssetForge by the scripts in `tools/scenery/` (see the README there). `npm run build` copies them to `docs/assets/`.

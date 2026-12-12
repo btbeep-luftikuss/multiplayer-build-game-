@@ -29,7 +29,8 @@ export const LAYOUT = {
 // base is narrower, `padHalf`.)
 // (On a lava level with rafts, `raftTop` gives the shelves' height as the lava rises; the rafts sit side
 // by side rather than as steps.)
-export function makeLayout(topY, players, { padHalf: padOverride = 0, lift = 0, raftTop = null } = {}) {
+export function makeLayout(topY, players, { padHalf: padOverride = 0, lift = 0, raftTop = null, vs = null } = {}) {
+  if (vs) return makeVsLayout(vs, lift);
   const n = Math.max(2, players);
   const levels = Math.max(1, Math.ceil(n / 2));
   const step = 1.8;
@@ -54,6 +55,56 @@ export function makeLayout(topY, players, { padHalf: padOverride = 0, lift = 0, 
     },
   };
 }
+
+// VS mode: the field split into one section per team, with a wall between each two that reaches up to
+// just under the top bar. Each team has its own pad, and its players' shelves stand at the outer edge of
+// its section as stairs (so with two teams every shelf is on the outside). With three teams the middle
+// team's shelf stands against its left-hand wall. `seats` says which team (and which step of its
+// stairs) each player slot has.
+export const VS_WALL = 0.3; // half the wall's thickness
+export function makeVsLayout({ teams = 2, size = 1, seats = new Map() }, lift = 0) {
+  const T = teams === 3 ? 3 : 2, k = Math.max(1, size);
+  const toWall = 1.6, toShelf = 1.4, step = 1.8, W = LAYOUT.shelfW, wt = VS_WALL;
+  const padHalf = T === 3 ? 4.5 : 5.5 + k * 0.5;
+  const walls = [], sections = [];
+  // shelfX: the inner end of the lowest shelf; shelfSide: which way the stairs go (out, away from the pad)
+  if (T === 2) {
+    walls.push(0);
+    const inner0 = wt + toWall + 2 * padHalf + toShelf;
+    for (const side of [-1, 1]) sections.push({ padX: side * (wt + toWall + padHalf), shelfX: side * inner0, shelfSide: side });
+  } else {
+    const M = 2 * wt + 0.4 + W + toShelf + 2 * padHalf + toWall;
+    const w1 = -M / 2, w2 = M / 2, mid = w1 + wt + 0.4 + W;
+    walls.push(w1, w2);
+    sections.push({ padX: w1 - wt - toWall - padHalf, shelfX: w1 - wt - toWall - 2 * padHalf - toShelf, shelfSide: -1 });
+    sections.push({ padX: mid + toShelf + padHalf, shelfX: mid, shelfSide: -1 });
+    sections.push({ padX: w2 + wt + toWall + padHalf, shelfX: w2 + wt + toWall + 2 * padHalf + toShelf, shelfSide: 1 });
+  }
+  const outer = (sec) => Math.abs(sec.shelfX + sec.shelfSide * ((k - 1) * step + W));
+  const halfW = Math.max(outer(sections[0]), outer(sections[T - 1])) + 0.4;
+  sections.forEach((sec, t) => {
+    sec.lo = t === 0 ? -halfW : walls[t - 1];
+    sec.hi = t === T - 1 ? halfW : walls[t];
+  });
+  return {
+    halfW, levels: k, padHalf,
+    groundHalf: halfW + 3,
+    barHalf: halfW + 0.6,
+    vs: { teams: T, walls, sections, wallHalf: wt },
+    // which team's section x is in
+    teamAt(x) { let t = 0; while (t < walls.length && x > walls[t]) t++; return t; },
+    slot(s) {
+      const seat = seats.get(s) || { team: 0, idx: 0 };
+      const sec = sections[seat.team] || sections[0], side = sec.shelfSide, level = seat.idx;
+      const x0 = sec.shelfX + side * level * step;
+      return { side, level, team: seat.team, top: 1.0 + lift + level * 2.8, x0, x1: x0 + side * W, x: x0 + side * 0.9 };
+    },
+  };
+}
+
+// VS mode's cannonballs: how fast they fly (m/s, before gravity bends the arc), and the burst when they
+// hit: how far it reaches, how hard it pushes (N·s at the middle), and how close glue has to be to break
+export const CANNON = { speed: 15, radius: 1.5, push: 5, unglue: 0.6 };
 
 export const CLAW = {
   hubHalfW: 0.45, hubHalfH: 0.18, hubCy: 0.04,
@@ -115,6 +166,8 @@ export class Piece {
     this.shape = def.shape;
     this.mat = def.mat;
     this.special = def.special || null;
+    // not a building piece: a meteor, a cannonball
+    this.prop = def.special === 'meteor' || def.special === 'ball';
     this.owner = owner;
     this.heldBy = new Set();
     this.dead = false;
@@ -131,9 +184,9 @@ export class Piece {
     const m = MATERIALS[def.mat];
     this.body = sim.world.createBody({
       type: 'dynamic', position: Vec2(x, y), angle,
-      linearDamping: def.special === 'balloon' ? 1.6 : def.special === 'meteor' ? 0.9 : 0.02,
+      linearDamping: def.special === 'balloon' ? 1.6 : def.special === 'meteor' ? 0.9 : def.special === 'ball' ? 0 : 0.02,
       angularDamping: def.special === 'balloon' ? 2 : 0.08,
-      bullet: def.special === 'meteor',
+      bullet: def.special === 'meteor' || def.special === 'ball',
     });
     // on the ice (Frozen Lake) everything is slippery, except grippy rubber and goo
     const grip = sim.mods.ice && def.mat !== 'rubber' && def.mat !== 'goo' ? sim.mods.ice.grip : 1;
@@ -186,6 +239,8 @@ export class Claw {
     this.flipUntil = -Infinity; // Mixed-up claws: left and right (and maybe up and down) swapped until then
     this.flipBoth = false;
     this.nextGlitch = sim.time + 4 + Math.random() * 6;
+    this.lim = sim.clawLimits(slot); // how far along the bar the trolley goes (VS: its team's section)
+    this.parkX = null;       // hands off: where the trolley drives to (VS: out of the cannons' way)
   }
 
   get boosted() { return this.sim.time < this.boostUntil; }
@@ -215,7 +270,7 @@ export class Claw {
     const sim = this.sim;
     const body = this.body;
     const load = this.loadMass();
-    let inp = this.enabled ? this.input : { mx: 0, ry: 0 };
+    let inp = this.enabled ? this.input : { mx: this.parkX === null ? 0 : clamp((this.parkX - this.x) * 0.8, -1, 1), ry: 0 };
     if (sim.time < this.flipUntil) inp = { mx: -inp.mx, ry: this.flipBoth ? -inp.ry : inp.ry };
     const boost = this.boosted ? 1.5 : 1;
     // trolley along the bar
@@ -224,9 +279,10 @@ export class Claw {
     const accel = CLAW.accel * boost * (Math.abs(target) < Math.abs(this.vx) ? 1.2 : 1);
     this.vx += clamp(target - this.vx, -accel * dt, accel * dt);
     const x = this.x;
-    if ((x <= -sim.barLimit && this.vx < 0) || (x >= sim.barLimit && this.vx > 0)) {
+    const [lo, hi] = this.lim;
+    if ((x <= lo && this.vx < 0) || (x >= hi && this.vx > 0)) {
       this.vx = 0;
-      this.trolley.setTransform(Vec2(clamp(x, -sim.barLimit, sim.barLimit), sim.topY), 0);
+      this.trolley.setTransform(Vec2(clamp(x, lo, hi), sim.topY), 0);
     }
     this.trolley.setLinearVelocity(Vec2(this.vx, 0));
 
@@ -355,7 +411,7 @@ export class Claw {
         const p = this.body.getWorldPoint(Vec2(J.cx + (i / 4 * 2 - 1) * J.hw * 0.9, J.cy + (j / 3 * 2 - 1) * J.hh * 0.95));
         this.sim.world.queryAABB(new AABB(Vec2(p.x - 0.01, p.y - 0.01), Vec2(p.x + 0.01, p.y + 0.01)), (fx) => {
           const ud = fx.getBody().getUserData();
-          if (ud?.kind === 'piece' && !ud.piece.dead && ud.piece.special !== 'meteor' && !fx.getBody().isStatic() && fx.testPoint(p)) {
+          if (ud?.kind === 'piece' && !ud.piece.dead && !ud.piece.prop && !fx.getBody().isStatic() && fx.testPoint(p)) {
             hits.set(ud.piece, (hits.get(ud.piece) || 0) + 1);
           }
           return true;
@@ -475,7 +531,8 @@ export class Claw {
 
 export class Sim {
   // mods: the level's mechanics (see shared/levels.js); none in free play
-  constructor({ finishHeight = 8, players = 2, mods = {} } = {}) {
+  // vs: VS mode's teams ({ teams, size, seats }; see makeVsLayout)
+  constructor({ finishHeight = 8, players = 2, mods = {}, vs = null } = {}) {
     this.world = new World({ gravity: Vec2(0, -GRAVITY), allowSleep: true });
     this.time = 0;
     this.stepCount = 0;
@@ -498,14 +555,15 @@ export class Sim {
     this.lineAmp = mods.moveLine ? mods.moveLine.amp : 0;
     this.lineFrozen = false;
     this.topY = this.finishY + this.lineAmp + 6.5;
-    this.layout = makeLayout(this.topY, players, { lift, padHalf, raftTop: this.rafts ? () => this.raftTop() : null });
+    this.vs = vs ? { teams: vs.teams, size: vs.size, seats: new Map(vs.seats || []) } : null;
+    this.layout = makeLayout(this.topY, players, { lift, padHalf, raftTop: this.rafts ? () => this.raftTop() : null, vs: this.vs });
     this.barLimit = this.layout.halfW - 0.7;
     this.pieces = new Set();
     this.claws = new Map();      // slot -> Claw
     this.platforms = new Map();  // slot -> static body
     this.events = [];
     this.queue = [];             // work that can't happen inside a physics callback
-    this.tower = { height: 0, count: 0, top: null, set: new Set(), x: 0 };
+    this.tower = { height: 0, count: 0, top: null, set: new Set(), x: 0, teams: null };
     this.towerLog = [];          // recent heights, for spotting collapses
     this.fallLog = [];           // pieces that recently fell off the tower
     this.lastCollapse = -99;
@@ -534,6 +592,17 @@ export class Sim {
     ground.setUserData({ kind: 'ground' });
     this.ground = ground;
     this.buildPad();
+    // VS: the walls between the teams' sections, from the ground to just under the top bar
+    this.walls = [];
+    if (this.vs) {
+      const h = this.topY - 0.55, wt = this.layout.vs.wallHalf;
+      for (const x of this.layout.vs.walls) {
+        const wall = this.world.createBody({ type: 'static', position: Vec2(x, 0) });
+        wall.createFixture({ shape: new Box(wt, h / 2, Vec2(0, h / 2), 0), friction: 0.6, filterCategoryBits: CAT.STATIC });
+        wall.setUserData({ kind: 'wall' });
+        this.walls.push({ x, hw: wt, h, body: wall });
+      }
+    }
 
     this.world.on('begin-contact', (c) => this.onBeginContact(c));
   }
@@ -589,13 +658,15 @@ export class Sim {
       // along its top, so then it's kinematic: it moves, but nothing pushes it around.
       const moving = !!(mods.quake || mods.conveyor);
       const g = this.split / 2;
-      const parts = g ? [[-(g + half) / 2, (half - g) / 2], [(g + half) / 2, (half - g) / 2]] : [[0, half]];
+      const parts = this.vs ? this.layout.vs.sections.map((sec) => [sec.padX, half])
+        : g ? [[-(g + half) / 2, (half - g) / 2], [(g + half) / 2, (half - g) / 2]] : [[0, half]];
       const kind = mods.conveyor ? 'belt' : mods.twin ? 'roof' : mods.bridge ? 'cliff' : 'solid';
-      for (const [cx, hw] of parts) {
+      parts.forEach(([cx, hw], i) => {
         const pad = this.world.createBody({ type: moving ? 'kinematic' : 'static', position: Vec2(cx, 0) });
         pad.createFixture({ shape: new Box(hw, top / 2, Vec2(0, top / 2), 0), friction: 0.95, filterCategoryBits: CAT.STATIC });
         add(pad, hw, top / 2, kind, 0, top / 2);
-      }
+        if (this.vs) this.padBodies[this.padBodies.length - 1].team = i;
+      });
       this.padMoves = moving;
     }
     this.pad = this.padBodies[0].body;
@@ -613,6 +684,13 @@ export class Sim {
 
   addPlayer(slot) {
     if (this.claws.has(slot)) return this.claws.get(slot);
+    if (this.vs && !this.vs.seats.has(slot)) {
+      // VS: someone new (mid-round) joins the smallest team, on a new step of its stairs
+      const T = this.layout.vs.teams, n = Array(T).fill(0);
+      for (const st of this.vs.seats.values()) n[st.team] = Math.max(n[st.team], st.idx + 1);
+      const team = n.indexOf(Math.min(...n));
+      this.vs.seats.set(slot, { team, idx: n[team] });
+    }
     const L = this.layout.slot(slot);
     let plat;
     if (L.raft) {
@@ -631,6 +709,85 @@ export class Sim {
     const claw = new Claw(this, slot, L.x);
     this.claws.set(slot, claw);
     return claw;
+  }
+
+  // how far along the bar a player's trolley can go: the whole bar, or (VS) its team's section, short of
+  // the walls (so the claw hangs clear of them)
+  clawLimits(slot) {
+    if (!this.vs) return [-this.barLimit, this.barLimit];
+    const V = this.layout.vs, t = this.layout.slot(slot).team, gap = V.wallHalf + 0.95;
+    return [t === 0 ? -this.barLimit : V.walls[t - 1] + gap, t === V.teams - 1 ? this.barLimit : V.walls[t] - gap];
+  }
+
+  // ---------- VS: the cannons ----------
+
+  // the cannon that fires at a team's tower: on the wall on the far side of its section from its shelves,
+  // pointing in, about half way up a good tower. x, y: its pivot; face: which way it points
+  cannonFor(team) {
+    const V = this.layout.vs, sec = V.sections[team];
+    const wall = sec.shelfSide < 0 ? V.walls[team] : V.walls[team - 1], face = sec.shelfSide < 0 ? -1 : 1;
+    return { x: wall + face * (V.wallHalf + 0.55), y: this.padTop + this.finishBase * 0.55 + 0.5, face, wall };
+  }
+
+  // where the cannon can be aimed: over the team's pad (and a little past it), clear of the walls and the bar
+  aimArea(team) {
+    const V = this.layout.vs, sec = V.sections[team], m = V.wallHalf + 0.8, reach = this.layout.padHalf + 2;
+    return { x0: Math.max(sec.lo + m, sec.padX - reach), x1: Math.min(sec.hi - m, sec.padX + reach), y0: 0.2, y1: this.topY - 2.2 };
+  }
+
+  // fire a cannonball from the cannon at a team's tower so that (unless something is in the way) it lands
+  // on the target point, on an arc
+  fireCannon(team, tx, ty, slot = -1) {
+    const gun = this.cannonFor(team);
+    const ax = tx - gun.x, ay = ty - gun.y, ad = Math.hypot(ax, ay) || 1;
+    const fx = gun.x + (ax / ad) * 0.75, fy = gun.y + (ay / ad) * 0.75; // out of the muzzle
+    const dx = tx - fx, dy = ty - fy, d = Math.hypot(dx, dy);
+    const t = Math.max(0.3, d / CANNON.speed);
+    const ball = new Piece(this, 'cannonball', slot, fx, fy, 0);
+    ball.body.setLinearVelocity(Vec2(dx / t, dy / t + 0.5 * GRAVITY * t));
+    ball.firedAt = this.time;
+    this.pieces.add(ball);
+    this.emit({ type: 'fire', piece: ball.id, team, slot, x: fx, y: fy, tx, ty });
+    return ball;
+  }
+
+  // a cannonball hit something: it bursts. Everything close is pushed away from the blast (more the closer it
+  // is), and glue right next to it breaks. Not much on its own, but knock out the piece holding a
+  // tower up and the rest comes down with it.
+  blast(ball) {
+    if (ball.dead) return;
+    const c = ball.body.getPosition().clone();
+    this.removePiece(ball, 'blast');
+    const R = CANNON.radius;
+    let hit = 0;
+    for (const p of this.pieces) {
+      if (p.dead || p.prop || p.parked || !p.body.isDynamic()) continue;
+      const box = new AABB(Vec2(Infinity, Infinity), Vec2(-Infinity, -Infinity));
+      for (let f = p.body.getFixtureList(); f; f = f.getNext()) box.combine(box, f.getAABB(0));
+      const nx = clamp(c.x, box.lowerBound.x, box.upperBound.x), ny = clamp(c.y, box.lowerBound.y, box.upperBound.y);
+      const d = Math.hypot(nx - c.x, ny - c.y);
+      if (d > R) continue;
+      const k = 1 - d / R;
+      const pc = p.body.getWorldCenter();
+      let ux = pc.x - c.x, uy = pc.y - c.y;
+      const ul = Math.hypot(ux, uy) || 1;
+      ux /= ul; uy /= ul;
+      const j = CANNON.push * k * Math.min(1, 0.4 + p.mass / 3);
+      p.body.applyLinearImpulse(Vec2(ux * j, uy * j), Vec2(nx, ny), true);
+      hit++;
+      // glue breaks right next to the blast
+      if (d < CANNON.unglue) {
+        for (const w of [...p.welds]) {
+          if (w.other.dead) continue;
+          this.world.destroyJoint(w.joint);
+          p.welds.splice(p.welds.indexOf(w), 1);
+          const back = w.other.welds.findIndex((o) => o.other === p);
+          if (back >= 0) w.other.welds.splice(back, 1);
+        }
+      }
+    }
+    for (const p of this.pieces) p.body.setAwake(true);
+    this.emit({ type: 'blast', x: c.x, y: c.y, hit, slot: ball.owner });
   }
 
   removePlayer(slot) {
@@ -774,7 +931,7 @@ export class Sim {
       for (let ce = plat.getContactList(); ce; ce = ce.next) {
         if (!ce.contact.isTouching()) continue;
         const ud = ce.other.getUserData();
-        if (ud?.kind !== 'piece' || ud.piece.dead || ud.piece.special === 'meteor') continue;
+        if (ud?.kind !== 'piece' || ud.piece.dead || ud.piece.prop) continue;
         const d = Math.abs(ud.piece.body.getWorldCenter().x - mid);
         if (d < bd) { bd = d; first = ud.piece; }
       }
@@ -853,7 +1010,7 @@ export class Sim {
     const ud = otherBody.getUserData();
     if (piece.dead || ud?.kind !== 'piece') return; // glue only holds pieces (never the ground)
     const other = ud.piece;
-    if (other.dead || other === piece || !other.body.isDynamic() || other.special === 'balloon' || other.special === 'meteor') return;
+    if (other.dead || other === piece || !other.body.isDynamic() || other.special === 'balloon' || other.prop) return;
     if (piece.welds.some((w) => w.other === other)) return;
     if (piece.welds.length >= (piece.special === 'magnet' ? 8 : 6)) return;
     const a = piece.body.getWorldCenter(), b = other.body.getWorldCenter();
@@ -869,7 +1026,7 @@ export class Sim {
     const knotY = pos.y - 0.55;
     let best = null, bestD = 2.2;
     for (const p of this.pieces) {
-      if (p === balloon || p.dead || p.special === 'balloon' || p.special === 'meteor' || p.heldBy.size) continue;
+      if (p === balloon || p.dead || p.special === 'balloon' || p.prop || p.heldBy.size) continue;
       const c = p.body.getWorldCenter();
       if (c.y > pos.y + 0.3) continue;
       const d = Math.hypot(c.x - pos.x, p.top - knotY);
@@ -930,7 +1087,7 @@ export class Sim {
     this.world.queryAABB(box, (fx) => {
       const ud = fx.getBody().getUserData();
       const o = ud?.kind === 'piece' ? ud.piece : null;
-      if (o && o !== piece && !o.dead && !o.heldBy.size && o.body.isDynamic() && o.special !== 'balloon' && o.special !== 'meteor') out.add(o);
+      if (o && o !== piece && !o.dead && !o.heldBy.size && o.body.isDynamic() && o.special !== 'balloon' && !o.prop) out.add(o);
       return true;
     });
     return out;
@@ -954,6 +1111,7 @@ export class Sim {
       if (ud?.kind !== 'piece') continue;
       const p = ud.piece;
       if (p.special === 'meteor' && !p.hitSomething) { p.hitSomething = true; this.queue.push(() => this.meteorHit(p, y)); }
+      if (p.special === 'ball' && !p.hitSomething) { p.hitSomething = true; this.queue.push(() => this.blast(p)); }
       if (p.armed && (p.special === 'sticky' || (p.special === 'magnet' && p.clamped))) this.queue.push(() => this.weld(p, y));
     }
     // a sound and a wobble for anything that hits hard enough
@@ -1008,7 +1166,7 @@ export class Sim {
   measureTower() {
     const set = new Set();
     const queue = [];
-    const ok = (p) => p && !p.dead && !p.heldBy.size && p.body.isDynamic() && p.special !== 'balloon' && p.special !== 'meteor' && p.body.getLinearVelocity().length() < 1.6;
+    const ok = (p) => p && !p.dead && !p.heldBy.size && p.body.isDynamic() && p.special !== 'balloon' && !p.prop && p.body.getLinearVelocity().length() < 1.6;
     const pieceOf = (b) => { const ud = b.getUserData(); return ud?.kind === 'piece' ? ud.piece : null; };
     for (const pb of this.padBodies) {
       for (let ce = pb.body.getContactList(); ce; ce = ce.next) {
@@ -1034,8 +1192,23 @@ export class Sim {
     }
     let top = null, topY = this.padTop, sx = 0;
     for (const p of set) if (!graced.has(p)) p.inTowerAt = this.time; // (the grace runs out half a second after a real contact)
-    let sides = null;
-    if (this.mods.twin) {
+    let sides = null, teams = null;
+    if (this.vs) {
+      // VS: one tower per team (each piece belongs to the section it's in); the tallest is "the" height
+      const L = this.layout;
+      const s = L.vs.sections.map((sec) => ({ y: this.padTop, top: null, n: 0, sx: 0, x: sec.padX }));
+      for (const p of set) {
+        const c = p.body.getWorldCenter(), side = s[L.teamAt(c.x)];
+        side.n++; side.sx += c.x; sx += c.x;
+        if (p.top > side.y) { side.y = p.top; side.top = p; }
+      }
+      teams = s.map((side) => ({
+        x: side.n ? side.sx / side.n : side.x, h: Math.max(0, side.y - this.padTop), n: side.n,
+        topX: side.top ? side.top.body.getWorldCenter().x : side.x, topY: side.y,
+      }));
+      const hi = s.reduce((a, b) => (b.y > a.y ? b : a), s[0]);
+      topY = hi.y; top = hi.top;
+    } else if (this.mods.twin) {
       // two towers: the lower one's height is what counts (each piece belongs to the rooftop it's over)
       const s = [{ y: this.padTop, top: null, x: -this.layout.padHalf / 2, n: 0, sx: 0 }, { y: this.padTop, top: null, x: this.layout.padHalf / 2, n: 0, sx: 0 }];
       for (const p of set) {
@@ -1068,7 +1241,7 @@ export class Sim {
       if (!set.has(p) && !p.heldBy.size && !p.dead) this.fallLog.push({ t: this.time, id: p.id });
     }
     const prevCount = this.tower.count;
-    this.tower = { height: Math.max(0, topY - this.padTop), count: set.size, top, set, x: set.size ? sx / set.size : 0, topX: top ? top.body.getWorldCenter().x : 0, topY, sides };
+    this.tower = { height: Math.max(0, topY - this.padTop), count: set.size, top, set, x: set.size ? sx / set.size : 0, topX: top ? top.body.getWorldCenter().x : 0, topY, sides, teams };
 
     // collapse: a good part of a decent tower falling at once
     this.towerLog.push({ t: this.time, h: this.tower.height, n: set.size });
@@ -1095,7 +1268,7 @@ export class Sim {
     // a safety net: nothing flies faster than this (a piece or claw squeezed somewhere it can't be
     // would otherwise be shot out)
     for (let b = this.world.getBodyList(); b; b = b.getNext()) {
-      if (!b.isDynamic()) continue;
+      if (!b.isDynamic() || b.getUserData()?.piece?.special === 'ball') continue;
       const v = b.getLinearVelocity(), sp = v.length();
       if (sp > 22) b.setLinearVelocity(Vec2(v.x * 22 / sp, v.y * 22 / sp));
     }
@@ -1280,7 +1453,7 @@ export class Sim {
     const ud = other.getUserData();
     let hit = 'ground';
     if (ud?.kind === 'claw') hit = 'claw';
-    else if (ud?.kind === 'piece' && !ud.piece.dead && ud.piece.special !== 'meteor') {
+    else if (ud?.kind === 'piece' && !ud.piece.dead && !ud.piece.prop) {
       const o = ud.piece;
       hit = 'piece';
       if (MATERIALS[o.mat].burns && !o.special && !o.parked && !o.heldBy.size) {

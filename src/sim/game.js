@@ -1,15 +1,17 @@
 // The rules (runs on the TV): players and their kits, the lobby, the round clock, the final "hold it"
-// check, power-ups, refills and the end-of-round results. Everything physical lives in sim.js.
+// check, power-ups, refills and the end-of-round results; and VS mode's teams, shared pile of pieces and
+// cannons. Everything physical lives in sim.js.
 import { Sim, STEP } from './sim.js';
 import { KITS, PIECES, SPECIAL_IDS, PLAYER_COLORS } from '../shared/pieces.js';
 import { LEVELS, REMIX_AFTER, levelById, levelHeight, remixLevel } from '../shared/levels.js';
 
 export const MAX_PLAYERS = 8;
-export const DEFAULT_SETTINGS = { roundTime: 240, difficulty: 'normal', powerups: true };
+export const DEFAULT_SETTINGS = { roundTime: 240, difficulty: 'normal', powerups: true, cannons: true };
 export const SETTING_CHOICES = {
   roundTime: [120, 180, 240, 300, 360],
   difficulty: ['easy', 'normal', 'hard'],
   powerups: [true, false],
+  cannons: [true, false],    // VS mode: the cannon round after building
 };
 const COUNTDOWN = 3;
 const JUDGE_TIME = 4;
@@ -17,6 +19,20 @@ const OVER_TIME = 3;          // the tower over the line this long starts the ho
 const HOLD_TIME = 5;
 export const STAR3 = 0.5, STAR2 = 0.75; // share of the round time used, for 3 and 2 stars          // …which it has to survive, hands off, to win early
 const DROP_AFTER = 45;       // a player gone this long loses their claw
+// VS mode's cannon round: the camera moving to the next tower, the time to aim (then it fires by itself),
+// and the wait after each shot (and after the last one) for things to stop falling
+const CANNON_INTRO = 2, AIM_TIME = 12, AFTER_SHOT = 2.5, AFTER_LAST = 2.5, AIM_SPEED = 6;
+
+// VS mode: two teams for 2, 4 or 6 players, or three teams of one for 3 players, named by where they
+// build on the TV
+export const vsPlayable = (n) => n === 2 || n === 3 || n === 4 || n === 6;
+export const vsTeamCount = (n) => (n === 3 ? 3 : 2);
+export function teamInfo(teams, t) {
+  const list = teams === 3
+    ? [{ name: 'Left', color: '#ff8a3d' }, { name: 'Middle', color: '#2fd27a' }, { name: 'Right', color: '#4aa3ff' }]
+    : [{ name: 'Left', color: '#ff8a3d' }, { name: 'Right', color: '#4aa3ff' }];
+  return list[t] || { name: '?', color: '#888888' };
+}
 
 // how high the finish line is, above the build pad
 export function finishHeightFor(players, difficulty) {
@@ -55,7 +71,9 @@ export function cleanProgress(p) {
 export class Game {
   constructor({ settings, random = Math.random, progress = null, mode = 'free', level = 1 } = {}) {
     this.progress = cleanProgress(progress);
-    this.mode = mode === 'levels' ? 'levels' : 'free';
+    this.mode = mode === 'levels' || mode === 'vs' ? mode : 'free';
+    this.pool = null;         // VS: the one pile of pieces everyone shares (every player's inv is this list)
+    this.cannon = null;       // VS: the cannon round, while it's on
     this.levelId = 1;
     this.remixDef = null;
     if (this.levelAvailable(level)) this.levelId = level;
@@ -104,7 +122,7 @@ export class Game {
     if (slot < 0) return null;
     const p = {
       id, slot, name: cleanName(name, `Player ${slot + 1}`), color: PLAYER_COLORS[slot].hex, colorName: PLAYER_COLORS[slot].name,
-      kit: KITS[slot % KITS.length], inv: kitInventory(slot, this.activeCount + 1, this.level ? this.level.pool : null), connected: true, leftAt: -1, present: false,
+      kit: KITS[slot % KITS.length], inv: this.mode === 'vs' && this.pool ? this.pool : kitInventory(slot, this.activeCount + 1, this.level ? this.level.pool : null), connected: true, leftAt: -1, present: false,
       joinedAt: this.clock(), stats: this.freshStats(), specialsGot: 0, lastRestock: 0, invVersion: 1,
     };
     this.players.set(id, p);
@@ -144,6 +162,12 @@ export class Game {
   }
 
   claw(p) { return p ? this.sim.claws.get(p.slot) : null; }
+
+  // a player's pieces changed: their phone needs the new list (in VS, everyone's: it's one shared pile)
+  bumpInv(p) {
+    if (this.mode === 'vs' && p.inv === this.pool) for (const q of this.players.values()) q.invVersion++;
+    else p.invVersion++;
+  }
   freshStats() { return { placed: 0, highest: 0, grabs: 0, lost: 0 }; }
   clock() { return this.t; }
 
@@ -151,13 +175,15 @@ export class Game {
 
   input(id, mx, ry) {
     const p = this.players.get(id), claw = this.claw(p);
-    if (!claw) return;
     const num = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+    // the cannon round: the stick aims the cannon, for whoever's turn it is
+    if (this.phase === 'cannon' && this.cannon && this.shooterId() === id) this.cannon.inp = { mx: num(mx), ry: num(ry) };
+    if (!claw) return;
     claw.input = { mx: num(mx), ry: num(ry) };
   }
 
-  grab(id) { const c = this.claw(this.players.get(id)); if (c && this.canAct()) c.toggleGrab(); }
-  drop(id) { const c = this.claw(this.players.get(id)); if (c && this.canAct()) c.drop(); }
+  grab(id) { if (this.phase === 'cannon') { this.fire(id); return; } const c = this.claw(this.players.get(id)); if (c && this.canAct()) c.toggleGrab(); }
+  drop(id) { if (this.phase === 'cannon') { this.fire(id); return; } const c = this.claw(this.players.get(id)); if (c && this.canAct()) c.drop(); }
 
   rotate(id, dir) {
     const p = this.players.get(id), c = this.claw(p);
@@ -178,7 +204,7 @@ export class Game {
 
   rotateEnd(id) { const c = this.claw(this.players.get(id)); if (c) c.rotateEnd(); }
 
-  canAct() { return this.phase !== 'judge' && this.phase !== 'hold'; }
+  canAct() { return this.phase !== 'judge' && this.phase !== 'hold' && this.phase !== 'cannon'; }
   canSpawn() { return this.phase === 'lobby' || this.phase === 'play'; }
 
   spawn(id, index, angle = 0) {
@@ -195,7 +221,7 @@ export class Game {
       if (!claw) return false;
       claw.boostUntil = this.sim.time + 20;
       claw.slipUntil = -1;
-      if (!free) { item.n--; if (item.n <= 0) p.inv.splice(index, 1); p.invVersion++; }
+      if (!free) { item.n--; if (item.n <= 0) p.inv.splice(index, 1); this.bumpInv(p); }
       this.emit({ type: 'boost', slot: p.slot });
       this.toast(p, 'SUPER CLAW! Faster, quicker, stronger for 20 s', true);
       return true;
@@ -208,7 +234,7 @@ export class Game {
     else {
       item.n--;
       if (item.special && item.n <= 0) p.inv.splice(index, 1);
-      p.invVersion++;
+      this.bumpInv(p);
     }
     return true;
   }
@@ -232,12 +258,35 @@ export class Game {
   }
 
   roundTime() { return this.level ? this.level.time : this.settings.roundTime; }
-  powerupsOn() { return this.level ? this.level.powerups : this.settings.powerups; }
+  // (in VS power-ups would land in the shared pile for anyone to take, so there are none)
+  powerupsOn() { return this.mode === 'vs' ? false : this.level ? this.level.powerups : this.settings.powerups; }
   targetHeight() { return this.level ? levelHeight(this.level, this.activeCount) : finishHeightFor(this.activeCount, this.settings.difficulty); }
-  kitFor(p) { return kitInventory(p.slot, this.activeCount, this.level ? this.level.pool : null); }
+  kitFor(p) { return this.mode === 'vs' ? this.pool : kitInventory(p.slot, this.activeCount, this.level ? this.level.pool : null); }
+
+  // ---------- VS: teams and the shared pile ----------
+
+  presentPlayers() { return [...this.players.values()].filter((p) => p.present).sort((a, b) => a.slot - b.slot); }
+
+  // who's on which team: in order of joining (by slot), taking turns, so with two teams it goes left,
+  // right, left, right… (and the second player of a team gets the next step up its stairs)
+  vsSetup() {
+    const list = this.presentPlayers();
+    const teams = vsTeamCount(list.length), size = Math.max(1, Math.ceil(list.length / teams));
+    return { teams, size, seats: new Map(list.map((p, i) => [p.slot, { team: i % teams, idx: Math.floor(i / teams) }])) };
+  }
+
+  teamOf(p) { const seat = p && this.sim.vs?.seats.get(p.slot); return seat ? seat.team : -1; }
+
+  // everyone's kits in one pile: whoever takes a piece first has it
+  refreshPool() {
+    const counts = new Map();
+    for (const p of this.presentPlayers()) for (const [id, n] of KITS[p.slot % KITS.length].items) counts.set(id, (counts.get(id) || 0) + n);
+    this.pool = [...counts].map(([id, n]) => ({ id, n, max: n }));
+    for (const p of this.players.values()) { p.inv = this.pool; p.invVersion++; }
+  }
 
   setMode(mode) {
-    if ((mode !== 'free' && mode !== 'levels') || (this.phase !== 'lobby' && this.phase !== 'result')) return false;
+    if ((mode !== 'free' && mode !== 'levels' && mode !== 'vs') || (this.phase !== 'lobby' && this.phase !== 'result')) return false;
     this.mode = mode;
     this.afterLevelChange();
     return true;
@@ -292,6 +341,15 @@ export class Game {
   // lobby world) when the line would get too close to it or too far below it
   refreshLobbyLine() {
     const h = this.targetHeight();
+    if (this.mode === 'vs') {
+      // VS: a fresh world whenever the teams change (the walls and shelves move)
+      const want = this.vsSetup(), have = this.sim.vs;
+      const same = have && have.teams === want.teams && have.size === want.size && have.seats.size === want.seats.size
+        && [...want.seats].every(([slot, st]) => { const o = have.seats.get(slot); return o && o.team === st.team && o.idx === st.idx; });
+      if (!same || h !== this.sim.finishHeight) this.newSim();
+      this.refreshPool(); // (with someone's kit more, or less)
+      return;
+    }
     const maxLevel = Math.max(0, ...[...this.players.values()].filter((p) => p.present).map((p) => Math.floor(p.slot / 2)));
     if (maxLevel >= this.sim.layout.levels) { this.newSim(); return; }
     if (h === this.sim.finishHeight) return;
@@ -301,16 +359,24 @@ export class Game {
   }
 
   newSim() {
-    this.sim = new Sim({ finishHeight: this.targetHeight(), players: Math.max(2, this.activeCount), mods: this.level ? this.level.mods : {} });
+    const vs = this.mode === 'vs' ? this.vsSetup() : null;
+    this.sim = new Sim({ finishHeight: this.targetHeight(), players: Math.max(2, this.activeCount), mods: this.level ? this.level.mods : {}, vs });
     for (const p of this.players.values()) if (p.present) this.sim.addPlayer(p.slot);
   }
 
   startRound() {
     if (this.phase === 'countdown' || this.activeCount === 0) return false;
+    if (this.mode === 'vs' && !vsPlayable(this.activeCount)) {
+      for (const p of this.players.values()) this.toast(p, `VS needs 2, 3, 4 or 6 players (there are ${this.activeCount})`, true);
+      this.emit({ type: 'vsneed', n: this.activeCount });
+      return false;
+    }
     if (this.mode === 'levels' && !this.levelAvailable(this.levelId)) this.levelId = 1;
     if (this.levelId === 'remix' && this.phase !== 'lobby') this.remixDef = null; // a fresh mix each go
     this.round++;
     this.newSim();
+    this.cannon = null;
+    if (this.mode === 'vs') this.refreshPool();
     for (const p of this.players.values()) {
       p.inv = this.kitFor(p);
       p.invVersion++;
@@ -325,6 +391,7 @@ export class Game {
     this.nextPower = 25 + this.random() * 15;
     this.lastPowerType = null;
     this.lastRescue = -99;
+    this.poolRestock = 0;
     this.setPhase('countdown');
     return true;
   }
@@ -332,6 +399,8 @@ export class Game {
   // back to free play (to change settings, or wait for more players)
   toLobby() {
     this.newSim();
+    this.cannon = null;
+    if (this.mode === 'vs') this.refreshPool();
     for (const p of this.players.values()) { p.inv = this.kitFor(p); p.invVersion++; }
     this.result = null;
     this.timeLeft = this.roundTime();
@@ -350,7 +419,7 @@ export class Game {
     this.phase = phase;
     this.phaseT = 0;
     this.smashing = false;
-    const handsOff = phase === 'judge' || phase === 'hold';
+    const handsOff = phase === 'judge' || phase === 'hold' || phase === 'cannon';
     for (const c of this.sim.claws.values()) c.enabled = !handsOff;
     this.emit({ type: 'phase', phase });
   }
@@ -376,15 +445,20 @@ export class Game {
         this.sim.removeAids();
         this.setPhase('judge');
         this.emit({ type: 'timeup' });
-      } else {
+        // VS: the claws go home to their shelves, out of the cannons' way
+        if (this.mode === 'vs') for (const c of this.sim.claws.values()) c.parkX = this.sim.layout.slot(c.slot).x;
+      } else if (this.mode !== 'vs') {
         // over the line for 3 s in a row: hands off, and see if it stands for 5 s
         // (not when the finish line moves: there only the end counts)
         this.overT = this.sim.tower.height >= this.earlyGoal() ? (this.overT || 0) + dt : 0;
         if (this.overT >= OVER_TIME) this.startHold();
       }
     } else if (this.phase === 'judge') {
-      if (this.phaseT >= JUDGE_TIME) this.finishRound();
-    }
+      if (this.phaseT >= JUDGE_TIME) {
+        if (this.mode === 'vs' && this.settings.cannons) this.startCannons();
+        else this.finishRound();
+      }
+    } else if (this.phase === 'cannon') this.stepCannon(dt);
 
     // level mechanics the clock drives: the lava rises over the round; the moving line stops for judging
     const sim = this.sim;
@@ -393,7 +467,7 @@ export class Game {
       const k = going ? Math.min(1, this.elapsed / (this.roundTime() * sim.mods.lava.rise)) : 0;
       sim.lavaY = -0.6 + (sim.lavaTop + 0.6) * k;
     }
-    sim.lineFrozen = this.phase === 'judge' || this.phase === 'result';
+    sim.lineFrozen = this.phase === 'judge' || this.phase === 'result' || this.phase === 'cannon';
     sim.hazards = this.phase === 'play';
 
     this.sim.step(dt);
@@ -408,6 +482,7 @@ export class Game {
       if (!p.connected && p.leftAt >= 0 && now - p.leftAt > DROP_AFTER) this.removePlayer(p.id);
     }
     if (this.phase !== 'play') return;
+    if (this.mode === 'vs') { this.restockPool(); return; }
     const h = this.sim.tower.height;
     // (when the finish line drifts, the tower crossing it back and forth isn't news)
     if (!this.crossed && h >= this.earlyGoal()) { this.crossed = true; this.emit({ type: 'crossed', height: h }); }
@@ -431,6 +506,19 @@ export class Game {
         this.toast(p, `Restock: +1 ${PIECES[it.id].name}`);
       }
     }
+  }
+
+  // VS: a trickle of refills when the shared pile is nearly empty
+  restockPool() {
+    if (!this.pool) return;
+    const left = this.pool.reduce((s, it) => s + (it.special ? 0 : it.n), 0);
+    if (left > 2 || this.elapsed - this.poolRestock < 8) return;
+    const short = this.pool.filter((it) => !it.special && it.n < it.max);
+    if (!short.length) return;
+    const it = short[Math.floor(this.random() * short.length)];
+    it.n++;
+    this.poolRestock = this.elapsed;
+    for (const p of this.players.values()) { p.invVersion++; this.toast(p, `Restock: +1 ${PIECES[it.id].name} in the shared pile`); }
   }
 
   givePowerup(type, rescue) {
@@ -464,7 +552,7 @@ export class Game {
       const owner = bySlot(e.owner);
       if (owner && !e.special && this.phase !== 'lobby') {
         const it = owner.inv.find((x) => x.id === e.pieceType);
-        if (it && it.n < it.max) { it.n++; owner.invVersion++; this.toast(owner, `Your ${PIECES[e.pieceType].name} fell off the world: it's back in your kit`); }
+        if (it && it.n < it.max) { it.n++; this.bumpInv(owner); this.toast(owner, `Your ${PIECES[e.pieceType].name} fell off the world: it's back in ${this.mode === 'vs' ? 'the pile' : 'your kit'}`); }
       }
       const dropper = bySlot(e.releasedBy);
       if (dropper && this.phase === 'play') dropper.stats.lost++;
@@ -507,15 +595,95 @@ export class Game {
     if (this.phaseT >= HOLD_TIME) this.finishRound(true);
   }
 
-  finishRound(early = false) {
-    const height = this.sim.tower.height;
-    const finish = this.sim.finishHeight;
-    const success = height >= finish;
-    // stars for speed: 3 for finishing in the first half of the time, 2 within three quarters, 1 otherwise
-    const used = this.elapsed / this.roundTime();
-    const stars = !success ? 0 : used <= STAR3 ? 3 : used <= STAR2 ? 2 : 1;
-    this.best = Math.max(this.best, height);
-    const players = [...this.players.values()].map((p) => ({ slot: p.slot, name: p.name, color: p.color, ...p.stats }));
+  // ---------- VS: the cannon round ----------
+
+  // after building, each tower in turn: every player on the other teams aims the cannon on the wall at it
+  // and fires once (twice in a one-on-one)
+  startCannons() {
+    const sim = this.sim, T = sim.layout.vs.teams;
+    const members = (t) => this.presentPlayers().filter((p) => this.teamOf(p) === t).sort((a, b) => sim.vs.seats.get(a.slot).idx - sim.vs.seats.get(b.slot).idx);
+    const shots = this.activeCount === 2 ? 2 : 1;
+    const queue = [];
+    for (let t = 0; t < T; t++) {
+      for (let o = 1; o < T; o++) {
+        for (const p of members((t + o) % T)) for (let k = 1; k <= shots; k++) queue.push({ target: t, id: p.id, k, of: shots });
+      }
+    }
+    this.cannon = { queue, i: -1, stage: 'intro', t: 0, target: -1, aim: { x: 0, y: 0 }, inp: { mx: 0, ry: 0 }, ball: null, before: sim.tower.teams.map((tw) => tw.h) };
+    this.setPhase('cannon');
+    this.emit({ type: 'cannons', shots: queue.length });
+    this.nextShot();
+  }
+
+  shooterId() { const c = this.cannon; return c && c.i >= 0 && c.i < c.queue.length ? c.queue[c.i].id : null; }
+
+  nextShot() {
+    const c = this.cannon, sim = this.sim;
+    c.i++;
+    // (a tower with nothing standing on its pad isn't worth a shot; nor is a player who has left)
+    while (c.i < c.queue.length && (!sim.tower.teams[c.queue[c.i].target].n || !this.players.get(c.queue[c.i].id)?.present)) c.i++;
+    if (c.i >= c.queue.length) { c.stage = 'done'; c.t = 0; this.emit({ type: 'cannonsdone' }); return; }
+    const turn = c.queue[c.i], p = this.players.get(turn.id);
+    const fresh = turn.target !== c.target;
+    c.target = turn.target;
+    c.stage = fresh ? 'intro' : 'aim';
+    c.t = 0;
+    c.inp = { mx: 0, ry: 0 };
+    c.ball = null;
+    // the sights start on the middle of the tower, half way up
+    const tw = sim.tower.teams[turn.target], area = sim.aimArea(turn.target);
+    c.aim = { x: Math.max(area.x0, Math.min(area.x1, tw.n ? tw.x : sim.layout.vs.sections[turn.target].padX)), y: sim.padTop + Math.max(0.8, tw.h * 0.5) };
+    const T = sim.layout.vs.teams;
+    this.emit({ type: 'cannonturn', target: turn.target, team: teamInfo(T, turn.target).name, slot: p.slot, name: p.name, k: turn.k, of: turn.of, fresh });
+    this.toast(p, `💥 Your shot${turn.of > 1 ? ` (${turn.k} of ${turn.of})` : ''}! Aim at the ${teamInfo(T, turn.target).name} tower with the stick, then FIRE`, true);
+  }
+
+  stepCannon(dt) {
+    const c = this.cannon;
+    if (!c) return;
+    c.t += dt;
+    if (c.stage === 'intro' || c.stage === 'aim') {
+      // the stick moves the sights (already while the camera moves over)
+      const area = this.sim.aimArea(c.target);
+      c.aim.x = Math.max(area.x0, Math.min(area.x1, c.aim.x + c.inp.mx * AIM_SPEED * dt));
+      c.aim.y = Math.max(area.y0, Math.min(area.y1, c.aim.y + c.inp.ry * AIM_SPEED * dt));
+      if (c.stage === 'intro' && c.t >= CANNON_INTRO) { c.stage = 'aim'; c.t = 0; }
+      else if (c.stage === 'aim' && c.t >= AIM_TIME) this.fire(this.shooterId(), true);
+    } else if (c.stage === 'fly') {
+      if (!c.ball || c.ball.dead || c.t > 4) { c.stage = 'after'; c.t = 0; }
+    } else if (c.stage === 'after') {
+      if (c.t >= AFTER_SHOT) this.nextShot();
+    } else if (c.stage === 'done') {
+      if (c.t >= AFTER_LAST) this.finishRound();
+    }
+  }
+
+  // FIRE: only for whoever's turn it is, once the sights are on the tower (or when the time to aim runs out)
+  fire(id, auto = false) {
+    const c = this.cannon;
+    if (this.phase !== 'cannon' || !c || c.stage !== 'aim' || this.shooterId() !== id) return false;
+    const p = this.players.get(id);
+    c.ball = this.sim.fireCannon(c.target, c.aim.x, c.aim.y, p ? p.slot : -1);
+    c.stage = 'fly';
+    c.t = 0;
+    if (auto && p) this.toast(p, 'Out of time: the cannon fired by itself');
+    return true;
+  }
+
+  // what the TV draws for the cannon round
+  cannonView() {
+    const c = this.cannon;
+    if (this.phase !== 'cannon' || !c) return null;
+    const turn = c.queue[c.i], p = turn && this.players.get(turn.id);
+    return {
+      target: c.target, stage: c.stage, aim: c.aim, gun: c.target >= 0 ? this.sim.cannonFor(c.target) : null,
+      name: p?.name || '', color: p?.color || '#ffffff', k: turn?.k || 0, of: turn?.of || 0,
+      left: c.stage === 'aim' ? Math.max(0, AIM_TIME - c.t) : c.stage === 'intro' ? AIM_TIME : 0,
+      team: c.target >= 0 ? teamInfo(this.sim.layout.vs.teams, c.target) : null,
+    };
+  }
+
+  awardsFor(players) {
     const awards = [];
     if (players.length > 1) {
       const top = (key, title, min = 1) => {
@@ -527,6 +695,42 @@ export class Game {
       top('grabs', 'Grabby Hands', 3);
       top('lost', 'Butterfingers');
     }
+    return awards;
+  }
+
+  // VS: the tallest tower standing wins (a draw when the best are within 5 cm)
+  finishVs() {
+    const sim = this.sim, T = sim.layout.vs.teams, r1 = (v) => Math.round(v * 10) / 10;
+    const before = this.cannon ? this.cannon.before : null;
+    const players = [...this.players.values()].map((p) => ({ slot: p.slot, name: p.name, color: p.color, team: this.teamOf(p), ...p.stats }));
+    const teams = sim.tower.teams.map((tw, t) => ({
+      team: t, ...teamInfo(T, t), h: r1(tw.h), before: before ? r1(before[t]) : null, pieces: tw.n,
+      players: players.filter((p) => p.team === t).map((p) => ({ name: p.name, color: p.color, slot: p.slot })),
+    }));
+    const best = Math.max(...teams.map((t) => t.h));
+    const top = teams.filter((t) => t.h >= best - 0.05);
+    const winner = best > 0 && top.length === 1 ? top[0].team : -1;
+    this.best = Math.max(this.best, sim.tower.height);
+    this.result = {
+      vs: true, teams, winner, cannons: !!this.cannon, success: winner >= 0, height: best, finish: 0, stars: 0,
+      roundTime: this.roundTime(), used: this.elapsed, best: this.best, pieces: sim.tower.count, players, awards: this.awardsFor(players), round: this.round, early: false, timeLeft: 0,
+    };
+    this.cannon = null;
+    this.setPhase('result');
+    this.emit({ type: 'result', result: this.result });
+  }
+
+  finishRound(early = false) {
+    if (this.mode === 'vs') { this.finishVs(); return; }
+    const height = this.sim.tower.height;
+    const finish = this.sim.finishHeight;
+    const success = height >= finish;
+    // stars for speed: 3 for finishing in the first half of the time, 2 within three quarters, 1 otherwise
+    const used = this.elapsed / this.roundTime();
+    const stars = !success ? 0 : used <= STAR3 ? 3 : used <= STAR2 ? 2 : 1;
+    this.best = Math.max(this.best, height);
+    const players = [...this.players.values()].map((p) => ({ slot: p.slot, name: p.name, color: p.color, ...p.stats }));
+    const awards = this.awardsFor(players);
     this.result = { success, height, finish, stars, roundTime: this.roundTime(), used: this.elapsed, best: this.best, pieces: this.sim.tower.count, players, awards, round: this.round, early: early && success, timeLeft: this.timeLeft };
     if (this.mode === 'levels') this.levelResult(success);
     this.setPhase('result');
@@ -604,13 +808,28 @@ export class Game {
       lv: this.level ? `${this.levelId === 'remix' ? 'Remix' : 'Level ' + this.levelId}: ${this.level.name}` : '',
       bo: c ? Math.max(0, Math.ceil(c.boostUntil - this.sim.time)) : 0,
       fx: c && c.flipUntil > this.sim.time ? (c.flipBoth ? 2 : 1) : 0,
+      ...(this.mode === 'vs' ? this.vsStatus(p) : {}),
     };
+  }
+
+  // VS, for one phone: its team, every team's height (its own as `h`), and in the cannon round whose turn it is
+  vsStatus(p) {
+    const sim = this.sim, T = sim.layout.vs.teams, tm = this.teamOf(p);
+    const hs = (sim.tower.teams || []).map((t) => Math.round(t.h * 10) / 10);
+    const out = { tm, tms: Array.from({ length: T }, (_, t) => teamInfo(T, t)), hs, ok: vsPlayable(this.activeCount), h: tm >= 0 ? hs[tm] || 0 : 0, f: 0 };
+    const c = this.cannon;
+    if (this.phase === 'cannon' && c) {
+      const turn = c.queue[c.i], sh = turn && this.players.get(turn.id);
+      out.cn = { me: !!turn && turn.id === p.id, st: c.stage, sh: sh?.name || '', tg: c.target, k: turn?.k || 0, of: turn?.of || 0, tl: c.stage === 'aim' ? Math.ceil(AIM_TIME - c.t) : 0 };
+    }
+    return out;
   }
 
   inventoryFor(id) {
     const p = this.players.get(id);
     if (!p) return null;
     const lv = this.level;
-    return { t: 'inv', v: p.invVersion, kit: lv ? lv.name : p.kit.name, icon: lv ? lv.icon : p.kit.icon, items: p.inv.map((it) => ({ id: it.id, n: it.n, sp: !!it.special })) };
+    const vs = this.mode === 'vs';
+    return { t: 'inv', v: p.invVersion, kit: vs ? 'Shared pile' : lv ? lv.name : p.kit.name, icon: vs ? '🤝' : lv ? lv.icon : p.kit.icon, items: p.inv.map((it) => ({ id: it.id, n: it.n, sp: !!it.special })) };
   }
 }

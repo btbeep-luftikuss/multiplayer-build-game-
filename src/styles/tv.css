@@ -61,6 +61,15 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #finish-label.over { background: var(--good); color: var(--ink); }
 #height-label { font-size: 2vh; color: var(--ink); background: rgba(255, 255, 255, 0.92); padding: 0 1vh; border-radius: 1vh; border: 0.3vh solid var(--ink); }
 
+/* VS: each team's height over its tower, and whose cannon shot it is */
+#team-labels .tl { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 800; font-size: 2.1vh; color: #fff; background: var(--c); border: 0.35vh solid var(--ink); border-radius: 1.2vh; padding: 0 1.1vh; text-shadow: 0 0.2vh 0 rgba(0, 0, 0, 0.35); }
+#team-labels .tl b { font-size: 2.6vh; }
+#cannon-bar { position: absolute; left: 50%; top: 13vh; transform: translateX(-50%); display: none; align-items: center; gap: 0.8vh; background: rgba(255, 250, 240, 0.95); border: 0.4vh solid var(--ink); border-radius: 2vh; padding: 0.4vh 1.6vh; box-shadow: 0 0.6vh 0 var(--ink); font-size: 2.6vh; font-weight: 700; white-space: nowrap; }
+#cannon-bar.show { display: flex; }
+#cannon-bar b { -webkit-text-stroke: 0.15vh var(--ink); paint-order: stroke fill; }
+#cannon-bar .secs { display: inline-block; min-width: 4vh; text-align: center; background: var(--ink); color: #fff; border-radius: 1vh; padding: 0 0.8vh; font-variant-numeric: tabular-nums; }
+#ui.vs #meter, #ui.vs #finish-label { display: none; }
+
 #tags .tag {
   position: absolute; left: 0; top: 0; color: #fff; font-weight: 800; font-size: 2.1vh; padding: 0.1vh 1.2vh 0.3vh;
   border: 0.35vh solid var(--ink); border-radius: 1.4vh; white-space: nowrap; text-shadow: 0 0.2vh 0 rgba(0, 0, 0, 0.35);
@@ -132,6 +141,13 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #lobby .tabs button { flex: 1; font-size: 2.2vh; padding: 0.4vh 1vh; }
 #lobby .tabs button.sel { background: var(--ink); color: #fff; }
 #lobby .levels-box { display: none; margin-top: 1vh; }
+#lobby .vs-box { display: none; margin-top: 1vh; }
+#lobby.mode-vs .vs-box { display: block; }
+#lobby .vs-box p { margin: 0 0 0.8vh; font-weight: 600; line-height: 1.25; }
+#lobby .vs-box .team { background: #fff; border: 0.3vh solid var(--ink); border-left: 1.6vh solid var(--c); border-radius: 1.2vh; padding: 0.2vh 1vh; margin-top: 0.5vh; font-size: 2vh; font-weight: 700; }
+#lobby .vs-box .team b { margin-right: 0.6vh; }
+#lobby .vs-box .team span { -webkit-text-stroke: 0.12vh var(--ink); paint-order: stroke fill; }
+#lobby .vs-box .vs-note { margin-top: 0.6vh; color: #b03030; font-weight: 800; font-size: 1.9vh; }
 #lobby.mode-levels .levels-box { display: block; }
 #lobby.mode-levels .settings-box { display: none; }
 #lobby .level-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5vh; }
@@ -224,6 +240,13 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #results .level-line .unlock { font-size: 3vh; font-weight: 800; color: #b07800; margin-top: 0.4vh; }
 #results .level-line .saved { font-size: 2.2vh; font-weight: 700; color: #6a45c9; margin-top: 0.3vh; }
 #results .numbers { font-size: 2.8vh; font-weight: 600; margin: 1vh 0; }
+#results.vs .verdict { font-size: 7.5vh; color: #fff; }
+#results.vs.win .verdict { color: #fff; }
+#results .team-row { display: flex; align-items: baseline; gap: 1.2vh; background: #fff; border: 0.35vh solid var(--ink); border-left: 2vh solid var(--c); border-radius: 1.4vh; padding: 0.3vh 1.4vh; margin: 0.6vh auto; max-width: 80vh; text-align: left; }
+#results .team-row .tname { font-weight: 800; min-width: 14vh; }
+#results .team-row .who { flex: 1; font-size: 2.2vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#results .team-row b { font-size: 3.4vh; }
+#results .team-row .small { font-size: 1.8vh; white-space: nowrap; }
 #results .awards { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vh; margin: 1.2vh 0; }
 #results .award { background: #fff; border: 0.3vh solid var(--ink); border-radius: 1.4vh; padding: 0.4vh 1.4vh; font-size: 2.2vh; font-weight: 700; }
 #results .award .title { color: #b07800; }

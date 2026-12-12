@@ -152,7 +152,7 @@ export function materialTexture(kind, color) {
   const key = kind + color;
   if (cache.has(key)) return cache.get(key);
   const [c, g] = canvas(256);
-  (painters[kind] || (kind === 'magN' || kind === 'magS' ? painters.metal : painters.rubber))(g, 256, color, rng(kind.length * 97 + 13));
+  (painters[kind] || (kind === 'magN' || kind === 'magS' || kind === 'iron' ? painters.metal : painters.rubber))(g, 256, color, rng(kind.length * 97 + 13));
   const t = finish(c, kind === 'crate' ? 1 / 1.4 : 1);
   cache.set(key, t);
   return t;

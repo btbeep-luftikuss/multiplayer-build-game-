@@ -116,7 +116,7 @@ const net = createHost({
     const p = game.addPlayer(cid, hello.name);
     if (!p) { net.send(cid, { t: 'full' }); return; }
     lastSent.set(cid, { inv: -1, cfg: '' });
-    net.send(cid, { t: 'welcome', slot: p.slot, name: p.name, color: p.color, colorName: p.colorName, kit: p.kit.name, icon: p.kit.icon, code });
+    net.send(cid, { t: 'welcome', slot: p.slot, name: p.name, color: p.color, colorName: p.colorName, kit: p.kit.name, icon: p.kit.icon, code, vs: game.mode === 'vs' });
     sendInventory(p);
     sendSettings(p);
     if (game.result && game.phase === 'result') net.send(cid, resultFor(p));
@@ -175,7 +175,9 @@ function resultFor(p) {
   const r = game.result;
   const me = r.players.find((x) => x.slot === p.slot);
   const lv = r.level ? { id: r.level.id, name: r.level.name, time: r.level.time, best: !!r.newBest, unlocked: r.unlocked || null, next: r.next || null, remixOpen: !!r.remixOpen, allDone: !!r.allDone } : null;
-  return { t: 'res', lv, ok: r.success, early: r.early, left: Math.ceil(r.timeLeft), h: r.height, f: Math.round(r.finish * 10) / 10, stars: r.stars, placed: me?.placed || 0, awards: r.awards.filter((a) => a.slot === p.slot).map((a) => a.title) };
+  // VS: every team's tower, who won, and which team this player was on
+  const vs = r.vs ? { teams: r.teams.map((t) => ({ name: t.name, color: t.color, h: t.h, before: t.before })), winner: r.winner, mine: me ? me.team : -1, cannons: r.cannons } : null;
+  return { t: 'res', lv, vs, ok: r.success, early: r.early, left: Math.ceil(r.timeLeft), h: r.height, f: Math.round(r.finish * 10) / 10, stars: r.stars, placed: me?.placed || 0, awards: r.awards.filter((a) => a.slot === p.slot).map((a) => a.title) };
 }
 
 const BUZZ = { grab: [25, 30, 25], miss: [70], release: [15], lock: [10, 25, 10] };
@@ -199,7 +201,16 @@ function relay(e) {
   if (e.type === 'timeup' || e.type === 'hold') all({ t: 'buzz', p: [300] });
   if (e.type === 'holdfail') all({ t: 'buzz', p: [150, 80, 150] });
   if (e.type === 'collapse') all({ t: 'buzz', p: [150, 80, 150] });
-  if (e.type === 'result') for (const p of game.players.values()) if (p.connected) { net.send(p.id, resultFor(p)); net.send(p.id, { t: 'buzz', p: e.result.success ? [50, 50, 50, 50, 250] : [500] }); }
+  if (e.type === 'cannons') all({ t: 'buzz', p: [200, 100, 200] });
+  if (e.type === 'cannonturn' || e.type === 'fire') { const p = bySlot(e.slot); if (p) net.send(p.id, { t: 'buzz', p: e.type === 'fire' ? [180] : [60, 40, 60, 40, 60] }); }
+  if (e.type === 'result') {
+    for (const p of game.players.values()) {
+      if (!p.connected) continue;
+      const won = e.result.vs ? e.result.winner >= 0 && game.teamOf(p) === e.result.winner : e.result.success;
+      net.send(p.id, resultFor(p));
+      net.send(p.id, { t: 'buzz', p: won ? [50, 50, 50, 50, 250] : [500] });
+    }
+  }
 }
 
 // status to every phone, ten times a second
