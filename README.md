@@ -35,7 +35,7 @@ Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play*
 | 12 | Hillside | The ground slopes uphill to the right: Levellers (sloped underneath to match) give the tower a flat start, and balls roll away |
 | 13 | Conveyor Belt | The pad is a belt that runs one way, slows and runs back, carrying the tower with it (and anything left near the ends off them) |
 | 14 | Earthquake | A warning, then a few seconds of shaking every 20 seconds or so: wide, heavy, neat towers ride it out, towers on stilts don't |
-| 15 | Twin Towers | Two rooftops, and BOTH towers have to reach the line (the TV shows each one's height) |
+| 15 | Double Trouble | Two rooftops, and BOTH towers have to reach the line (the TV shows each one's height) |
 | 16 | Meteor Shower | A red target shows where each fireball will land: it burns wood and knocks whatever it hits, unless a claw is held over the target to block it |
 | 17 | Bridge the Gap | Two cliffs and a bottomless chasm; only what's built over the gap counts, so bridge it and build up from the middle (pieces that fall in come back to your kit) |
 | 18 | Lights Out | Night: claws carry lamps, glow blocks light up the tower, and lightning flashes now and then |

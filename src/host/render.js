@@ -504,7 +504,7 @@ export class Renderer {
           mesh.add(roller);
         }
       } else if (pb.kind === 'roof') {
-        // Twin Towers: the tops of two buildings
+        // Double Trouble: the tops of two buildings
         const walls = this.toon('#ffffff', { map: TX.windowsTexture(pb.body.getPosition().x < 0 ? '#f7c6c7' : '#c6dcf7') });
         mesh = new THREE.Mesh(new THREE.BoxGeometry(pb.hw * 2, pb.hh * 2, 2.2), [walls, walls, concrete, walls, walls, walls]);
         const rim = new THREE.Mesh(new THREE.BoxGeometry(pb.hw * 2 + 0.1, 0.12, 2.3), this.toon('#5b5b6e'));

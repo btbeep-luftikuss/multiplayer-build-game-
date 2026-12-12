@@ -401,7 +401,7 @@ export function beltTexture() {
   return t;
 }
 
-// the front of a building (Twin Towers): rows of lit windows
+// the front of a building (Double Trouble): rows of lit windows
 export function windowsTexture(color = '#c6dcf7') {
   const key = 'windows' + color;
   if (cache.has(key)) return cache.get(key);

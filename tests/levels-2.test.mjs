@@ -87,7 +87,7 @@ console.log('Level 14, Earthquake');
   ok(s2.tower.height < h2 - 1, `a spindly tower on stilts falls (${h2.toFixed(1)} m → ${s2.tower.height.toFixed(1)} m)`);
 }
 
-console.log('Level 15, Twin Towers');
+console.log('Level 15, Double Trouble');
 {
   const sim = new Sim({ finishHeight: 8, mods: mods(15) });
   stackUp(sim, Array(6).fill('stone-cube'), -5);

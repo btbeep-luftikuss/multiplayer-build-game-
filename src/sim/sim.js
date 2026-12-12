@@ -485,7 +485,7 @@ export class Sim {
     // lava that rises part way up the tower (`upTo`, a share of the finish height) leaves the pad on the
     // ground and floats the shelves as rafts; lava that stays low raises the pad onto a mesa above it
     this.rafts = !!(mods.lava && mods.lava.upTo);
-    // two pads with a gap between: two rooftops (Twin Towers) or two cliffs over a chasm (Bridge the Gap)
+    // two pads with a gap between: two rooftops (Double Trouble) or two cliffs over a chasm (Bridge the Gap)
     this.split = mods.twin ? mods.twin.gap : mods.bridge ? mods.bridge.gap : 0;
     // a sloping pad (Hillside) is narrower, and raised so its low end is at the usual height
     const padHalf = mods.tilt ? 7 + players * 0.3 : mods.hill ? 8.5 + players * 0.4 : 0;

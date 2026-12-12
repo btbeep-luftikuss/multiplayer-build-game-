@@ -114,7 +114,7 @@ export const LEVELS = [
     pool: [['stone-big', 3], ['clay-big', 3], ['stone-pyramid', 2], ['clay-brick', 6], ['clay-arch', 2], ['wood-raft', 2], ['stone-cube', 4]],
   },
   {
-    id: 15, name: 'Twin Towers', icon: '🏙️', time: 270, height: 8, powerups: true,
+    id: 15, name: 'Double Trouble', icon: '🏙️', time: 270, height: 8, powerups: true,
     blurb: 'Two rooftops, two towers: BOTH have to reach the line. Split the team, and don\'t let one side fall behind.',
     mods: { twin: { gap: 3 } },
     pool: [['wood-tall', 2], ['stone-tall', 2], ['glass-cube', 4], ['metal-beam', 3], ['clay-brick', 6], ['crate', 2], ['metal-t', 2], ['wood-cube', 5]],
