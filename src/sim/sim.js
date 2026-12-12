@@ -907,9 +907,9 @@ export class Sim {
     return out;
   }
 
-  // A piece waits on its shelf's turntable, held still at whatever angle it's turned to (so a cube turned
-  // onto its corner doesn't topple): a new one, or one put back down there and turned. It becomes an
-  // ordinary piece again once a claw grabs it (or anything glued to it).
+  // A new piece waits on its shelf's turntable, held still at whatever angle it's turned to (so a cube
+  // turned onto its corner doesn't topple). It becomes an ordinary piece once a claw grabs it (or anything
+  // glued to it), and never waits there again: put back down on the shelf, it's just a piece lying there.
   park(p, slot = p.owner) {
     p.parked = true;
     p.parkSlot = slot;
@@ -946,37 +946,21 @@ export class Sim {
   // is something still waiting on the player's shelf (a new piece, or one they turned there)?
   shelfBusy(slot) { return !!this.parkedPiece(slot); }
 
-  // what a player's shelf can turn: the piece waiting on it, or else the piece put down on it (nearest the
-  // middle) with everything glued to it. A list of pieces, or why not: 'empty', 'held' (a claw has it) or
-  // 'big' (too many pieces, or mostly off the shelf: part of the tower, say)
+  // what a player's shelf can turn: only the new piece waiting on it. A piece put back down on the shelf
+  // never turns (nor does a new one glued to something). A list of the piece, or why not: 'empty' (no new
+  // piece there), 'held' (a claw has it) or 'glued'
   shelfGroup(slot) {
     const waiting = this.parkedPiece(slot);
-    let first = waiting;
-    const L = this.layout.slot(slot), mid = (L.x0 + L.x1) / 2;
-    const plat = this.platforms.get(slot);
-    if (!first && plat) {
-      let bd = Infinity;
-      for (let ce = plat.getContactList(); ce; ce = ce.next) {
-        if (!ce.contact.isTouching()) continue;
-        const ud = ce.other.getUserData();
-        if (ud?.kind !== 'piece' || ud.piece.dead || ud.piece.prop) continue;
-        const d = Math.abs(ud.piece.body.getWorldCenter().x - mid);
-        if (d < bd) { bd = d; first = ud.piece; }
-      }
-    }
-    if (!first) return 'empty';
-    const group = this.glued(first);
-    if (group.some((p) => p.heldBy.size)) return 'held';
-    if (group.length > 8) return 'big';
-    const cx = group.reduce((t, p) => t + p.body.getWorldCenter().x, 0) / group.length;
-    if (!waiting && (cx < Math.min(L.x0, L.x1) - 0.6 || cx > Math.max(L.x0, L.x1) + 0.6)) return 'big';
-    return group;
+    if (!waiting) return 'empty';
+    if (waiting.heldBy.size) return 'held';
+    if (this.glued(waiting).length > 1) return 'glued';
+    return [waiting];
   }
 
-  // turn what's on a player's shelf one step (the shelf is a turntable): a single piece, or pieces glued
-  // together, all as one. It ends up sitting on the shelf, its middle where it was (or slid in if it no
-  // longer fits), and waits there, held still, until it's grabbed.
-  // 'turned', or why not: 'empty', 'held', 'big' (see shelfGroup) or 'blocked' (no room to turn it there)
+  // turn the new piece waiting on a player's shelf one step (the shelf is a turntable). It ends up sitting
+  // on the shelf, its middle where it was (or slid in if it no longer fits), and waits there, held still,
+  // until it's grabbed. 'turned', or why not: 'empty', 'held', 'glued' (see shelfGroup) or 'blocked' (no
+  // room to turn it there)
   turnPlatformPiece(slot, dir) {
     const group = this.shelfGroup(slot);
     if (typeof group === 'string') return group;

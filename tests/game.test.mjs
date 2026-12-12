@@ -108,44 +108,45 @@ console.log('Pieces only turn on the shelf');
   ok(Math.abs(beam.body.getAngle() - a0) < 0.05, 'which keeps it at the angle it had');
 }
 
-console.log('Pieces put back down on the shelf turn too, glued ones together');
+console.log('Pieces put back down on the shelf never turn');
 {
   const t = new Game(); t.addPlayer('x', 'X'); t.startRound();
   run(t, 3.2);
-  const s = t.sim, L = s.layout.slot(0), mid = (L.x0 + L.x1) / 2;
-  // a piece put down on the shelf (not a new one)
-  const plank = s.createPiece('wood-beam', 3, mid, L.top + 0.4, 0);
+  const s = t.sim, claw = s.claws.get(0);
+  ok(t.statusFor('x').sb === false, 'with nothing new on the shelf, the phone greys out the turn buttons');
+  t.spawn('x', 0, 0); // a cube
   run(t, 1);
-  ok(!plank.parked && t.rotate('x', 1) === 'platform', 'a piece put down on the shelf can be turned');
-  ok(Math.abs(plank.body.getAngle() - Math.PI / 4) < 0.01 && plank.parked && s.shelfBusy(0), 'by a step, and it waits there, held still');
+  const cube = [...s.pieces][0];
+  ok(t.statusFor('x').sb === true && t.rotate('x', 1) === 'platform', 'a new piece on the shelf turns');
+  ok(Math.abs(cube.body.getAngle() - Math.PI / 4) < 0.01, 'by a step (45°)');
+  // pick it up, then put it back down on the shelf
+  claw.attach(cube, false);
+  ok(!cube.parked && t.statusFor('x').sb === false, 'picked up, it no longer waits there');
+  claw.release();
+  const L = s.layout.slot(0);
+  cube.body.setTransform({ x: (L.x0 + L.x1) / 2, y: L.top + 0.6 }, 0); // flat, just above the shelf
+  run(t, 1.5);
+  const a0 = cube.body.getAngle();
+  ok(Math.abs(cube.body.getPosition().y - (L.top + 0.5)) < 0.1, `put back, it lies on the shelf (at ${cube.body.getPosition().y.toFixed(2)} m, shelf ${L.top.toFixed(2)} m)`);
+  ok(t.rotate('x', 1) === false && t.rotate('x', -1) === false, 'the turn buttons do nothing to it');
   run(t, 1);
-  ok(Math.abs(plank.body.getAngle() - Math.PI / 4) < 0.01, 'without toppling');
-  s.claws.get(0).attach(plank, false);
-  ok(!plank.parked && plank.body.isDynamic() && !s.shelfBusy(0), 'grabbing it frees it');
-  let refused = true;
-  const ah = plank.body.getAngle();
-  run(t, 0.5, () => { const r = s.turnPlatformPiece(0, 1); if (r === 'turned') refused = false; });
-  ok(refused && Math.abs(plank.body.getAngle() - ah) < 0.2, 'and it no longer turns while a claw has it');
-  s.claws.get(0).release();
-  s.removePiece(plank);
+  ok(Math.abs(cube.body.getAngle() - a0) < 0.02 && !cube.parked, 'it keeps its angle and stays an ordinary piece');
+  ok(t.statusFor('x').sb === false, 'and the turn buttons stay greyed out');
+  // a piece lying on the shelf (never a new one) doesn't turn either
+  const plank = s.createPiece('wood-beam', 3, (L.x0 + L.x1) / 2, L.top + 1.2, 0);
+  run(t, 1);
+  const p0 = plank.body.getAngle();
+  ok(s.turnPlatformPiece(0, 1) === 'empty' && Math.abs(plank.body.getAngle() - p0) < 0.02 && !plank.parked, 'nor does any other piece lying there');
+  // a new piece glued to something stays put too
+  s.removePiece(plank); s.removePiece(cube);
   run(t, 0.5);
-  // two cubes glued together turn as one
-  const a = s.createPiece('wood-cube', 3, mid - 0.52, L.top + 0.55, 0), b = s.createPiece('wood-cube', 3, mid + 0.52, L.top + 0.55, 0);
+  t.spawn('x', 0, 0);
   run(t, 1);
-  s.weld(a, b.body);
-  run(t, 0.5);
-  const gap = () => Math.hypot(a.body.getPosition().x - b.body.getPosition().x, a.body.getPosition().y - b.body.getPosition().y);
-  const g0 = gap();
-  ok(t.rotate('x', -1) === 'platform', 'two glued pieces on the shelf can be turned');
-  const da = a.body.getAngle(), db = b.body.getAngle();
-  ok(Math.abs(da + Math.PI / 4) < 0.01 && Math.abs(db + Math.PI / 4) < 0.01 && Math.abs(gap() - g0) < 0.01, 'together, as one');
-  const lowest = Math.min(...[a, b].map((p) => { let m = Infinity; for (let f = p.body.getFixtureList(); f; f = f.getNext()) { const sh = f.getShape(); for (const v of sh.m_vertices || []) m = Math.min(m, p.body.getWorldPoint(v).y); } return m; }));
-  ok(Math.abs(lowest - L.top) < 0.06, `sitting on the shelf (bottom at ${lowest.toFixed(2)} m, shelf ${L.top.toFixed(2)} m)`);
-  ok(a.parked && b.parked, 'and both wait there');
-  run(t, 1);
-  ok(Math.abs(a.body.getAngle() + Math.PI / 4) < 0.01, 'held still');
-  s.claws.get(0).attach(a, false);
-  ok(!a.parked && !b.parked && b.body.isDynamic(), 'grabbing one frees them both');
+  const fresh = [...s.pieces].find((p) => p.parked);
+  const other = s.createPiece('wood-cube', 3, fresh.body.getPosition().x + 1.05, fresh.body.getPosition().y + 0.05, 0);
+  s.weld(fresh, other.body);
+  const f0 = fresh.body.getAngle();
+  ok(s.turnPlatformPiece(0, 1) === 'glued' && Math.abs(fresh.body.getAngle() - f0) < 0.01, 'a new piece glued to something doesn\'t turn');
 }
 
 console.log('Fewer pieces each with more players');
