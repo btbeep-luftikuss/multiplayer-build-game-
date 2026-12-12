@@ -742,10 +742,10 @@ export class Renderer {
     // the claw head: an arcade claw-machine claw, turned sideways so its three wire prongs close on the
     // piece from in front and behind (never from the left and right), so it fits round any piece, however long
     const head = new THREE.Group();
-    // (everything hangs in a spinner inside it, that turns the claw about its own axis to face the TV)
+    // (the prongs hang from a spinner inside it, that turns them about the claw's axis to face the TV)
     const spin = new THREE.Group();
     head.add(spin);
-    const inked = (mesh, parent = spin) => {
+    const inked = (mesh, parent = head) => {
       parent.add(mesh);
       if (this.outlines) { const o = new THREE.Mesh(hullOf(mesh.geometry), this.ink()); o.position.copy(mesh.position); o.rotation.copy(mesh.rotation); parent.add(o); }
       return mesh;
@@ -766,14 +766,14 @@ export class Renderer {
     inked(cap);
     const band = new THREE.Mesh(oval(new THREE.CylinderGeometry(0.6, 0.616, 0.07, 28)), white);
     band.position.y = hub.position.y + 0.09;
-    spin.add(band);
+    head.add(band);
     const eye = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.03, 6, 14), metal);
     eye.position.y = cap.position.y + 0.22;
-    spin.add(eye);
+    head.add(eye);
     const lampMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), lampMat);
     lamp.position.set(0, hub.position.y - 0.05, 0.64);
-    spin.add(lamp);
+    head.add(lamp);
     // the spider plate tucked under it, that the prongs hinge on
     const plate = new THREE.Mesh(oval(new THREE.CylinderGeometry(0.6, 0.5, 0.1, 28)), dark);
     plate.position.y = bottom - 0.01;
@@ -1023,10 +1023,11 @@ export class Renderer {
       const bp = claw.body.getPosition();
       v.head.position.set(bp.x, bp.y, 0);
       v.head.rotation.z = claw.body.getAngle();
-      // face the camera, so the prongs look even from the TV wherever the claw is (the camera sees the
-      // field a little from the side, which would otherwise push one back prong out further than the other)
-      const cam = this.camera.position;
-      v.spin.rotation.y = clamp(Math.atan2(cam.x - bp.x, Math.max(1, cam.z)), -0.4, 0.4);
+      // turn the prongs towards the camera, so they look even from the TV wherever the claw is (the camera
+      // sees the field a little from the side, which would otherwise push one back prong out further than
+      // the other). Only the prongs turn: the housing is oval, and turning it would make it look stretched.
+      // (from where the camera is heading, so it doesn't jitter when the camera shakes)
+      if (this.camEye) v.spin.rotation.y = clamp(1.25 * Math.atan2(this.camEye.x - bp.x, Math.max(1, this.camEye.z)), -0.55, 0.55);
       // prongs: splayed open, hanging straight down round a piece, or shut tight on nothing
       const target = claw.state === 'open' ? 1 : claw.state === 'holding' ? HOLD_OPEN : 0;
       v.open = lerp(v.open, target, 1 - Math.exp(-dt * 14));
@@ -1285,6 +1286,7 @@ export class Renderer {
     const c = this.cam;
     this.shakeAmt *= Math.exp(-dt * 5);
     const sh = this.shakeAmt * 0.5;
+    this.camEye = { x: c.cx + Math.sin(yaw) * Math.cos(pitch) * c.dist, z: Math.cos(yaw) * Math.cos(pitch) * c.dist };
     this.camera.position.set(
       c.cx + Math.sin(yaw) * Math.cos(pitch) * c.dist + (Math.random() - 0.5) * sh,
       c.cy + Math.sin(pitch) * c.dist + (Math.random() - 0.5) * sh,
