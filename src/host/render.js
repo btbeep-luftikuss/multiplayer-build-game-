@@ -776,9 +776,9 @@ export class Renderer {
     plate.position.y = bottom - 0.01;
     inked(plate);
     // three prongs: one in front of the piece, two behind it. Each is a bent wire that drops out from
-    // under the housing, bows out round the piece and hooks back in at a rubber tip, and swings on its
+    // under the housing, bows out just enough to clear the piece and hooks back in at a rubber tip, and swings on its
     // hinge towards or away from the piece
-    const bend = [[0, 0], [0.1, -0.05], [0.22, -0.16], [0.29, -0.34], [0.28, -0.52], [0.2, -0.68], [0.08, -0.76], [0.04, -0.73]];
+    const bend = [[0, 0], [0.08, -0.06], [0.13, -0.18], [0.15, -0.36], [0.14, -0.54], [0.11, -0.68], [0.06, -0.76], [0.02, -0.74]];
     const wireGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bend.map(([u, y]) => new THREE.Vector3(u, y, 0))), 32, 0.055, 7, false);
     const wireHull = this.outlines ? hullOf(wireGeo) : null;
     const knuckleGeo = new THREE.SphereGeometry(0.09, 12, 8), tipGeo = new THREE.SphereGeometry(0.08, 12, 8);
@@ -1024,7 +1024,7 @@ export class Renderer {
       const target = claw.state === 'open' ? 1 : claw.state === 'holding' ? HOLD_OPEN : 0;
       v.open = lerp(v.open, target, 1 - Math.exp(-dt * 14));
       // (holding, the prongs lean out a touch so the hooked tips rest on the piece's front and back faces)
-      const swing = v.open >= HOLD_OPEN ? 0.06 + (v.open - HOLD_OPEN) / (1 - HOLD_OPEN) * 0.44 : 0.06 - (HOLD_OPEN - v.open) / HOLD_OPEN * 0.7;
+      const swing = v.open >= HOLD_OPEN ? 0.06 + (v.open - HOLD_OPEN) / (1 - HOLD_OPEN) * 0.3 : 0.06 - (HOLD_OPEN - v.open) / HOLD_OPEN * 0.7;
       for (const s of v.prongs) s.rotation.z = swing;
       // the lamp: green when holding, white when open, grey when shut on nothing; dim if the player is away
       const away = player && !player.connected;
