@@ -163,11 +163,16 @@ export class Game {
     const p = this.players.get(id), c = this.claw(p);
     if (!c || !this.canAct()) return false;
     dir = dir > 0 ? 1 : -1;
-    // pieces only turn on the spawn shelf (its turntable), never in the claw
-    if (c.hold) { this.toast(p, 'Turn pieces on your shelf, before you grab them'); return false; }
+    // pieces only turn on the spawn shelf (its turntable), never in the claw: a new piece waiting there, or
+    // one put back down on it (with anything glued to it)
     const r = this.sim.turnPlatformPiece(p.slot, dir);
     if (r === 'turned') return 'platform';
-    this.toast(p, r === 'blocked' ? 'No room to turn it there: move your claw away' : 'Nothing on your shelf to turn');
+    this.toast(p, {
+      blocked: 'No room to turn it there: move your claw away',
+      held: 'Let go of it first: pieces turn on your shelf, not in a claw',
+      big: 'That\'s too big to turn on your shelf',
+      empty: c.hold ? 'Pieces can\'t turn in the claw: put it down on your shelf to turn it' : 'Nothing on your shelf to turn',
+    }[r]);
     return false;
   }
 

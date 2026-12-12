@@ -126,6 +126,8 @@ export class Piece {
     this.welds = [];
     this.anchoredAt = -1;    // support beams: when they took hold of the ground
     this.tie = null;         // balloons: the string
+    this.parked = false;     // waiting on a shelf, held still (see Sim.park)
+    this.parkSlot = null;
     const m = MATERIALS[def.mat];
     this.body = sim.world.createBody({
       type: 'dynamic', position: Vec2(x, y), angle,
@@ -634,7 +636,7 @@ export class Sim {
   removePlayer(slot) {
     const claw = this.claws.get(slot);
     if (claw) { claw.destroy(); this.claws.delete(slot); }
-    for (const p of this.pieces) if (p.parked && p.owner === slot) this.unpark(p);
+    for (const p of this.pieces) if (p.parked && p.parkSlot === slot) this.unpark(p);
     const plat = this.platforms.get(slot);
     if (plat) {
       this.world.destroyBody(plat);
@@ -654,7 +656,7 @@ export class Sim {
     let hit = false;
     this.world.queryAABB(box, (fx) => {
       const b = fx.getBody();
-      if (b === ignore || fx.isSensor()) return true;
+      if ((ignore instanceof Set ? ignore.has(b) : b === ignore) || fx.isSensor()) return true;
       const ud = b.getUserData();
       if (!ud || (ud.kind === 'claw' && ud.claw.trolley === b)) return true;
       for (const s of shapes) {
@@ -720,10 +722,12 @@ export class Sim {
     return out;
   }
 
-  // A new piece waits on its shelf's turntable, held still at whatever angle it's turned to (so a cube
-  // turned onto its corner doesn't topple). It becomes an ordinary piece once a claw grabs it.
-  park(p) {
+  // A piece waits on its shelf's turntable, held still at whatever angle it's turned to (so a cube turned
+  // onto its corner doesn't topple): a new one, or one put back down there and turned. It becomes an
+  // ordinary piece again once a claw grabs it (or anything glued to it).
+  park(p, slot = p.owner) {
     p.parked = true;
+    p.parkSlot = slot;
     p.body.setKinematic();
     p.body.setLinearVelocity(Vec2(0, 0));
     p.body.setAngularVelocity(0);
@@ -731,37 +735,84 @@ export class Sim {
 
   unpark(p) {
     if (!p.parked) return;
-    p.parked = false;
-    p.body.setDynamic();
-    p.body.setAwake(true);
+    for (const q of this.glued(p)) {
+      if (!q.parked) continue;
+      q.parked = false;
+      q.parkSlot = null;
+      q.body.setDynamic();
+      q.body.setAwake(true);
+    }
+  }
+
+  // a piece and everything glued to it (and to those, and so on)
+  glued(p) {
+    const out = [p], seen = new Set(out);
+    for (let i = 0; i < out.length; i++) {
+      for (const w of out[i].welds) if (!w.other.dead && !seen.has(w.other)) { seen.add(w.other); out.push(w.other); }
+    }
+    return out;
   }
 
   parkedPiece(slot) {
-    for (const p of this.pieces) if (p.parked && !p.dead && p.owner === slot) return p;
+    for (const p of this.pieces) if (p.parked && !p.dead && p.parkSlot === slot) return p;
     return null;
   }
 
-  // is the player's last new piece still waiting on their shelf?
+  // is something still waiting on the player's shelf (a new piece, or one they turned there)?
   shelfBusy(slot) { return !!this.parkedPiece(slot); }
 
-  // turn the piece waiting on a player's shelf one step (the shelf is a turntable).
-  // 'turned', or why not: 'empty' (nothing waiting) or 'blocked' (no room to turn it there)
+  // what a player's shelf can turn: the piece waiting on it, or else the piece put down on it (nearest the
+  // middle) with everything glued to it. A list of pieces, or why not: 'empty', 'held' (a claw has it) or
+  // 'big' (too many pieces, or mostly off the shelf: part of the tower, say)
+  shelfGroup(slot) {
+    const waiting = this.parkedPiece(slot);
+    let first = waiting;
+    const L = this.layout.slot(slot), mid = (L.x0 + L.x1) / 2;
+    const plat = this.platforms.get(slot);
+    if (!first && plat) {
+      let bd = Infinity;
+      for (let ce = plat.getContactList(); ce; ce = ce.next) {
+        if (!ce.contact.isTouching()) continue;
+        const ud = ce.other.getUserData();
+        if (ud?.kind !== 'piece' || ud.piece.dead || ud.piece.special === 'meteor') continue;
+        const d = Math.abs(ud.piece.body.getWorldCenter().x - mid);
+        if (d < bd) { bd = d; first = ud.piece; }
+      }
+    }
+    if (!first) return 'empty';
+    const group = this.glued(first);
+    if (group.some((p) => p.heldBy.size)) return 'held';
+    if (group.length > 8) return 'big';
+    const cx = group.reduce((t, p) => t + p.body.getWorldCenter().x, 0) / group.length;
+    if (!waiting && (cx < Math.min(L.x0, L.x1) - 0.6 || cx > Math.max(L.x0, L.x1) + 0.6)) return 'big';
+    return group;
+  }
+
+  // turn what's on a player's shelf one step (the shelf is a turntable): a single piece, or pieces glued
+  // together, all as one. It ends up sitting on the shelf, its middle where it was (or slid in if it no
+  // longer fits), and waits there, held still, until it's grabbed.
+  // 'turned', or why not: 'empty', 'held', 'big' (see shelfGroup) or 'blocked' (no room to turn it there)
   turnPlatformPiece(slot, dir) {
-    const p = this.parkedPiece(slot);
-    if (!p) return 'empty';
-    const a = p.body.getAngle();
+    const group = this.shelfGroup(slot);
+    if (typeof group === 'string') return group;
+    const a = group[0].body.getAngle();
     const next = dir > 0 ? (Math.floor(a / ROT_STEP + 0.02) + 1) * ROT_STEP : (Math.ceil(a / ROT_STEP - 0.02) - 1) * ROT_STEP;
-    const e = extentsOf(p.shape, next), e0 = extentsOf(p.shape, a);
-    const pos = p.body.getPosition();
-    // keep the middle of the piece where it was, sitting on the shelf (or slide it in if it no longer fits)
+    const delta = next - a, cos = Math.cos(delta), sin = Math.sin(delta);
+    // turned about the group's middle
+    let cx = 0, cy = 0;
+    for (const p of group) { const c = p.body.getWorldCenter(); cx += c.x / group.length; cy += c.y / group.length; }
+    const to = group.map((p) => {
+      const q = p.body.getPosition(), dx = q.x - cx, dy = q.y - cy, ang = p.body.getAngle() + delta;
+      return { p, x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos, a: ang, e: extentsOf(p.shape, ang) };
+    });
     const L = this.layout.slot(slot);
-    const cx = pos.x + (e0.x0 + e0.x1) / 2;
-    const y = L.top + 0.025 - e.y0;
-    for (const dx of this.shelfShifts(L, e)) {
-      const x = cx + dx - (e.x0 + e.x1) / 2;
-      if (this.blocked(p.shape, x, y, next, p.body)) continue;
-      p.body.setTransform(Vec2(x, y), next);
-      this.emit({ type: 'turn', piece: p.id, slot });
+    const lift = L.top + 0.025 - Math.min(...to.map((t) => t.y + t.e.y0));
+    const x0 = Math.min(...to.map((t) => t.x + t.e.x0)), x1 = Math.max(...to.map((t) => t.x + t.e.x1));
+    const ignore = new Set(group.map((p) => p.body));
+    for (const dx of this.shelfShifts(L, { x0, x1 })) {
+      if (to.some((t) => this.blocked(t.p.shape, t.x + dx, t.y + lift, t.a, ignore))) continue;
+      for (const t of to) { t.p.body.setTransform(Vec2(t.x + dx, t.y + lift), t.a); this.park(t.p, slot); }
+      this.emit({ type: 'turn', piece: group[0].id, slot, n: group.length });
       return 'turned';
     }
     return 'blocked';
@@ -1070,7 +1121,7 @@ export class Sim {
       for (const [slot, raft] of this.platforms) {
         const vy = clamp((want - raft.getPosition().y) / dt, -3, 3);
         raft.setLinearVelocity(Vec2(0, vy));
-        for (const p of this.pieces) if (p.parked && p.owner === slot) p.body.setLinearVelocity(Vec2(0, vy));
+        for (const p of this.pieces) if (p.parked && p.parkSlot === slot) p.body.setLinearVelocity(Vec2(0, vy));
       }
     }
     // the base rocking from side to side
