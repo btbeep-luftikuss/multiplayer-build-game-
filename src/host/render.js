@@ -373,7 +373,7 @@ export class Renderer {
       this.zone.position.set(gh / 2, (sim.topY + 2) / 2 - 1, -1.45);
       w.add(this.zone);
     }
-    // the top bar (a gantry): a striped beam held up by two towers at the ends
+    // the top bar (a gantry): a striped beam held up by two posts at the ends
     const top = sim.topY;
     const barMat = this.toon('#ffffff', { map: TX.stripesTexture('#ff9f1c', '#3a3a48', 8) });
     const bar = new THREE.Mesh(new THREE.BoxGeometry(sim.layout.barHalf * 2 + 2, 0.36, 0.7), barMat);
@@ -389,10 +389,6 @@ export class Renderer {
       post.position.set(sx * (sim.layout.barHalf + 1.3), (top + 0.6) / 2, -0.3);
       post.castShadow = true;
       w.add(post);
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.25, 0.4), this.toon('#ff9f1c'));
-      brace.position.set(sx * (sim.layout.barHalf + 0.4), top - 0.6, -0.3);
-      brace.rotation.z = sx * 0.6;
-      w.add(brace);
     }
     // the finish line: a dotted band behind the build and a glowing sheet across it (in a group of its
     // own, which follows the line when it moves)
