@@ -197,6 +197,7 @@ console.log('Levels: progress');
   ok(g2.setLevel(10), 'Level 10 can be picked');
   g2.startRound(); run(g2, 3.1);
   ok(g2.sim.mods.wind && g2.sim.mods.tilt && g2.sim.mods.magnets && g2.sim.mods.lava, 'the final level combines wind, the rocking base, magnets and lava');
+  ok(g2.sim.rafts && Math.abs(g2.sim.lavaTop - (g2.sim.padTop + g2.sim.finishHeight / 2)) < 0.01, `  its lava rises halfway up the tower (to ${(g2.sim.lavaTop - g2.sim.padTop).toFixed(1)} m of ${g2.sim.finishHeight.toFixed(1)} m), with the shelves on rafts`);
   for (let i = 0; i < 12; i++) g2.sim.createPiece('stone-cube', 0, 0, g2.sim.padTop + 0.5 + i, 0);
   g2.timeLeft = 0.5;
   run(g2, 6);

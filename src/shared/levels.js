@@ -85,8 +85,8 @@ export const LEVELS = [
   },
   {
     id: 10, name: 'Final Challenge', icon: '🏆', time: 140, height: 12, powerups: true,
-    blurb: 'Wind, a rocking base, magnets and rising lava, all at once, with the least time of all. Good luck!',
-    mods: { wind: { max: 1.4 }, tilt: { amp: 4, period: 22 }, magnets: true, lava: { rise: 0.85 } },
+    blurb: 'Wind, a rocking base, magnets and lava rising halfway up the tower (it burns wood: build the bottom half fireproof), all at once, with the least time of all. Good luck!',
+    mods: { wind: { max: 1.4 }, tilt: { amp: 4, period: 22 }, magnets: true, lava: { rise: 0.85, upTo: 0.5 } },
     pool: [['magn-cube', 3], ['mags-cube', 3], ['stone-pyramid', 2], ['stone-slab', 2], ['metal-plus', 2], ['metal-cup', 2], ['stone-tall', 2], ['wood-cube', 6]],
   },
   {

@@ -26,6 +26,14 @@ const ICE = [
 ];
 const BACKLOG = 64 * 1024; // bytes waiting on a line before droppable messages are skipped
 
+// back to the introduction server, if (and only if) the line to it was lost. PeerJS throws when asked at
+// the wrong moment ("cannot reconnect because it is not disconnected from the server", when another retry
+// got there first, or once the peer is gone), which would show on a phone as an error, so never ask then.
+const rejoin = (p) => {
+  if (!p || p.destroyed || !p.disconnected) return;
+  try { p.reconnect(); } catch { /* lost a race with another retry: never mind */ }
+};
+
 export function randomCode() {
   let s = '';
   for (let i = 0; i < 4; i++) s += CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)];
@@ -118,10 +126,14 @@ function peerHost(code, keep, h) {
   let closed = false;
   let retry = 0;
   let taken = 0;
+  // once the room has been open with this code, phones (and the QR code on screen) are using it: it's never
+  // given up after that, only asked for back. `keep` (the code from before a reload) is held on to for a while.
+  let owned = false;
+  const since = Date.now();
 
   const start = () => {
     peer = new Peer(peerIdFor(code), { config: { iceServers: ICE }, debug: 1 });
-    peer.on('open', () => { retry = 0; h.onReady?.(code); h.onStatus?.('ready'); });
+    peer.on('open', () => { retry = 0; taken = 0; owned = true; h.onReady?.(code); h.onStatus?.('ready'); });
     peer.on('connection', (conn) => {
       let cid = null;
       conn.on('data', (msg) => {
@@ -142,18 +154,23 @@ function peerHost(code, keep, h) {
       });
       conn.on('error', () => {});
     });
-    peer.on('disconnected', () => {
+    const p = peer;
+    p.on('disconnected', () => {
       // lost the introduction server (phones already connected keep working); get it back for new ones
-      if (!closed) setTimeout(() => { if (!closed && peer && !peer.destroyed) peer.reconnect(); }, 1500);
+      if (!closed) setTimeout(() => { if (!closed) rejoin(p); }, 1500);
     });
     peer.on('error', (err) => {
       if (closed) return;
       if (err.type === 'unavailable-id') {
-        // the code is in use: after a reload that's usually our own old page, still being let go of
+        // the code is in use. If it has been ours, that's our own old registration the server hasn't let go of
+        // yet (after a dropped connection, or a reload; the server can take up to a minute or so to notice):
+        // ask for it back until it's free, never switching (phones would lose the room: "could not connect to
+        // peer"). A brand new code that's taken belongs to some other TV: pick another.
         peer.destroy();
         taken++;
-        if (!keep || taken > 4) { code = randomCode(); taken = 0; keep = false; start(); }
-        else setTimeout(() => { if (!closed) start(); }, 2000);
+        const hold = owned || (keep && Date.now() - since < 90000);
+        if (!hold) { code = randomCode(); taken = 0; keep = false; start(); }
+        else setTimeout(() => { if (!closed) start(); }, Math.min(10000, 1500 + 1000 * taken));
       } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
         h.onStatus?.('offline');
         if (peer.destroyed || !peer.open) {
@@ -289,7 +306,7 @@ function peerClient(code, hello, h) {
 
   const connect = () => {
     if (closed || !peer || peer.destroyed) return;
-    if (peer.disconnected) { peer.reconnect(); return; }
+    if (peer.disconnected) { rejoin(peer); return; }
     clearTimeout(connectTimer);
     const c = peer.connect(peerIdFor(code), { reliable: true, serialization: 'json' });
     conn = c;
@@ -350,7 +367,8 @@ function peerClient(code, hello, h) {
     h.onStatus?.('connecting', 'server');
     peer = new Peer({ config: { iceServers: ICE }, debug: 1 });
     peer.on('open', () => { h.onStatus?.('connecting', 'tv'); connect(); });
-    peer.on('disconnected', () => { if (!closed) setTimeout(() => { if (!closed && !peer.destroyed) peer.reconnect(); }, 1000); });
+    const p = peer;
+    p.on('disconnected', () => { if (!closed) setTimeout(() => { if (!closed) rejoin(p); }, 1000); });
     peer.on('error', (err) => {
       if (closed) return;
       if (err.type === 'peer-unavailable') {

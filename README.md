@@ -30,7 +30,7 @@ Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play*
 | 7 | Dual Gravity Zones | Normal gravity on the left, floaty low gravity on the right |
 | 8 | Moving Target Line | The finish line drifts up and down through a shaded band: get above the top of the band to win early, or be over the line when time runs out |
 | 9 | Unstable Claws | Grips slip and ropes stretch at random; glass shatters on hard hits |
-| 10 | Final Challenge | Wind, the rocking base, magnets and lava together, with the least time |
+| 10 | Final Challenge | Wind, the rocking base, magnets and lava rising halfway up the tower, together, with the least time |
 | 11 | Frozen Lake | Everything slides on the ice, except pink rubber; cups and stairs hold what sits in them |
 | 12 | Hillside | The ground slopes uphill to the right: Levellers (sloped underneath to match) give the tower a flat start, and balls roll away |
 | 13 | Conveyor Belt | The pad is a belt that runs one way, slows and runs back, carrying the tower with it (and anything left near the ends off them) |
