@@ -135,6 +135,8 @@ body.has-keys .keys-hint { display: block; }
   #pad .buttons button { font-size: 22px; }
   #pad .buttons button small { display: none; }
   #pad .buttons .grab { font-size: 34px; }
+  body.cannon #pad .cannon-pad { grid-area: move; }
+  body.cannon #pad .buttons { grid-area: auto; grid-row: 4 / 6; grid-column: 2; grid-template-rows: 1fr; }
 }
 
 /* ---------- on top ---------- */
@@ -193,9 +195,39 @@ body.has-keys .keys-hint { display: block; }
 body.my-shot #pad .claw-state.cannon { background: #ffb020; color: #1e1533; }
 body.cannon #pad .buttons .grab { background: #6a6280; }
 body.my-shot #pad .buttons .grab { background: #ff5a2a; color: #fff; animation: fire-pulse 0.8s ease-in-out infinite alternate; }
-body.cannon #pad .turn, body.cannon #pad .inventory { opacity: 0.35; pointer-events: none; }
+/* the cannon pad takes the place of the pieces, the move pad, the status and the turn and drop buttons */
+#pad .cannon-pad { display: none; }
+body.cannon #pad .cannon-pad { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+body.cannon #pad .inventory, body.cannon #pad .sticks, body.cannon #pad .status, body.cannon #pad .buttons .turn, body.cannon #pad .buttons .drop { display: none; }
+body.cannon #pad .buttons { grid-template-rows: 116px; }
+#pad .turn-banner { flex: none; display: flex; flex-direction: column; align-items: center; padding: 8px 10px; border-radius: 16px; border: 3px solid #000; background: var(--ink2); text-align: center; line-height: 1.15; }
+#pad .turn-banner > b { font-size: 28px; letter-spacing: 1px; }
+#pad .turn-banner > span { font-size: 15px; opacity: 0.9; }
+#pad .turn-banner > span b { display: inline-block; color: #fff; background: var(--tc); border: 2px solid #000; border-radius: 7px; padding: 0 5px; line-height: 1.2; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
+#pad .turn-banner.mine { background: #ffb020; color: #1e1533; box-shadow: 0 0 0 4px rgba(255, 176, 32, 0.35); animation: my-turn 0.9s ease-in-out infinite alternate; }
+#pad .turn-banner > span em { font-style: normal; font-weight: 800; }
+#pad .turn-banner.theirs > b { font-size: 24px; color: #d8d0f0; }
+@keyframes my-turn { to { box-shadow: 0 0 0 7px rgba(255, 176, 32, 0.15); } }
+#pad .cannon-pad .shots { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; font-weight: 800; }
+#pad .cannon-pad .shots .balls { display: inline-flex; gap: 6px; }
+#pad .cannon-pad .shots .balls i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8a90a0, #2a2d35 70%); border: 2px solid #000; }
+#pad .cannon-pad .shots .balls i.used { opacity: 0.25; }
+#pad .cp-row { flex: 1; min-height: 0; display: flex; gap: 8px; }
+body.cannon:not(.my-shot) #pad .cp-row { opacity: 0.35; pointer-events: none; }
+#pad .lift { flex: none; width: 76px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+#pad .lift button { flex: 1; font-size: 34px; min-height: 60px; box-shadow: 0 5px 0 #000; }
+#pad .lift button.down { transform: translateY(4px); box-shadow: 0 1px 0 #000; }
+#pad .lift .track { position: relative; flex: none; height: 46px; width: 10px; margin: 0 auto; border-radius: 5px; background: rgba(255, 255, 255, 0.18); }
+#pad .lift .track i { position: absolute; left: 50%; width: 20px; height: 12px; margin: 0 0 -6px -10px; border-radius: 4px; background: var(--me); border: 2px solid #000; }
+#pad .aimstick { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; border-radius: 20px; border: 3px solid #000; background: var(--ink2); touch-action: none; overflow: hidden; }
+#pad .aimstick svg { width: 100%; height: 100%; max-height: 100%; }
+#pad .aimstick .wedge { fill: rgba(255, 255, 255, 0.1); stroke: rgba(255, 255, 255, 0.35); stroke-width: 0.02; }
+#pad .aimstick .rings { stroke: rgba(255, 255, 255, 0.2); stroke-width: 0.015; stroke-dasharray: 0.05 0.05; }
+#pad .aimstick .barrel { stroke: #2a2d35; stroke-width: 0.14; stroke-linecap: round; }
+#pad .aimstick .hub { fill: #4a4f5c; stroke: #000; stroke-width: 0.03; }
+#pad .aimstick .knob { fill: var(--me); stroke: #000; stroke-width: 0.04; }
+#pad .aimstick.active .knob { fill: #fff; }
+#pad .aimstick .readout { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 15px; font-weight: 700; pointer-events: none; }
+#pad .aimstick .hint { position: absolute; left: 0; right: 0; top: 6px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; opacity: 0.55; pointer-events: none; }
 @keyframes fire-pulse { from { transform: scale(1); } to { transform: scale(1.04); box-shadow: 0 0 0 6px rgba(255, 90, 42, 0.45); } }
 #overlay .team-line { margin: 4px 0; padding: 2px 8px; border-left: 10px solid var(--c); background: rgba(255, 255, 255, 0.08); border-radius: 8px; text-align: left; }
-body.cannon #pad .status { grid-template-columns: 1fr; }
-body.cannon #pad .status .meter { display: none; }
-body.cannon:not(.my-shot) #pad .drop { opacity: 0.35; }

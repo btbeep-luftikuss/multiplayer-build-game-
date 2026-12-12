@@ -135,6 +135,7 @@ function onPhone(cid, m) {
     case 'in': game.input(cid, Number(m.mx), Number(m.ry)); break;
     case 'grab': game.grab(cid); break;
     case 'drop': game.drop(cid); break;
+    case 'aim': game.aimCannon(cid, Number(m.a), Number(m.p)); break;
     case 'rot': game.rotate(cid, Number(m.d)); break;
     case 'rotEnd': game.rotateEnd(cid); break;
     case 'spawn': game.spawn(cid, Number(m.k) | 0, Number(m.a) || 0); break;
@@ -251,6 +252,12 @@ addEventListener('keydown', (ev) => {
   if (k === 'q') game.rotate('keyboard', 1);
   if (k === 'e') game.rotate('keyboard', -1);
   if (/^[1-9]$/.test(k)) game.spawn('keyboard', Number(k) - 1, 0);
+  // the cannon round: ◀ ▶ tilt the barrel, Q / E less or more power (▲ ▼ move the cannon, like the rope)
+  if (game.phase === 'cannon' && game.cannon) {
+    const c = game.cannon, face = game.cannonView()?.gun?.face || 1;
+    if (k === 'arrowleft' || k === 'arrowright') game.aimCannon('keyboard', c.a + (k === 'arrowright' ? -1 : 1) * face * 0.087, c.p);
+    if (k === 'q' || k === 'e') game.aimCannon('keyboard', c.a, c.p + (k === 'e' ? 0.05 : -0.05));
+  }
   if (k === ' ' || k.startsWith('arrow')) ev.preventDefault();
 });
 addEventListener('keyup', (ev) => {

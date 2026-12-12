@@ -1,7 +1,7 @@
 // VS mode, run in Node: `npm test`. Teams, the walls between them, the shared pile of pieces, each team's
 // tower, and the cannon round.
 import { Game, vsPlayable } from '../src/sim/game.js';
-import { STEP, CANNON } from '../src/sim/sim.js';
+import { STEP, CANNON, GRAVITY } from '../src/sim/sim.js';
 
 let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
@@ -188,6 +188,17 @@ console.log('Two towers');
 }
 
 console.log('Cannons');
+// the power that sends a shot tilted `a` up, from height gy, through (tx, ty)
+const powerFor = (g, team, gy, a, tx, ty) => {
+  let best = 0, err = Infinity;
+  for (let p = 0; p <= 1.0001; p += 0.005) {
+    const s = g.sim.cannonShot(team, gy, a, p), t = (tx - s.fx) / s.vx;
+    if (!(t > 0)) continue;
+    const y = s.fy + s.vy * t - 0.5 * GRAVITY * t * t;
+    if (Math.abs(y - ty) < err) { err = Math.abs(y - ty); best = p; }
+  }
+  return best;
+};
 const cannonRound = (n) => {
   const g = vsGame(n);
   g.startRound();
@@ -211,29 +222,45 @@ for (const [n, shots, each] of [[2, 4, 2], [3, 6, 1], [4, 4, 1], [6, 6, 1]]) {
   ok(g.claw(g.players.get('p0')).enabled === false, 'claws are hands off in the cannon round');
   run(g, 2.2); // (the camera moves over)
   ok(g.cannon.stage === 'aim', 'then it\'s time to aim');
-  const aim0 = { ...g.cannon.aim };
-  g.input(other, 1, 1);
+  const c = g.cannon, range = g.sim.gunRange();
+  const was = { gy: c.gy, a: c.a, p: c.p };
+  ok(g.statusFor(shooter).cn.me && !g.statusFor(other).cn.me, 'the shooter\'s phone says it\'s their turn, the other one\'s whose it is');
+  ok(String(g.statusFor(shooter).cn.ms) === '0,2' && String(g.statusFor(other).cn.ms) === '0,2', 'one-on-one: each phone counts its two shots');
+  g.input(other, 0, 1);
   run(g, 0.5);
-  ok(g.cannon.aim.x === aim0.x && g.cannon.aim.y === aim0.y, 'only the shooter moves the sights');
+  ok(!g.aimCannon(other, 1, 1) && c.gy === was.gy && c.a === was.a && c.p === was.p, 'only the shooter moves and aims the cannon');
   g.grab(other);
-  ok(g.cannon.stage === 'aim', '  and only the shooter can fire');
-  g.input(shooter, 0, -1);
-  run(g, 0.3);
+  ok(c.stage === 'aim', '  and only the shooter can fire');
+  g.input(shooter, 0, 1);
+  run(g, 0.5);
   g.input(shooter, 0, 0);
-  ok(g.cannon.aim.y < aim0.y, 'the stick moves the sights');
-  const area = g.sim.aimArea(g.cannon.target);
-  g.input(shooter, 1, 1);
+  ok(c.gy > was.gy + 1, `▲ moves the cannon up its wall (${was.gy.toFixed(1)} → ${c.gy.toFixed(1)} m)`);
+  g.input(shooter, 0, -1);
   run(g, 4);
   g.input(shooter, 0, 0);
-  ok(g.cannon.aim.x <= area.x1 && g.cannon.aim.y <= area.y1, 'the sights stay over the target\'s section');
-  const tw = g.sim.tower.teams[g.cannon.target];
-  g.cannon.aim = { x: tw.x, y: g.sim.padTop + 2.5 }; // (back on the tower)
+  ok(Math.abs(c.gy - range.y0) < 1e-6, '▼ moves it down, as far as the bottom of its track');
+  ok(g.aimCannon(shooter, 0.8, 0.9) && c.a === 0.8 && c.p === 0.9, 'the joystick sets the direction and the power');
+  g.aimCannon(shooter, 3, 2);
+  ok(c.a === CANNON.amax && c.p === 1, '  within the barrel\'s reach, and full power at most');
+  const gun = g.sim.cannonFor(c.target);
+  const soft = g.sim.cannonShot(c.target, c.gy, 0.3, 0.2), hard = g.sim.cannonShot(c.target, c.gy, 0.3, 1);
+  ok(Math.sign(hard.vx) === gun.face && Math.hypot(hard.vx, hard.vy) > 2 * Math.hypot(soft.vx, soft.vy), '  it fires towards the tower, harder with more power');
+  // aim at the middle of the tower, from the usual height
+  const tw = g.sim.tower.teams[c.target];
+  g.input(shooter, 0, 1);
+  run(g, (gun.y - c.gy) / CANNON.lift);
+  g.input(shooter, 0, 0);
+  g.aimCannon(shooter, 0.2, powerFor(g, c.target, c.gy, 0.2, tw.x, g.sim.padTop + 2.5));
+  const aimed = { gy: c.gy, a: c.a, p: c.p };
   g.grab(shooter);
   ok(g.cannon.stage === 'fly' && [...g.sim.pieces].some((p) => p.special === 'ball'), 'FIRE: a cannonball flies');
   let blast = null;
   run(g, 3, () => { for (const e of g.drainEvents()) if (e.type === 'blast') blast = e; });
   ok(!!blast, 'it bursts when it hits something');
   ok(![...g.sim.pieces].some((p) => p.special === 'ball'), '  and is gone');
+  ok(String(g.statusFor(shooter).cn.ms) === '1,2', 'the counter: one shot fired, one left');
+  while (g.cannon.stage !== 'aim') run(g, 0.1);
+  ok(g.shooterId() === shooter && c.gy === aimed.gy && c.a === aimed.a && c.p === aimed.p, 'the same player\'s second shot starts where the first one was aimed');
   // the next turn fires on its own when the shooter doesn't
   while (g.cannon.stage !== 'aim') run(g, 0.1);
   const i = g.cannon.i;

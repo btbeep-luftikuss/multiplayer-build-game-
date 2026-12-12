@@ -1,7 +1,7 @@
 // The rules (runs on the TV): players and their kits, the lobby, the round clock, the final "hold it"
 // check, power-ups, refills and the end-of-round results; and VS mode's teams, shared pile of pieces and
 // cannons. Everything physical lives in sim.js.
-import { Sim, STEP } from './sim.js';
+import { Sim, STEP, CANNON } from './sim.js';
 import { KITS, PIECES, SPECIAL_IDS, PLAYER_COLORS } from '../shared/pieces.js';
 import { LEVELS, REMIX_AFTER, levelById, levelHeight, remixLevel } from '../shared/levels.js';
 
@@ -21,7 +21,9 @@ export const STAR3 = 0.5, STAR2 = 0.75; // share of the round time used, for 3 a
 const DROP_AFTER = 45;       // a player gone this long loses their claw
 // VS mode's cannon round: the camera moving to the next tower, the time to aim (then it fires by itself),
 // and the wait after each shot (and after the last one) for things to stop falling
-const CANNON_INTRO = 2, AIM_TIME = 12, AFTER_SHOT = 2.5, AFTER_LAST = 2.5, AIM_SPEED = 6;
+const CANNON_INTRO = 2, AIM_TIME = 12, AFTER_SHOT = 2.5, AFTER_LAST = 2.5;
+// each turn the cannon starts tilted up a little, at half power (a second shot in a row keeps the last one's aim)
+const AIM_START = { a: 0.35, p: 0.5 };
 // VS: each player waits this long between pieces (so nobody can empty the shared pile in a few taps)
 export const SPAWN_WAIT = 5;
 
@@ -181,7 +183,7 @@ export class Game {
   input(id, mx, ry) {
     const p = this.players.get(id), claw = this.claw(p);
     const num = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
-    // the cannon round: the stick aims the cannon, for whoever's turn it is
+    // the cannon round: ▲ ▼ (up and down on the controls) move the cannon along its wall, for whoever's turn it is
     if (this.phase === 'cannon' && this.cannon && this.shooterId() === id) this.cannon.inp = { mx: num(mx), ry: num(ry) };
     if (!claw) return;
     claw.input = { mx: num(mx), ry: num(ry) };
@@ -661,7 +663,7 @@ export class Game {
         for (const p of members((t + o) % T)) for (let k = 1; k <= shots; k++) queue.push({ target: t, id: p.id, k, of: shots });
       }
     }
-    this.cannon = { queue, i: -1, stage: 'intro', t: 0, target: -1, aim: { x: 0, y: 0 }, inp: { mx: 0, ry: 0 }, ball: null, before: sim.tower.teams.map((tw) => tw.h) };
+    this.cannon = { queue, i: -1, stage: 'intro', t: 0, target: -1, gy: 0, a: AIM_START.a, p: AIM_START.p, inp: { mx: 0, ry: 0 }, ball: null, before: sim.tower.teams.map((tw) => tw.h) };
     this.setPhase('cannon');
     this.emit({ type: 'cannons', shots: queue.length });
     this.nextShot();
@@ -677,17 +679,17 @@ export class Game {
     if (c.i >= c.queue.length) { c.stage = 'done'; c.t = 0; this.emit({ type: 'cannonsdone' }); return; }
     const turn = c.queue[c.i], p = this.players.get(turn.id);
     const fresh = turn.target !== c.target;
+    const again = !fresh && c.shooter === turn.id; // (the same player's next shot keeps their aim)
     c.target = turn.target;
+    c.shooter = turn.id;
     c.stage = fresh ? 'intro' : 'aim';
     c.t = 0;
     c.inp = { mx: 0, ry: 0 };
     c.ball = null;
-    // the sights start on the middle of the tower, half way up
-    const tw = sim.tower.teams[turn.target], area = sim.aimArea(turn.target);
-    c.aim = { x: Math.max(area.x0, Math.min(area.x1, tw.n ? tw.x : sim.layout.vs.sections[turn.target].padX)), y: sim.padTop + Math.max(0.8, tw.h * 0.5) };
+    if (!again) { c.gy = sim.cannonFor(turn.target).y; c.a = AIM_START.a; c.p = AIM_START.p; }
     const T = sim.layout.vs.teams;
     this.emit({ type: 'cannonturn', target: turn.target, team: teamInfo(T, turn.target).name, slot: p.slot, name: p.name, k: turn.k, of: turn.of, fresh });
-    this.toast(p, `💥 Your shot${turn.of > 1 ? ` (${turn.k} of ${turn.of})` : ''}! Aim at the ${teamInfo(T, turn.target).name} tower with the stick, then FIRE`, true);
+    this.toast(p, `💥 Your turn${turn.of > 1 ? ` (shot ${turn.k} of ${turn.of})` : ''}! Fire at the ${teamInfo(T, turn.target).name} tower: the joystick sets power and direction, ▲ ▼ move the cannon`, true);
   }
 
   stepCannon(dt) {
@@ -695,10 +697,9 @@ export class Game {
     if (!c) return;
     c.t += dt;
     if (c.stage === 'intro' || c.stage === 'aim') {
-      // the stick moves the sights (already while the camera moves over)
-      const area = this.sim.aimArea(c.target);
-      c.aim.x = Math.max(area.x0, Math.min(area.x1, c.aim.x + c.inp.mx * AIM_SPEED * dt));
-      c.aim.y = Math.max(area.y0, Math.min(area.y1, c.aim.y + c.inp.ry * AIM_SPEED * dt));
+      // ▲ ▼ move the cannon up and down its wall (already while the camera moves over)
+      const range = this.sim.gunRange();
+      c.gy = Math.max(range.y0, Math.min(range.y1, c.gy + c.inp.ry * CANNON.lift * dt));
       if (c.stage === 'intro' && c.t >= CANNON_INTRO) { c.stage = 'aim'; c.t = 0; }
       else if (c.stage === 'aim' && c.t >= AIM_TIME) this.fire(this.shooterId(), true);
     } else if (c.stage === 'fly') {
@@ -710,12 +711,21 @@ export class Game {
     }
   }
 
-  // FIRE: only for whoever's turn it is, once the sights are on the tower (or when the time to aim runs out)
+  // the joystick: the direction to fire in (how far up from level, a) and the power (0..1)
+  aimCannon(id, a, p) {
+    const c = this.cannon;
+    if (this.phase !== 'cannon' || !c || (c.stage !== 'aim' && c.stage !== 'intro') || this.shooterId() !== id) return false;
+    if (Number.isFinite(a)) c.a = Math.max(CANNON.amin, Math.min(CANNON.amax, a));
+    if (Number.isFinite(p)) c.p = Math.max(0, Math.min(1, p));
+    return true;
+  }
+
+  // FIRE: only for whoever's turn it is, once it's time to aim (or when the time to aim runs out)
   fire(id, auto = false) {
     const c = this.cannon;
     if (this.phase !== 'cannon' || !c || c.stage !== 'aim' || this.shooterId() !== id) return false;
     const p = this.players.get(id);
-    c.ball = this.sim.fireCannon(c.target, c.aim.x, c.aim.y, p ? p.slot : -1);
+    c.ball = this.sim.launchCannon(c.target, c.gy, c.a, c.p, p ? p.slot : -1);
     c.stage = 'fly';
     c.t = 0;
     if (auto && p) this.toast(p, 'Out of time: the cannon fired by itself');
@@ -728,7 +738,8 @@ export class Game {
     if (this.phase !== 'cannon' || !c) return null;
     const turn = c.queue[c.i], p = turn && this.players.get(turn.id);
     return {
-      target: c.target, stage: c.stage, aim: c.aim, gun: c.target >= 0 ? this.sim.cannonFor(c.target) : null,
+      target: c.target, stage: c.stage, a: c.a, p: c.p, gun: c.target >= 0 ? { ...this.sim.cannonFor(c.target), y: c.gy } : null,
+      shot: c.target >= 0 ? this.sim.cannonShot(c.target, c.gy, c.a, c.p) : null,
       name: p?.name || '', color: p?.color || '#ffffff', k: turn?.k || 0, of: turn?.of || 0,
       left: c.stage === 'aim' ? Math.max(0, AIM_TIME - c.t) : c.stage === 'intro' ? AIM_TIME : 0,
       team: c.target >= 0 ? teamInfo(this.sim.layout.vs.teams, c.target) : null,
@@ -873,7 +884,17 @@ export class Game {
     const c = this.cannon;
     if (this.phase === 'cannon' && c) {
       const turn = c.queue[c.i], sh = turn && this.players.get(turn.id);
-      out.cn = { me: !!turn && turn.id === p.id, st: c.stage, sh: sh?.name || '', tg: c.target, k: turn?.k || 0, of: turn?.of || 0, tl: c.stage === 'aim' ? Math.ceil(AIM_TIME - c.t) : 0 };
+      const range = this.sim.gunRange(), gun = c.target >= 0 ? this.sim.cannonFor(c.target) : null;
+      // this player's shots: how many, and how many fired (for the counter in a one-on-one)
+      const mine = c.queue.map((q, i) => [q, i]).filter(([q]) => q.id === p.id);
+      const fired = mine.filter(([, i]) => i < c.i || (i === c.i && c.stage !== 'intro' && c.stage !== 'aim')).length;
+      out.cn = {
+        me: !!turn && turn.id === p.id, st: c.stage, sh: sh?.name || '', tg: c.target, k: turn?.k || 0, of: turn?.of || 0,
+        tl: c.stage === 'aim' ? Math.ceil(AIM_TIME - c.t) : 0,
+        a: Math.round(c.a * 100) / 100, p: Math.round(c.p * 100) / 100, fc: gun ? gun.face : 1,
+        gh: Math.round(((c.gy - range.y0) / (range.y1 - range.y0)) * 100) / 100,
+        ms: [fired, mine.length],
+      };
     }
     return out;
   }

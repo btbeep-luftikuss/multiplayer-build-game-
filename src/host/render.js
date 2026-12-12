@@ -448,7 +448,7 @@ export class Renderer {
 
   // VS: no finish line (the taller tower wins). The walls between the teams' sections, a band in each
   // team's colour along its pad, a marker on each tower's top, and the cannon (moved to whichever wall
-  // it fires from) with its sights and the dotted path the shot will take.
+  // it fires from: it slides up and down that wall) and a dotted guide along the start of the shot's arc.
   buildVs(sim, w) {
     this.finishGroup.visible = false;
     const T = sim.layout.vs.teams;
@@ -504,30 +504,18 @@ export class Renderer {
     part(rim, dark, barrel, 1.15, 0, 0);
     gun.visible = false;
     w.add(gun);
-    // the sights, drawn over everything, in the shooter's colour
-    const sightMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, depthWrite: false });
-    const sight = new THREE.Group();
-    sight.add(new THREE.Mesh(new THREE.RingGeometry(0.42, 0.58, 40), sightMat));
-    for (const [x, y, bw, bh] of [[0, 0.78, 0.1, 0.4], [0, -0.78, 0.1, 0.4], [0.78, 0, 0.4, 0.1], [-0.78, 0, 0.4, 0.1]]) {
-      const bar = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), sightMat);
-      bar.position.set(x, y, 0);
-      sight.add(bar);
-    }
-    sight.add(new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), sightMat));
-    sight.renderOrder = 10;
-    for (const c of sight.children) c.renderOrder = 10;
-    sight.visible = false;
-    w.add(sight);
-    const DOTS = 26;
-    const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false }), DOTS);
+    // the dotted guide along the start of the shot's arc, drawn over everything, in the shooter's colour
+    const DOTS = 14;
+    const dotMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthTest: false });
+    const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), dotMat, DOTS);
     dots.renderOrder = 9;
     dots.visible = false;
     dots.frustumCulled = false;
     w.add(dots);
-    return { gun, mount, barrel, sight, sightMat, dots, DOTS, markers, team: -1 };
+    return { gun, mount, barrel, dots, dotMat, DOTS, markers, team: -1 };
   }
 
-  // VS, each frame: the tower markers, and in the cannon round the cannon, its sights and the shot's path
+  // VS, each frame: the tower markers, and in the cannon round the cannon and the start of the shot's path
   updateVs(dt, sim, game) {
     const V = this.vsView;
     const teams = sim.tower.teams || [];
@@ -538,17 +526,13 @@ export class Renderer {
     });
     const cv = game.cannonView ? game.cannonView() : null;
     V.gun.visible = !!cv && !!cv.gun;
-    V.sight.visible = V.dots.visible = false;
+    V.dots.visible = false;
     if (!cv || !cv.gun) return;
     const gun = cv.gun;
     V.gun.position.set(gun.x, gun.y, 0);
     V.mount.scale.x = gun.face; // (the bracket on the wall side)
-    // the path the ball will take (the same arc the physics will fly)
-    const ax = cv.aim.x - gun.x, ay = cv.aim.y - gun.y, ad = Math.hypot(ax, ay) || 1;
-    const fx = gun.x + (ax / ad) * 0.75, fy = gun.y + (ay / ad) * 0.75;
-    const dx = cv.aim.x - fx, dy = cv.aim.y - fy;
-    const T = Math.max(0.3, Math.hypot(dx, dy) / CANNON.speed);
-    const vx = dx / T, vy = dy / T + 0.5 * GRAVITY * T;
+    // the barrel points the way the joystick says, and the ball will leave it at the power set
+    const { fx, fy, vx, vy } = cv.shot;
     const want = Math.atan2(vy, vx);
     V.barrel.rotation.z = V.aimAngle === undefined || V.team !== cv.target ? want : V.aimAngle + Math.atan2(Math.sin(want - V.aimAngle), Math.cos(want - V.aimAngle)) * (1 - Math.exp(-dt * 18));
     V.aimAngle = V.barrel.rotation.z;
@@ -557,14 +541,12 @@ export class Renderer {
     V.kick = Math.max(0, (V.kick || 0) - dt * 3);
     V.barrel.position.set(-Math.cos(V.aimAngle) * 0.35 * V.kick, -Math.sin(V.aimAngle) * 0.35 * V.kick, 0);
     if (cv.stage !== 'intro' && cv.stage !== 'aim') return;
-    V.sight.visible = true;
-    V.sight.position.set(cv.aim.x, cv.aim.y, 1.2);
-    V.sight.rotation.z = this.time * 0.8;
-    V.sight.scale.setScalar(1 + 0.08 * Math.sin(this.time * 7));
-    V.sightMat.color.set(cv.color);
-    V.sightMat.opacity = cv.stage === 'intro' ? 0.5 : 0.95;
-    if (cv.stage !== 'aim') return;
+    // a dotted guide along the first stretch of the arc (the rest is up to the shooter to judge),
+    // in the shooter's colour: the harder the shot, the further and straighter it reaches
     V.dots.visible = true;
+    V.dotMat.color.set(cv.color);
+    V.dotMat.opacity = cv.stage === 'intro' ? 0.45 : 0.95;
+    const speed = Math.hypot(vx, vy) || 1, T = (CANNON.guide || 4.5) / speed * (0.6 + 0.4 * cv.p);
     const crawl = (this.time * 1.5) % 1;
     for (let i = 0; i < V.DOTS; i++) {
       const t = ((i + crawl) / V.DOTS) * T;

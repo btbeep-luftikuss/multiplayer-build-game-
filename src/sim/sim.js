@@ -104,7 +104,13 @@ export function makeVsLayout({ teams = 2, size = 1, seats = new Map() }, lift = 
 
 // VS mode's cannonballs: how fast they fly (m/s, before gravity bends the arc), and the burst when they
 // hit: how far it reaches, how hard it pushes (N·s at the middle), and how close glue has to be to break
-export const CANNON = { speed: 15, radius: 1.5, push: 5, unglue: 0.6 };
+export const CANNON = {
+  speed: 15, radius: 1.5, push: 5, unglue: 0.6,
+  vmin: 3, vmax: 15,        // muzzle speed at no power and full power
+  amin: -0.6, amax: 1.4,    // how far the barrel tilts down and up from level (radians)
+  lift: 3,                  // how fast it moves up and down its wall
+  guide: 4.5,               // how much of the shot's arc the TV shows (metres, at full power)
+};
 
 export const CLAW = {
   hubHalfW: 0.45, hubHalfH: 0.18, hubCy: 0.04,
@@ -729,26 +735,48 @@ export class Sim {
     return { x: wall + face * (V.wallHalf + 0.55), y: this.padTop + this.finishBase * 0.55 + 0.5, face, wall };
   }
 
+  // how far the cannon can move up and down its wall
+  gunRange() { return { y0: this.padTop + 0.6, y1: this.topY - 1.6 }; }
+
+  // a shot from the cannon at a team's tower, from height gy, tilted `a` up from level, at power p (0..1):
+  // where the ball leaves the muzzle, and how fast
+  cannonShot(team, gy, a, p) {
+    const gun = this.cannonFor(team);
+    a = Math.max(CANNON.amin, Math.min(CANNON.amax, a));
+    const v = CANNON.vmin + (CANNON.vmax - CANNON.vmin) * Math.max(0, Math.min(1, p));
+    const dx = Math.cos(a) * gun.face, dy = Math.sin(a);
+    return { fx: gun.x + dx * 0.75, fy: gy + dy * 0.75, vx: dx * v, vy: dy * v };
+  }
+
+  launchCannon(team, gy, a, p, slot = -1) {
+    const s = this.cannonShot(team, gy, a, p);
+    return this.shootBall(team, s.fx, s.fy, s.vx, s.vy, slot);
+  }
+
+  shootBall(team, fx, fy, vx, vy, slot) {
+    const ball = new Piece(this, 'cannonball', slot, fx, fy, 0);
+    ball.body.setLinearVelocity(Vec2(vx, vy));
+    ball.firedAt = this.time;
+    this.pieces.add(ball);
+    this.emit({ type: 'fire', piece: ball.id, team, slot, x: fx, y: fy });
+    return ball;
+  }
+
   // where the cannon can be aimed: over the team's pad (and a little past it), clear of the walls and the bar
   aimArea(team) {
     const V = this.layout.vs, sec = V.sections[team], m = V.wallHalf + 0.8, reach = this.layout.padHalf + 2;
     return { x0: Math.max(sec.lo + m, sec.padX - reach), x1: Math.min(sec.hi - m, sec.padX + reach), y0: 0.2, y1: this.topY - 2.2 };
   }
 
-  // fire a cannonball from the cannon at a team's tower so that (unless something is in the way) it lands
-  // on the target point, on an arc
+  // fire a cannonball from the cannon (at its usual height) so that, unless something is in the way, it
+  // lands on the target point (for tests: in the game the players aim with power and direction)
   fireCannon(team, tx, ty, slot = -1) {
     const gun = this.cannonFor(team);
     const ax = tx - gun.x, ay = ty - gun.y, ad = Math.hypot(ax, ay) || 1;
     const fx = gun.x + (ax / ad) * 0.75, fy = gun.y + (ay / ad) * 0.75; // out of the muzzle
     const dx = tx - fx, dy = ty - fy, d = Math.hypot(dx, dy);
     const t = Math.max(0.3, d / CANNON.speed);
-    const ball = new Piece(this, 'cannonball', slot, fx, fy, 0);
-    ball.body.setLinearVelocity(Vec2(dx / t, dy / t + 0.5 * GRAVITY * t));
-    ball.firedAt = this.time;
-    this.pieces.add(ball);
-    this.emit({ type: 'fire', piece: ball.id, team, slot, x: fx, y: fy, tx, ty });
-    return ball;
+    return this.shootBall(team, fx, fy, dx / t, dy / t + 0.5 * GRAVITY * t, slot);
   }
 
   // a cannonball hit something: it bursts. Everything close is pushed away from the blast (more the closer it

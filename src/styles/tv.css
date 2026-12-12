@@ -67,6 +67,11 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #cannon-bar { position: absolute; left: 50%; top: 13vh; transform: translateX(-50%); display: none; align-items: center; gap: 0.8vh; background: rgba(255, 250, 240, 0.95); border: 0.4vh solid var(--ink); border-radius: 2vh; padding: 0.4vh 1.6vh; box-shadow: 0 0.6vh 0 var(--ink); font-size: 2.6vh; font-weight: 700; white-space: nowrap; }
 #cannon-bar.show { display: flex; }
 #cannon-bar b { -webkit-text-stroke: 0.15vh var(--ink); paint-order: stroke fill; }
+#cannon-bar .balls { display: inline-flex; gap: 0.5vh; }
+#cannon-bar .balls i { width: 2.2vh; height: 2.2vh; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8a90a0, #2a2d35 70%); border: 0.25vh solid var(--ink); }
+#cannon-bar .balls i.used { opacity: 0.25; }
+#cannon-bar .pow { position: relative; display: inline-block; width: 9vh; height: 1.8vh; border: 0.3vh solid var(--ink); border-radius: 1vh; background: #fff; overflow: hidden; }
+#cannon-bar .pow i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #2fd27a, #ffb21e, #ff4d5e); background-size: 9vh 100%; }
 #cannon-bar .secs { display: inline-block; min-width: 4vh; text-align: center; background: var(--ink); color: #fff; border-radius: 1vh; padding: 0 0.8vh; font-variant-numeric: tabular-nums; }
 #ui.vs #meter, #ui.vs #finish-label { display: none; }
 

@@ -49,6 +49,22 @@ document.body.innerHTML = `
     <div class="meter grip"><span>grip</span><i></i></div>
   </div>
   <div class="leader-bar"></div>
+  <div class="cannon-pad">
+    <div class="turn-banner"><b></b><span></span></div>
+    <div class="shots"></div>
+    <div class="cp-row">
+      <div class="lift">
+        <button class="lift-up" aria-label="Move the cannon up">▲</button>
+        <div class="track"><i></i></div>
+        <button class="lift-dn" aria-label="Move the cannon down">▼</button>
+      </div>
+      <div class="aimstick">
+        <svg viewBox="-1.05 -1.05 2.1 2.1"><path class="wedge"/><path class="rings" fill="none"/><line class="barrel" x1="0" y1="0"/><circle class="hub" r="0.13"/><circle class="knob" r="0.15"/></svg>
+        <div class="readout"></div>
+        <div class="hint">power &amp; direction</div>
+      </div>
+    </div>
+  </div>
   <div class="inventory">
     <button class="angle" aria-label="Turn new pieces"><svg viewBox="-1 -1 2 2"><path d="M-0.6 0.1 A0.6 0.6 0 1 1 -0.1 0.6" fill="none" stroke="currentColor" stroke-width="0.18"/><path d="M-0.95 -0.15 L-0.6 0.35 L-0.25 -0.1 Z" fill="currentColor"/></svg><b>0°</b></button>
     <div class="cards"></div>
@@ -159,14 +175,9 @@ function onStatus(s) {
   // VS's cannon round: the stick aims and GRAB (or DROP) fires, for whoever's turn it is
   const cn = s.ph === 'cannon' ? s.cn : null;
   document.body.classList.toggle('cannon', !!cn);
-  document.body.classList.toggle('my-shot', !!cn && cn.me);
-  if (cn) {
-    const tg = s.tms[cn.tg];
-    state.className = 'claw-state cannon';
-    state.innerHTML = cn.st === 'done' ? '💥 last shot fired…' : cn.me
-      ? `💥 YOUR SHOT${cn.of > 1 ? ` ${cn.k}/${cn.of}` : ''} at ${esc(tg ? tg.name : '')}${cn.st === 'aim' ? ` · ${cn.tl}s` : ''}`
-      : `💥 ${esc(cn.sh)} → ${esc(tg ? tg.name : '')} tower${cn.tg === s.tm ? ' (yours!)' : ''}`;
-  }
+  // (the controls are live while it's your turn to aim; once you've fired they grey out again)
+  document.body.classList.toggle('my-shot', !!cn && cn.me && (cn.st === 'aim' || cn.st === 'intro'));
+  if (cn) renderCannon(s, cn);
   // Mixed-up claws: the pad shows when left and right (and maybe up and down) are swapped
   const stick = $('#pad .stick.both');
   stick.classList.toggle('flipped', !!s.fx);
@@ -177,12 +188,7 @@ function onStatus(s) {
       : '<span class="v">▲ rope up</span><span class="h">◀ MOVE ▶</span><span class="v">▼ rope down</span>';
   }
   const grab = $('#pad .grab');
-  grab.textContent = cn ? (cn.me ? 'FIRE' : '…') : s.g === 2 ? 'LET GO' : s.g === 1 ? 'OPEN' : 'GRAB';
-  if (stick._cn !== !!cn) {
-    stick._cn = !!cn;
-    if (cn) $('.label', stick).innerHTML = '<span class="v">▲ aim up</span><span class="h">◀ AIM ▶</span><span class="v">▼ aim down</span>';
-    else stick._fx = -1; // (put the usual labels back next time)
-  }
+  grab.textContent = cn ? (cn.me && cn.st === 'aim' ? 'FIRE' : cn.me && cn.st === 'intro' ? 'GET READY' : '…') : s.g === 2 ? 'LET GO' : s.g === 1 ? 'OPEN' : 'GRAB';
   grab.classList.toggle('holding', s.g === 2);
   $('#pad .drop').classList.toggle('busy', s.au);
   for (const t of document.querySelectorAll('#pad .turn')) t.classList.toggle('off', s.g === 2); // only on the shelf
@@ -260,6 +266,101 @@ function renderCards() {
 
 $('#pad .angle').onclick = () => { spawnAngle = (spawnAngle + 1) % 8; renderCards(); buzz(8); };
 
+// ---------- VS: the cannon round ----------
+// whose turn it is, big; in a one-on-one, a cannonball for each of your shots; ▲ ▼ move the cannon up and
+// down its wall; the joystick sets the direction (which way you push it) and the power (how far)
+
+const AIM = { amin: -0.6, amax: 1.4 }; // (the same limits as the cannon on the TV)
+const aim = { a: 0.35, p: 0.5, fc: 1, dragging: false, sentAt: 0 };
+
+function renderCannon(s, cn) {
+  const tg = s.tms[cn.tg], tname = tg ? tg.name : '';
+  const banner = $('#pad .turn-banner');
+  banner.className = 'turn-banner ' + (cn.st === 'done' ? 'done' : cn.me && cn.st !== 'fly' && cn.st !== 'after' ? 'mine' : 'theirs');
+  banner.style.setProperty('--tc', tg ? tg.color : '#fff');
+  const fired = cn.st === 'fly' || cn.st === 'after';
+  const big = cn.st === 'done' ? '💥 Last shot fired!' : cn.me ? (fired ? '💥 FIRED!' : '🎯 YOUR TURN!') : `⏳ ${esc(cn.sh)}'s turn`;
+  const sub = cn.st === 'done' ? 'Let\'s see what\'s still standing…'
+    : cn.me ? (fired ? 'Watch the TV…' : `Fire at the <b>${esc(tname)}</b> tower${cn.st === 'aim' ? ` · <em>${cn.tl} s</em>` : ' · get ready'}`)
+    : `${fired ? 'fired' : 'firing'} at the <b>${esc(tname)}</b> tower${cn.tg === s.tm ? ' (yours!)' : ''}`;
+  const html = `<b>${big}</b><span>${sub}</span>`;
+  if (banner._html !== html) { banner.innerHTML = html; banner._html = html; }
+  // the shot counter (a one-on-one: two shots each)
+  const shots = $('#pad .cannon-pad .shots');
+  const [used, total] = cn.ms || [0, 0];
+  const sh = total > 1 ? `Your shots <span class="balls">${Array.from({ length: total }, (_, i) => `<i class="${i < used ? 'used' : ''}"></i>`).join('')}</span> <b>${total - used}</b> left` : '';
+  if (shots._html !== sh) { shots.innerHTML = sh; shots._html = sh; }
+  shots.style.display = sh ? '' : 'none';
+  // the cannon's height on its wall
+  $('#pad .lift .track i').style.bottom = `${Math.round(Math.max(0, Math.min(1, cn.gh || 0)) * 100)}%`;
+  aim.fc = cn.fc || 1;
+  if (!aim.dragging) { aim.a = cn.a; aim.p = cn.p; }
+  drawAim();
+}
+
+function drawAim() {
+  const svg = $('#pad .aimstick svg'), f = aim.fc;
+  const pt = (a, r) => `${(f * Math.cos(a) * r).toFixed(3)} ${(-Math.sin(a) * r).toFixed(3)}`;
+  const sweep = f > 0 ? 0 : 1; // (mirrored when the cannon faces left)
+  if (svg._fc !== f) {
+    svg._fc = f;
+    $('.wedge', svg).setAttribute('d', `M0 0 L${pt(AIM.amin, 1)} A1 1 0 0 ${sweep} ${pt(AIM.amax, 1)} Z`);
+    $('.rings', svg).setAttribute('d', [0.35, 0.68].map((r) => `M${pt(AIM.amin, r)} A${r} ${r} 0 0 ${sweep} ${pt(AIM.amax, r)}`).join(' '));
+  }
+  const r = 0.15 + 0.85 * aim.p;
+  const [x, y] = pt(aim.a, r).split(' ');
+  const knob = $('.knob', svg), barrel = $('.barrel', svg);
+  knob.setAttribute('cx', x); knob.setAttribute('cy', y);
+  barrel.setAttribute('x2', x); barrel.setAttribute('y2', y);
+  const deg = Math.round(aim.a * 180 / Math.PI);
+  $('#pad .aimstick .readout').innerHTML = `power <b>${Math.round(aim.p * 100)}%</b> · ${deg >= 0 ? `${deg}° up` : `${-deg}° down`}`;
+}
+
+function sendAim(force = false) {
+  const now = performance.now();
+  if (!force && now - aim.sentAt < 40) return;
+  aim.sentAt = now;
+  send({ t: 'aim', a: Math.round(aim.a * 1000) / 1000, p: Math.round(aim.p * 1000) / 1000 });
+}
+
+// the joystick: wherever the thumb is (in the circle) sets the aim, and it stays there when let go
+(function aimStick() {
+  const el = $('#pad .aimstick'), svg = $('svg', el);
+  let id = null;
+  const set = (e) => {
+    const r = svg.getBoundingClientRect(), R = Math.min(r.width, r.height) / 2 / 1.05; // (the dial fits the shorter side)
+    const dx = (e.clientX - (r.left + r.width / 2)) / R, dy = (e.clientY - (r.top + r.height / 2)) / R;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.12) return; // (too close to the middle to tell which way)
+    // pushed backwards (away from the tower) it keeps pointing forwards, as near as it can
+    let a = Math.atan2(-dy, dx * aim.fc);
+    a = Math.max(AIM.amin, Math.min(AIM.amax, a));
+    aim.a = a;
+    aim.p = Math.max(0, Math.min(1, (d - 0.15) / 0.85));
+    drawAim();
+    sendAim();
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (id !== null || !document.body.classList.contains('my-shot')) return;
+    id = e.pointerId;
+    try { el.setPointerCapture(id); } catch { /* fine without */ }
+    aim.dragging = true;
+    el.classList.add('active');
+    set(e);
+    e.preventDefault();
+  });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e); });
+  const end = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    el.classList.remove('active');
+    sendAim(true);
+    setTimeout(() => { aim.dragging = false; }, 250); // (until the TV has the last of it)
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+})();
+
 // ---------- the sticks ----------
 
 const input = { mx: 0, ry: 0, sentMx: 0, sentRy: 0, sentAt: 0 };
@@ -329,6 +430,8 @@ function press(el, down, up) {
   el.addEventListener('pointerleave', release);
 }
 press($('#pad .grab'), () => send({ t: 'grab' }));
+// the cannon round: hold ▲ or ▼ to move the cannon up or down its wall
+for (const [sel, d] of [['#pad .lift .lift-up', 1], ['#pad .lift .lift-dn', -1]]) press($(sel), () => { input.ry = d; pushInput(true); }, () => { input.ry = 0; pushInput(true); });
 press($('#pad .drop'), () => send({ t: 'drop' }));
 for (const b of document.querySelectorAll('#pad .turn')) press(b, () => send({ t: 'rot', d: Number(b.dataset.d) }), () => send({ t: 'rotEnd' }));
 $('#pad .menu-btn').onclick = () => { menuOpen = !menuOpen; renderOverlay(); };
@@ -434,7 +537,7 @@ function renderOverlay() {
       `<label class="rename">Name <input maxlength="12" value="${esc(me?.name || '')}"><button data-act="rename">Save</button></label>` +
       (st?.ld && (st.ph === 'play' || st.ph === 'countdown' || st.ph === 'hold') ? `<button data-act="restart">Restart the round</button>` : '') +
       `<button data-act="fullscreen">Full screen</button><button data-act="code">Leave the game</button><button class="big" data-act="close">Back</button>` +
-      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn what's on your shelf: the new piece, or one you put back down there (pieces glued together turn as one). Pieces can't be turned in the claw: put it down on your shelf to turn it. Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of pieces shared with the other team (what they take, you can't). You get one piece every 5 seconds. Power-ups tagged TEAM are your team's alone (the other team gets the same ones). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: aim with the pad, press FIRE. Knock out the piece holding a tower up!</div>`;
+      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn what's on your shelf: the new piece, or one you put back down there (pieces glued together turn as one). Pieces can't be turned in the claw: put it down on your shelf to turn it. Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of pieces shared with the other team (what they take, you can't). You get one piece every 5 seconds. Power-ups tagged TEAM are your team's alone (the other team gets the same ones). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece holding a tower up!</div>`;
   }
   o.innerHTML = html;
   o.classList.toggle('show', !!html);
@@ -510,6 +613,18 @@ function keyInput() {
 addEventListener('keydown', (e) => {
   if (!link || e.target.closest?.('input') || e.ctrlKey || e.metaKey || e.altKey) return;
   const key = e.key.toLowerCase();
+  // the cannon round: ◀ ▶ tilt the barrel, Q / E less or more power (▲ ▼ move the cannon)
+  if (document.body.classList.contains('my-shot') && ['arrowleft', 'arrowright', 'a', 'd', 'q', 'e'].includes(key)) {
+    e.preventDefault();
+    if (key === 'q' || key === 'e') aim.p = Math.max(0, Math.min(1, aim.p + (key === 'e' ? 0.05 : -0.05)));
+    else aim.a = Math.max(AIM.amin, Math.min(AIM.amax, aim.a + (key === 'arrowright' || key === 'd' ? -1 : 1) * aim.fc * 0.087));
+    aim.dragging = true;
+    clearTimeout(aim.keyT);
+    aim.keyT = setTimeout(() => { aim.dragging = false; }, 400);
+    drawAim();
+    sendAim(true);
+    return;
+  }
   if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].includes(key)) {
     e.preventDefault();
     if (!keysDown.has(key)) { keysDown.add(key); keyInput(); }

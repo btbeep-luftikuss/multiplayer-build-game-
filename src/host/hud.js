@@ -329,8 +329,12 @@ export class Hud {
     const cv = vs && game.phase === 'cannon' ? game.cannonView() : null;
     bar.classList.toggle('show', !!cv && cv.stage !== 'done' && !!cv.team);
     if (cv && cv.team) {
-      const html = `💥 <b style="color:${cv.color}">${esc(cv.name)}</b> fires at the <b style="color:${cv.team.color}">${cv.team.name.toUpperCase()}</b> tower` +
-        (cv.of > 1 ? ` · shot ${cv.k} of ${cv.of}` : '') + (cv.stage === 'aim' ? ` <span class="secs">${Math.ceil(cv.left)}</span>` : cv.stage === 'intro' ? ' <span class="small">aim with your stick…</span>' : '');
+      // (in a one-on-one, a cannonball for each shot: the ones already fired are greyed out)
+      const balls = cv.of > 1 ? ` <span class="balls">${Array.from({ length: cv.of }, (_, i) => `<i class="${i < cv.k - 1 || (i === cv.k - 1 && cv.stage !== 'aim' && cv.stage !== 'intro') ? 'used' : ''}"></i>`).join('')}</span>` : '';
+      const aiming = cv.stage === 'aim' || cv.stage === 'intro';
+      const html = `💥 <b style="color:${cv.color}">${esc(cv.name)}</b> fires at the <b style="color:${cv.team.color}">${cv.team.name.toUpperCase()}</b> tower` + balls +
+        (aiming ? ` <span class="pow" title="power"><i style="width:${Math.round(cv.p * 100)}%"></i></span>` : '') +
+        (cv.stage === 'aim' ? ` <span class="secs">${Math.ceil(cv.left)}</span>` : cv.stage === 'intro' ? ' <span class="small">get ready…</span>' : '');
       if (bar._html !== html) { bar.innerHTML = html; bar._html = html; }
     }
   }
