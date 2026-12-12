@@ -895,10 +895,10 @@ export class Renderer {
     // hinge towards or away from the piece
     const bend = [[0, 0], [0.08, -0.06], [0.13, -0.18], [0.15, -0.36], [0.14, -0.54], [0.11, -0.68], [0.06, -0.76], [0.02, -0.74]];
     const curve = new THREE.CatmullRomCurve3(bend.map(([u, y]) => new THREE.Vector3(u, y, 0)));
-    // the front prong is nearer the camera and in full view, so it's drawn a little smaller to look the same
-    // size as the two behind (and its tip then lines up with theirs, seen from a little above): it gets a
-    // fatter wire and tip to make up for it, so all three are just as thick
-    const FRONT = 0.88;
+    // the front prong is nearer the camera and in full view, so it's drawn a touch smaller than the two
+    // behind (but not much: it's the one facing the players): it gets a fatter wire and tip to make up for
+    // it, so all three are just as thick
+    const FRONT = 0.94;
     const prongGeo = [1, FRONT].map((k) => {
       const wire = new THREE.TubeGeometry(curve, 32, 0.055 / k, 7, false);
       return { wire, hull: this.outlines ? hullOf(wire) : null, tip: new THREE.SphereGeometry(0.08 / k, 12, 8) };
