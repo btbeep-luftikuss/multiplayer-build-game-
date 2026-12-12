@@ -104,7 +104,7 @@ export class Sound {
         this.noise({ dur: 0.12, vol: v, type: 'lowpass', freq: 700, q: 0.8 });
         this.tone({ f: 110 * low + 50, f2: 50, dur: 0.16, vol: v });
         break;
-      case 'metal': case 'gold': case 'magnet': case 'scaffold':
+      case 'metal': case 'gold': case 'magnet':
         for (const k of [1, 1.51, 2.39]) this.tone({ f: (620 * low + 300) * k, dur: 0.35 / k, vol: v * 0.35 });
         this.noise({ dur: 0.03, vol: v * 0.6, type: 'highpass', freq: 3000 });
         break;
@@ -161,7 +161,8 @@ export class Sound {
 
   weld() { this.noise({ dur: 0.18, vol: 0.25, type: 'lowpass', freq: 900, sweep: 200 }); this.tone({ f: 180, f2: 90, dur: 0.15, vol: 0.2 }); }
 
-  anchor() { this.tone({ type: 'square', f: 90, dur: 0.18, vol: 0.12, lp: 600 }); this.noise({ dur: 0.2, vol: 0.25, type: 'lowpass', freq: 500 }); }
+  // a rope pulled tight: a quick creak and a thump
+  tie() { this.noise({ dur: 0.14, vol: 0.2, type: 'bandpass', freq: 1400, sweep: 700 }); this.tone({ type: 'triangle', f: 220, f2: 330, dur: 0.12, vol: 0.14 }); }
 
   powerup() {
     [72, 76, 79, 84, 88].forEach((n, i) => this.tone({ type: 'triangle', f: NOTE(n), dur: 0.18, vol: 0.18, when: i * 0.07 }));
@@ -265,9 +266,9 @@ export class Sound {
       case 'miss': this.miss(); break;
       case 'spawn': this.spawn(); break;
       case 'turn': this.turn(); break;
-      case 'remove': if (e.reason === 'pop') this.pop(); else if (e.reason === 'expired' || e.reason === 'aid') this.pop(); break;
+      case 'remove': if (e.reason === 'pop' || e.reason === 'aid') this.pop(); break;
       case 'weld': this.weld(); break;
-      case 'anchor': this.anchor(); break;
+      case 'ropeend': case 'rope': this.tie(); break;
       case 'powerup': case 'teampowerup': this.powerup(); break;
       case 'count': this.count(e.n); break;
       case 'phase': if (e.phase === 'countdown') this.count(3); this.fast = false; break;

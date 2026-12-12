@@ -20,7 +20,7 @@ export const MATERIALS = {
   goo:      { density: 1.2,  friction: 1.5,  restitution: 0.0,  color: '#7dff5a', dark: '#3fc22a', burns: true, sound: 'goo' },
   magnet:   { density: 2.6,  friction: 0.7,  restitution: 0.0,  color: '#ff4b4b', dark: '#c22424', sound: 'metal' },
   balloon:  { density: 0.05, friction: 0.4,  restitution: 0.3,  color: '#ff6fb5', dark: '#d84a90', burns: true, sound: 'soft' },
-  scaffold: { density: 1.4,  friction: 0.9,  restitution: 0.0,  color: '#ffcf2e', dark: '#333333', sound: 'metal' },
+  rope:     { density: 0.6,  friction: 0.9,  restitution: 0.05, color: '#d9a865', dark: '#8a5a2b', burns: true, sound: 'soft' },
   // glows in the dark (Lights Out)
   glow:     { density: 1.2,  friction: 0.8,  restitution: 0.02, color: '#a6ff5c', dark: '#5fcf2a', sound: 'soft', glow: true },
   // a falling meteor (Meteor Shower): not a building piece
@@ -95,7 +95,7 @@ export const SHAPES = {
   goo:      { parts: [poly(rect(1, 1))], look: 'goo' },
   magnet:   { parts: [poly(rect(1.3, 0.7))], look: 'magnet' },
   balloon:  { parts: [circle(0.55)], look: 'balloon' },
-  scaffold: { parts: [poly(rect(0.4, 3.2))], look: 'scaffold' },
+  coil:     { parts: [circle(0.42)], look: 'rope' },
   // more shapes, so each level's pieces feel different
   hex: { parts: [poly([[0.6, 0], [0.3, 0.52], [-0.3, 0.52], [-0.6, 0], [-0.3, -0.52], [0.3, -0.52]])] },
   pyramid: { parts: [poly(centred([[-1.2, 0], [1.2, 0], [0, 1.2]]))] },
@@ -237,11 +237,11 @@ export const PIECES = {
   'sp-goo':       { shape: 'goo', mat: 'goo', name: 'Sticky Goo', special: 'sticky', tip: 'Glues itself to every piece it touches' },
   'sp-magnet':    { shape: 'magnet', mat: 'magnet', name: 'Magnet', special: 'magnet', tip: 'Pulls nearby pieces in and holds them' },
   'sp-balloon':   { shape: 'balloon', mat: 'balloon', name: 'Balloon', special: 'balloon', tip: 'Ties onto a piece and lifts it' },
-  'sp-scaffold':  { shape: 'scaffold', mat: 'scaffold', name: 'Support Beam', special: 'support', tip: 'Stand it on the ground: it props the tower up for 20 s' },
+  'sp-rope':      { shape: 'coil', mat: 'rope', name: 'Rope', special: 'rope', tip: 'Put it on a block, then pick it up again and put it on another: it ties the two together' },
   'sp-boost':     { shape: 'bolt', mat: 'gold', name: 'Super Claw', special: 'boost', tip: 'Tap it: for 20 s your claw is faster, reels quicker and grips harder', instant: true },
 };
 
-export const SPECIAL_IDS = ['sp-goo', 'sp-magnet', 'sp-balloon', 'sp-scaffold', 'sp-boost'];
+export const SPECIAL_IDS = ['sp-goo', 'sp-magnet', 'sp-balloon', 'sp-rope', 'sp-boost'];
 
 // one kit per player slot: [piece id, how many]
 export const KITS = [

@@ -130,12 +130,11 @@ const painters = {
   balloon(g, S, color) {
     g.fillStyle = color; g.fillRect(0, 0, S, S);
   },
-  scaffold(g, S) {
-    g.fillStyle = '#ffcf2e'; g.fillRect(0, 0, S, S);
-    g.fillStyle = '#2b2b2b';
-    for (let i = -4; i < 8; i++) {
-      g.beginPath(); g.moveTo(i * S / 3, 0); g.lineTo(i * S / 3 + S / 6, 0); g.lineTo(i * S / 3 + S / 6 + S, S); g.lineTo(i * S / 3 + S, S); g.fill();
-    }
+  // twisted strands
+  rope(g, S, color) {
+    g.fillStyle = color; g.fillRect(0, 0, S, S);
+    g.strokeStyle = shade(color, 0.7); g.lineWidth = 7;
+    for (let i = -8; i < 16; i++) { g.beginPath(); g.moveTo(i * S / 8, 0); g.lineTo(i * S / 8 + S / 2, S); g.stroke(); }
   },
   crate(g, S, color) {
     g.fillStyle = color; g.fillRect(0, 0, S, S);

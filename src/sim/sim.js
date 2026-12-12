@@ -112,6 +112,9 @@ export const CANNON = {
   guide: 4.5,               // how much of the shot's arc the TV shows (metres, at full power)
 };
 
+// the rope power-up: how much slack the finished rope has between its two blocks (metres)
+export const ROPE = { slack: 0.03 };
+
 export const CLAW = {
   hubHalfW: 0.45, hubHalfH: 0.18, hubCy: 0.04,
   ropeOnClaw: 0.22,          // the rope ties on here (claw-local y)
@@ -183,8 +186,9 @@ export class Piece {
     this.locked = false;
     this.armed = false;      // specials: active once released
     this.welds = [];
-    this.anchoredAt = -1;    // support beams: when they took hold of the ground
     this.tie = null;         // balloons: the string
+    this.end = null;         // a rope power-up: its first end, once that's tied on (see Sim.tieRope)
+    this.ropes = [];         // the ropes tied to this piece
     this.parked = false;     // waiting on a shelf, held still (see Sim.park)
     this.parkSlot = null;
     const m = MATERIALS[def.mat];
@@ -570,6 +574,7 @@ export class Sim {
     this.events = [];
     this.queue = [];             // work that can't happen inside a physics callback
     this.tower = { height: 0, count: 0, top: null, set: new Set(), x: 0, teams: null };
+    this.ropes = [];             // finished ropes, each tying two blocks together (see tieRope)
     this.towerLog = [];          // recent heights, for spotting collapses
     this.fallLog = [];           // pieces that recently fell off the tower
     this.lastCollapse = -99;
@@ -788,6 +793,7 @@ export class Sim {
     this.removePiece(ball, 'blast');
     const R = CANNON.radius;
     let hit = 0;
+    const pop = [];
     for (const p of this.pieces) {
       if (p.dead || p.prop || p.parked || !p.body.isDynamic()) continue;
       const box = new AABB(Vec2(Infinity, Infinity), Vec2(-Infinity, -Infinity));
@@ -795,6 +801,7 @@ export class Sim {
       const nx = clamp(c.x, box.lowerBound.x, box.upperBound.x), ny = clamp(c.y, box.lowerBound.y, box.upperBound.y);
       const d = Math.hypot(nx - c.x, ny - c.y);
       if (d > R) continue;
+      if (p.special === 'balloon') { pop.push(p); continue; } // (a balloon in reach pops)
       const k = 1 - d / R;
       const pc = p.body.getWorldCenter();
       let ux = pc.x - c.x, uy = pc.y - c.y;
@@ -814,8 +821,17 @@ export class Sim {
         }
       }
     }
+    for (const p of pop) this.removePiece(p, 'pop');
+    // and a rope right next to the blast snaps
+    let cut = 0;
+    for (const t of [...this.ropes]) {
+      const [a, b] = this.ropeEnds(t);
+      const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+      const u = clamp(((c.x - a.x) * dx + (c.y - a.y) * dy) / l2, 0, 1);
+      if (Math.hypot(a.x + u * dx - c.x, a.y + u * dy - c.y) < CANNON.unglue) { this.forgetRope(t, true); cut++; }
+    }
     for (const p of this.pieces) p.body.setAwake(true);
-    this.emit({ type: 'blast', x: c.x, y: c.y, hit, slot: ball.owner });
+    this.emit({ type: 'blast', x: c.x, y: c.y, hit, slot: ball.owner, popped: pop.length, cut });
   }
 
   removePlayer(slot) {
@@ -996,6 +1012,9 @@ export class Sim {
       if (back >= 0) w.other.welds.splice(back, 1);
     }
     piece.welds = [];
+    // its ropes go with it (the joints go with its body), and a rope power-up tied on to it comes loose
+    for (const t of [...piece.ropes]) this.forgetRope(t);
+    for (const q of this.pieces) if (q.end && q.end.piece === piece) q.end = null;
     const pos = piece.body.getPosition().clone();
     this.world.destroyBody(piece.body);
     this.pieces.delete(piece);
@@ -1006,6 +1025,18 @@ export class Sim {
   // ---------- specials ----------
 
   onReleased(piece) {
+    // a rope works every time it's let go (once for each end), on whatever block it's touching
+    if (piece.special === 'rope') {
+      piece.armed = true;
+      piece.armedAt = this.time;
+      this.queue.push(() => {
+        for (let ce = piece.body.getContactList(); ce; ce = ce.next) {
+          if (!ce.contact.isTouching() || !piece.armed) continue;
+          this.tieRope(piece, ce.other, this.contactPoint(ce.contact));
+        }
+      });
+      return;
+    }
     if (!piece.special || piece.armed) return;
     piece.armed = true;
     piece.armedAt = this.time;
@@ -1022,7 +1053,7 @@ export class Sim {
     const ud = otherBody.getUserData();
     if (piece.dead || ud?.kind !== 'piece') return; // glue only holds pieces (never the ground)
     const other = ud.piece;
-    if (other.dead || other === piece || !other.body.isDynamic() || other.special === 'balloon' || other.prop) return;
+    if (other.dead || other === piece || !other.body.isDynamic() || other.special === 'balloon' || other.special === 'rope' || other.prop) return;
     if (piece.welds.some((w) => w.other === other)) return;
     if (piece.welds.length >= (piece.special === 'magnet' ? 8 : 6)) return;
     const a = piece.body.getWorldCenter(), b = other.body.getWorldCenter();
@@ -1038,7 +1069,7 @@ export class Sim {
     const knotY = pos.y - 0.55;
     let best = null, bestD = 2.2;
     for (const p of this.pieces) {
-      if (p === balloon || p.dead || p.special === 'balloon' || p.prop || p.heldBy.size || !this.sameSide(p, balloon)) continue;
+      if (p === balloon || p.dead || p.special === 'balloon' || p.special === 'rope' || p.prop || p.heldBy.size || !this.sameSide(p, balloon)) continue;
       const c = p.body.getWorldCenter();
       if (c.y > pos.y + 0.3) continue;
       const d = Math.hypot(c.x - pos.x, p.top - knotY);
@@ -1055,6 +1086,55 @@ export class Sim {
     }, balloon.body, best.body));
     balloon.tie = { piece: best, joint, local };
     this.emit({ type: 'tie', piece: balloon.id, other: best.id });
+  }
+
+  // The rope power-up: let go of its coil on (or onto) a block and that's its first end, tied on there.
+  // Picked up again, the coil pays out as much rope as it needs (it doesn't pull on that block yet); let go
+  // of it on another block, and the rope ties the two blocks together, as far apart as they are then (a
+  // rope only pulls: it stops them parting, not coming closer). Only building blocks: never a power-up, nor anything
+  // in a claw, waiting on a shelf, or over the wall in another team's section.
+  tieRope(rope, otherBody, at) {
+    const ud = otherBody.getUserData();
+    if (rope.dead || !rope.armed || rope.heldBy.size || ud?.kind !== 'piece') return;
+    const o = ud.piece;
+    if (o.dead || o.special || o.prop || o.heldBy.size || !o.body.isDynamic() || !this.sameSide(o, rope)) return;
+    at = at || rope.body.getWorldCenter().clone();
+    if (rope.end && (rope.end.piece.dead || o === rope.end.piece)) return;
+    rope.armed = false; // (the next end needs another go: picked up and let go again)
+    if (!rope.end) {
+      rope.end = { piece: o, local: o.body.getLocalPoint(at) };
+      this.emit({ type: 'ropeend', piece: rope.id, other: o.id, slot: rope.releasedBy, x: at.x, y: at.y });
+      return;
+    }
+    const a = rope.end.piece, la = rope.end.local, lb = o.body.getLocalPoint(at);
+    const pa = a.body.getWorldPoint(la);
+    const len = Math.max(0.15, Vec2.distance(pa, at)) + ROPE.slack;
+    const joint = this.world.createJoint(new RopeJoint({ maxLength: len, localAnchorA: la, localAnchorB: lb, collideConnected: true }, a.body, o.body));
+    const t = { a, la, b: o, lb, joint, len };
+    this.ropes.push(t);
+    a.ropes.push(t);
+    o.ropes.push(t);
+    const x = (pa.x + at.x) / 2, y = (pa.y + at.y) / 2;
+    this.removePiece(rope, 'tied');
+    this.emit({ type: 'rope', a: a.id, b: o.id, slot: rope.releasedBy, x, y });
+  }
+
+  // where a contact touches (or near enough)
+  contactPoint(contact) {
+    const wm = contact.getWorldManifold(null);
+    return wm && wm.pointCount ? Vec2(wm.points[0].x, wm.points[0].y) : null;
+  }
+
+  // a finished rope's two ends, in the world
+  ropeEnds(t) { return [t.a.body.getWorldPoint(t.la), t.b.body.getWorldPoint(t.lb)]; }
+
+  // a rope gone (cut, or one of its blocks gone): forget it (and lose the joint, if it's still there)
+  forgetRope(t, cut = false) {
+    const i = this.ropes.indexOf(t);
+    if (i < 0) return;
+    this.ropes.splice(i, 1);
+    for (const p of [t.a, t.b]) { const k = p.ropes.indexOf(t); if (k >= 0) p.ropes.splice(k, 1); }
+    if (cut) this.world.destroyJoint(t.joint);
   }
 
   stepSpecials() {
@@ -1099,7 +1179,7 @@ export class Sim {
     this.world.queryAABB(box, (fx) => {
       const ud = fx.getBody().getUserData();
       const o = ud?.kind === 'piece' ? ud.piece : null;
-      if (o && o !== piece && !o.dead && !o.heldBy.size && o.body.isDynamic() && o.special !== 'balloon' && !o.prop && this.sameSide(o, piece)) out.add(o);
+      if (o && o !== piece && !o.dead && !o.heldBy.size && o.body.isDynamic() && o.special !== 'balloon' && o.special !== 'rope' && !o.prop && this.sameSide(o, piece)) out.add(o);
       return true;
     });
     return out;
@@ -1112,11 +1192,12 @@ export class Sim {
     return L.teamAt(a.body.getWorldCenter().x) === L.teamAt(b.body.getWorldCenter().x);
   }
 
-  // time's up: claws let go, and the temporary helpers (support beams, balloons) go away
+  // time's up: claws let go, ropes still waiting for their second end go, and balloons go too (the tower
+  // has to stand on its own), except in VS: there balloons stay up, until a cannonball pops them
   removeAids() {
     for (const claw of this.claws.values()) { claw.auto = null; if (claw.state !== 'open') claw.release(); }
     for (const p of [...this.pieces]) {
-      if ((p.special === 'support' || p.special === 'balloon') && p.armed) this.removePiece(p, 'aid');
+      if ((p.special === 'balloon' && p.armed && !this.vs) || (p.special === 'rope' && !p.parked)) this.removePiece(p, 'aid');
     }
   }
 
@@ -1132,6 +1213,7 @@ export class Sim {
       if (p.special === 'meteor' && !p.hitSomething) { p.hitSomething = true; this.queue.push(() => this.meteorHit(p, y)); }
       if (p.special === 'ball' && !p.hitSomething) { p.hitSomething = true; this.queue.push(() => this.blast(p)); }
       if (p.armed && (p.special === 'sticky' || (p.special === 'magnet' && p.clamped))) this.queue.push(() => this.weld(p, y));
+      if (p.special === 'rope' && p.armed && !p.heldBy.size) { const at = this.contactPoint(contact); this.queue.push(() => this.tieRope(p, y, at)); }
     }
     // a sound and a wobble for anything that hits hard enough
     const pa = ua?.kind === 'piece' ? ua.piece : null, pb = ub?.kind === 'piece' ? ub.piece : null;
@@ -1185,7 +1267,7 @@ export class Sim {
   measureTower() {
     const set = new Set();
     const queue = [];
-    const ok = (p) => p && !p.dead && !p.heldBy.size && p.body.isDynamic() && p.special !== 'balloon' && !p.prop && p.body.getLinearVelocity().length() < 1.6;
+    const ok = (p) => p && !p.dead && !p.heldBy.size && p.body.isDynamic() && p.special !== 'balloon' && p.special !== 'rope' && !p.prop && p.body.getLinearVelocity().length() < 1.6;
     const pieceOf = (b) => { const ud = b.getUserData(); return ud?.kind === 'piece' ? ud.piece : null; };
     for (const pb of this.padBodies) {
       for (let ce = pb.body.getContactList(); ce; ce = ce.next) {
@@ -1208,6 +1290,7 @@ export class Sim {
         if (ok(o) && !set.has(o)) { set.add(o); queue.push(o); }
       }
       for (const w of p.welds) if (ok(w.other) && !set.has(w.other)) { set.add(w.other); queue.push(w.other); }
+      for (const t of p.ropes) { const o = t.a === p ? t.b : t.a; if (ok(o) && !set.has(o)) { set.add(o); queue.push(o); } }
     }
     let top = null, topY = this.padTop, sx = 0;
     for (const p of set) if (!graced.has(p)) p.inTowerAt = this.time; // (the grace runs out half a second after a real contact)
@@ -1510,22 +1593,8 @@ export class Sim {
           this.emit({ type: 'lock', piece: p.id, slot: p.releasedBy, top: p.top - this.padTop, x: pos.x, y: pos.y, mat: p.mat });
         }
       }
-      if (p.special === 'support' && p.armed) {
-        if (p.anchoredAt < 0 && p.body.getLinearVelocity().length() < 0.4 && !p.heldBy.size) {
-          for (let ce = p.body.getContactList(); ce; ce = ce.next) {
-            const k = ce.other.getUserData()?.kind;
-            if (ce.contact.isTouching() && (k === 'ground' || k === 'pad' || k === 'platform')) {
-              p.anchoredAt = this.time;
-              p.body.setStatic();
-              this.emit({ type: 'anchor', piece: p.id, x: pos.x, y: pos.y });
-              break;
-            }
-          }
-        } else if (p.anchoredAt >= 0 && this.time - p.anchoredAt > 20) {
-          this.removePiece(p, 'expired');
-        }
-      }
-      if (p.special === 'balloon' && ((p.armed && this.time - p.armedAt > 40) || pos.y > this.topY + 1.5)) this.removePiece(p, 'pop');
+      // a balloon pops only when a cannonball gets it (see blast), or once it's floated away over the top
+      if (p.special === 'balloon' && pos.y > this.topY + 1.5) this.removePiece(p, 'pop');
     }
   }
 }

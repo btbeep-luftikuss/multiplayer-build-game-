@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHAPES, MATERIALS, PIECES, outlineOf, extentsOf } from '../shared/pieces.js';
-import { LAYOUT, CLAW, CANNON, GRAVITY } from '../sim/sim.js';
+import { LAYOUT, CLAW, CANNON, GRAVITY, ROPE } from '../sim/sim.js';
 import { teamInfo } from '../sim/game.js';
 import * as TX from './textures.js';
 import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
+const ROPE_SEGS = 10, ROPE_COLOR = '#b07a3a'; // a rope (power-up) is drawn in this many straight bits
 const INK = '#1e1533';       // outline colour
 const HOLD_OPEN = 0.35;      // how far open the claw's prongs are while holding a piece (1 = wide open)
 const ROPE_SEGMENTS = 16;
@@ -71,6 +72,7 @@ export class Renderer {
     this.pieceViews = new Map();
     this.clawViews = new Map();
     this.platformViews = new Map();
+    this.ropeViews = new Map();   // ropes (the rope power-up's), by the rope (or its coil, while one end is loose)
     this.cam = null;
     this.shakeAmt = 0;
     this.time = 0;
@@ -123,6 +125,10 @@ export class Renderer {
       const p = s.parts[0].pts;
       const w = Math.abs(p[1][0] - p[0][0]), h = Math.abs(p[2][1] - p[1][1]);
       geo = new THREE.CylinderGeometry(w / 2, w / 2, h, 24);
+    } else if (s.look === 'rope') {
+      // a coil of rope: a fat disc, with turns of rope drawn on its face (see pieceGroup)
+      geo = new THREE.CylinderGeometry(s.parts[0].r, s.parts[0].r, DEPTH * 0.7, 24);
+      geo.rotateX(Math.PI / 2);
     } else if (s.look === 'log') {
       geo = new THREE.CylinderGeometry(s.parts[0].r, s.parts[0].r, DEPTH * 0.92, 24);
       geo.rotateX(Math.PI / 2);
@@ -668,6 +674,8 @@ export class Renderer {
     this.clawViews.clear();
     for (const v of this.platformViews.values()) this.scene.remove(v.group);
     this.platformViews.clear();
+    for (const v of this.ropeViews.values()) this.scene.remove(v.group);
+    this.ropeViews.clear();
     this.sim = sim;
     this.crossed = false;
     this.parts = this.parts.filter((p) => !p.keep); // (no snow or sparks left over from another level)
@@ -729,6 +737,18 @@ export class Renderer {
       shine.position.set(-0.2, 0.25, 0.42);
       shine.scale.set(1, 1.5, 0.5);
       group.add(shine);
+    } else if (look === 'rope') {
+      const r = SHAPES[def.shape].parts[0].r;
+      for (const [k, tube] of [[0.72, 0.07], [0.42, 0.065]]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r * k, tube, 8, 28), this.toon(MATERIALS.rope.dark));
+        ring.position.z = DEPTH * 0.35;
+        group.add(ring);
+      }
+      // and its loose end, sticking out
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 6), this.toon(MATERIALS.rope.dark));
+      tail.position.set(r * 0.9, -r * 0.55, DEPTH * 0.2);
+      tail.rotation.z = 0.9;
+      group.add(tail);
     } else if (look === 'goo') {
       for (let i = 0; i < 4; i++) {
         const drip = new THREE.Mesh(new THREE.SphereGeometry(0.11 + (i % 2) * 0.04, 10, 8), this.pieceMaterial('goo', 'goo'));
@@ -1042,7 +1062,15 @@ export class Renderer {
         break;
       }
       case 'turn': { const pv = this.platformViews.get(e.slot); if (pv) pv.spin = 1; const v = view(e.piece); if (v) v.wobble = 0.6; break; }
-      case 'remove': this.puff(e.x, e.y, { n: 14, color: e.reason === 'pop' ? MATERIALS.balloon.color : '#ffffff', size: 0.3, speed: 3 }); break;
+      case 'remove':
+        if (e.reason === 'tied') break; // (the coil turned into the rope: see 'rope')
+        this.puff(e.x, e.y, { n: e.reason === 'pop' ? 20 : 14, color: e.reason === 'pop' ? MATERIALS.balloon.color : '#ffffff', size: 0.3, speed: e.reason === 'pop' ? 4.5 : 3 });
+        break;
+      case 'ropeend': case 'rope': {
+        this.puff(e.x, e.y, { n: 10, color: MATERIALS.rope.color, size: 0.14, speed: 2.2 });
+        for (const id of [e.piece, e.other, e.a, e.b]) { const v = id != null && view(id); if (v) v.wobble = Math.min(1, v.wobble + 0.5); }
+        break;
+      }
       case 'weld': this.puff(e.x, e.y, { n: 10, color: e.special === 'magnet' ? '#9fd4ff' : MATERIALS.goo.color, size: 0.16, speed: 2.5 }); break;
       case 'clamp': { const v = view(e.piece); if (v) { v.wobble = 1; v.flash = 1; } break; }
       case 'burn': this.puff(e.x, e.y + 0.2, { n: 18, color: '#ff8a1a', size: 0.3, speed: 3, up: 2 }); break;
@@ -1056,7 +1084,6 @@ export class Renderer {
       case 'lightning': this.flash = 1; break;
       case 'glitch': { const c = this.sim.claws.get(e.slot); if (c) { const p = c.body.getPosition(); this.puff(p.x, p.y, { n: 8, color: '#ff9a9a', size: 0.15, speed: 2 }); } break; }
       case 'boost': { const c = this.sim.claws.get(e.slot); if (c) { const p = c.body.getPosition(); this.puff(p.x, p.y, { n: 24, color: '#ffd84a', size: 0.2, speed: 4 }); } break; }
-      case 'anchor': this.puff(e.x, this.sim.padTop, { n: 16, color: '#d9c39a', size: 0.25, speed: 3 }); break;
       case 'collapse':
         this.shake(0.7);
         this.puff(e.x, this.sim.padTop + 0.5, { n: 40, color: '#e9dcc4', size: 0.55, speed: 5, life: 1.2 });
@@ -1131,10 +1158,6 @@ export class Renderer {
       const holder = piece.heldBy.size ? [...piece.heldBy][0] : null;
       const ink = holder ? (playerBySlot.get(holder.slot)?.color || INK) : INK;
       if (v.outline && ink !== v.inkColor) { v.outline.material = this.ink(ink); v.inkColor = ink; }
-      if (piece.special === 'support') {
-        const blink = piece.anchoredAt >= 0 && sim.time - piece.anchoredAt > 15 ? (Math.sin(this.time * 18) > 0 ? 1 : 0.35) : 1;
-        v.mesh.visible = blink > 0.5 || piece.anchoredAt < 0;
-      }
       if (v.string) {
         const tie = piece.tie && !piece.tie.piece.dead ? piece.tie : null;
         v.string.visible = !!tie;
@@ -1145,6 +1168,8 @@ export class Renderer {
         }
       }
     }
+
+    this.updateRopes(sim);
 
     // claws and ropes
     for (const [slot, v] of this.clawViews) if (!sim.claws.has(slot)) { this.disposeClaw(v); this.clawViews.delete(slot); }
@@ -1365,6 +1390,47 @@ export class Renderer {
     tmpQ.setFromUnitVectors(UP, new THREE.Vector3(dx / len, dy / len, 0));
     tmpS.set(1, len * 1.04, 1);
     tmpM.compose(tmpP, tmpQ, tmpS);
+  }
+
+  // ropes: a rope power-up's, from its first end to its coil (paying out, it hangs a little), and the
+  // finished ones, each tying two blocks together (they sag as much as their slack lets them: hardly).
+  updateRopes(sim) {
+    const want = new Map();
+    for (const t of sim.ropes) { const [a, b] = sim.ropeEnds(t); want.set(t, { a, b, len: t.len }); }
+    for (const p of sim.pieces) {
+      if (!p.end || p.dead || p.end.piece.dead) continue;
+      const a = p.end.piece.body.getWorldPoint(p.end.local), b = p.body.getWorldCenter();
+      want.set(p, { a, b, len: Math.hypot(b.x - a.x, b.y - a.y) * 1.04 + 0.1, loose: true });
+    }
+    for (const [k, v] of this.ropeViews) if (!want.has(k)) { this.scene.remove(v.group); this.ropeViews.delete(k); }
+    const z = DEPTH / 2 + 0.06, n = ROPE_SEGS;
+    for (const [k, r] of want) {
+      let v = this.ropeViews.get(k);
+      if (!v) { v = this.makeRopeView(); this.ropeViews.set(k, v); }
+      const d = Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y);
+      const sag = Math.min(r.loose ? 0.9 : 0.5, Math.sqrt((3 * d * Math.max(0, r.len - d)) / 8));
+      let px = r.a.x, py = r.a.y;
+      for (let i = 1; i <= n; i++) {
+        const u = i / n;
+        const x = r.a.x + (r.b.x - r.a.x) * u, y = r.a.y + (r.b.y - r.a.y) * u - 4 * sag * u * (1 - u);
+        this.placeSegment(v.segs[i - 1], px, py, x, y, z);
+        px = x; py = y;
+      }
+      v.knots[0].position.set(r.a.x, r.a.y, z);
+      v.knots[1].position.set(r.b.x, r.b.y, z);
+      v.knots[1].visible = !r.loose; // (the coil is the loose end)
+    }
+  }
+
+  makeRopeView() {
+    if (!this.ropeGeo) { this.ropeGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 6); this.knotGeo = new THREE.SphereGeometry(0.1, 10, 8); }
+    const mat = this.toon(ROPE_COLOR);
+    const group = new THREE.Group();
+    const segs = [];
+    for (let i = 0; i < ROPE_SEGS; i++) { const m = new THREE.Mesh(this.ropeGeo, mat); m.castShadow = true; group.add(m); segs.push(m); }
+    const knots = [0, 1].map(() => { const k = new THREE.Mesh(this.knotGeo, this.toon(MATERIALS.rope.dark)); group.add(k); return k; });
+    this.scene.add(group);
+    return { group, segs, knots };
   }
 
   placeSegment(mesh, x0, y0, x1, y1, z = 0) {

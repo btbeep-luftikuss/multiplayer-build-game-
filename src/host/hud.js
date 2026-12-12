@@ -534,7 +534,10 @@ export class Hud {
         if (e.fresh && e.k === 1) this.feed(`💥 The <b>${esc(e.team)}</b> tower is under fire`);
         break;
       case 'blast': {
-        if (game.phase === 'cannon') this.pop(r, e.x, e.y + 0.9, e.hit ? 'BOOM!' : 'missed!', e.hit ? '#ffb020' : '#ffffff');
+        const what = e.popped ? 'POP!' : e.cut ? 'SNAP!' : e.hit ? 'BOOM!' : 'missed!';
+        if (game.phase === 'cannon') this.pop(r, e.x, e.y + 0.9, what, e.hit || e.popped || e.cut ? '#ffb020' : '#ffffff');
+        if (e.popped) this.feed(`💥 A cannonball popped ${e.popped > 1 ? `${e.popped} balloons` : 'a balloon'}!`);
+        if (e.cut) this.feed(`💥 A cannonball snapped ${e.cut > 1 ? `${e.cut} ropes` : 'a rope'}!`);
         break;
       }
       case 'vsneed': this.banner(`VS needs 2, 3, 4 or 6 players<div class="small">There ${e.n === 1 ? 'is 1' : `are ${e.n}`} now</div>`, 'warn', 2.6); break;
@@ -557,7 +560,8 @@ export class Hud {
         break;
       case 'join': this.feed(`👋 ${who(e.slot)} joined`); break;
       case 'leave': this.feed(`${esc(e.name)} left`); break;
-      case 'anchor': this.pop(r, e.x, e.y + 1.8, 'propped for 20 s', '#ffd95e'); break;
+      case 'ropeend': this.pop(r, e.x, e.y + 0.6, 'one end tied', '#ffd9a0'); break;
+      case 'rope': this.pop(r, e.x, e.y + 0.6, 'tied!', '#ffd9a0'); this.feed(`🪢 ${who(e.slot)} tied two blocks together`); break;
       case 'tie': this.feed('🎈 A balloon is holding something up'); break;
       case 'glitch': { const c = game.sim.claws.get(e.slot); if (c) { const p = c.body.getPosition(); this.pop(r, p.x, p.y + 1, { slip: 'slip!', stretch: 'stretch!', drop: 'oops, dropped!' }[e.kind], '#ffb0b0'); } break; }
       case 'boost': this.feed(`⚡ ${who(e.slot)} has a <b>Super Claw</b>!`); break;

@@ -265,17 +265,122 @@ console.log('Balloon ties on and lifts');
   ok(loose.dead, 'a balloon tied to nothing floats away and pops');
 }
 
-console.log('Support beam anchors for 20 s');
+console.log('Balloons stay up (in a co-op game, until time runs out)');
 {
   const sim = new Sim({ finishHeight: 8 });
   sim.addPlayer(0);
   run(sim, 0.5);
-  const s = sim.createPiece('sp-scaffold', 0, 3.2, LAYOUT.padTop + 1.65, 0);
-  sim.onReleased(s);
-  run(sim, 1.5);
-  ok(s.anchoredAt >= 0 && s.body.isStatic(), 'it anchors once it stands on the pad');
-  run(sim, 20);
-  ok(s.dead, 'and is gone after 20 s');
+  const base = sim.createPiece('stone-cube', 0, 0, LAYOUT.padTop + 0.5, 0);
+  run(sim, 1);
+  const b = sim.createPiece('sp-balloon', 0, 0, base.top + 1.2, 0);
+  sim.onReleased(b);
+  run(sim, 60);
+  ok(!b.dead && b.tie?.piece === base, 'a balloon tied on is still there a minute later (it doesn\'t pop by itself)');
+  sim.removeAids();
+  ok(b.dead, 'when time runs out it goes: the tower has to stand on its own');
+}
+
+console.log('A cannonball pops a balloon');
+{
+  const sim = new Sim({ finishHeight: 8 });
+  sim.addPlayer(0);
+  run(sim, 0.5);
+  const base = sim.createPiece('stone-cube', 0, 0, LAYOUT.padTop + 0.5, 0);
+  run(sim, 1);
+  const b = sim.createPiece('sp-balloon', 0, 0, base.top + 1.2, 0);
+  sim.onReleased(b);
+  run(sim, 2);
+  sim.drainEvents();
+  const q = b.body.getPosition();
+  const ball = sim.createPiece('cannonball', 0, q.x - 1, q.y, 0);
+  sim.blast(ball);
+  const ev = sim.drainEvents();
+  ok(b.dead && ev.some((e) => e.type === 'remove' && e.reason === 'pop' && e.piece === b.id), 'a blast next to it pops it');
+  ok(ev.some((e) => e.type === 'blast' && e.popped === 1), '  (and the blast says so)');
+  ok(!base.dead, '  the block it held stays');
+}
+
+console.log('A rope ties two blocks together');
+{
+  const sim = new Sim({ finishHeight: 8 });
+  const claw = sim.addPlayer(0);
+  run(sim, 0.5);
+  const top = LAYOUT.padTop;
+  const a = sim.createPiece('stone-cube', 0, -1.5, top + 0.5, 0), b = sim.createPiece('stone-cube', 0, 1.5, top + 0.5, 0);
+  run(sim, 1);
+  const r = sim.spawnInClaw(0, 'sp-rope', 0);
+  ok(!!r && r.special === 'rope', 'the rope comes as a coil, in the claw');
+  placeHeld(sim, claw, -1.5);
+  ok(r.end?.piece === a && !r.dead && !sim.ropes.length, 'let go on a block: its first end ties on there');
+  // pick the coil up again (DROP lowers the claw onto it and grabs it)
+  steerUntil(sim, claw, r.body.getPosition().x, 2.5, 8);
+  claw.drop();
+  run(sim, 9, () => (claw.hold?.piece === r && !claw.auto ? false : undefined));
+  ok(claw.hold?.piece === r, 'the claw picks the coil up again');
+  run(sim, 1);
+  ok(r.end?.piece === a, '  still tied to the first block by its rope');
+  const a0 = a.body.getPosition().clone();
+  steerUntil(sim, claw, claw.x, 2, 6);
+  steerUntil(sim, claw, 1.5, 2, 14);
+  ok(Math.hypot(a.body.getPosition().x - a0.x, a.body.getPosition().y - a0.y) < 0.05, '  carried high and far, it pays out rope: the first block stays where it is');
+  placeHeld(sim, claw, 1.5);
+  ok(sim.ropes.length === 1 && r.dead, 'let go on another block: the rope ties the two together (the coil is used up)');
+  const t = sim.ropes[0];
+  ok(t && ((t.a === a && t.b === b) || (t.a === b && t.b === a)) && a.ropes.length === 1 && b.ropes.length === 1, '  the first block and the second');
+  const gap = () => { const [p, q] = sim.ropeEnds(t); return Math.hypot(p.x - q.x, p.y - q.y); };
+  ok(Math.abs(gap() - t.len) < 0.1, `  just about taut (${gap().toFixed(2)} m between its ends, ${t.len.toFixed(2)} m of rope)`);
+  // pull the second block away: the rope drags the first one along
+  const ax = a.body.getPosition().x;
+  run(sim, 1.5, () => { b.body.applyForceToCenter({ x: 60, y: 0 }, true); });
+  ok(gap() < t.len + 0.2 && a.body.getPosition().x > ax + 0.5, `pulled away, the other block comes too (it moved ${(a.body.getPosition().x - ax).toFixed(1)} m)`);
+  // a cannonball right by the rope snaps it
+  run(sim, 2);
+  const [p, q] = sim.ropeEnds(t);
+  sim.drainEvents();
+  sim.blast(sim.createPiece('cannonball', 0, (p.x + q.x) / 2, (p.y + q.y) / 2 + 0.3, 0));
+  ok(!sim.ropes.length && !a.ropes.length && !b.ropes.length && sim.drainEvents().some((e) => e.type === 'blast' && e.cut === 1), 'a cannonball right next to it snaps the rope');
+}
+
+console.log('What a rope ties onto');
+{
+  const sim = new Sim({ finishHeight: 8 });
+  sim.addPlayer(0);
+  run(sim, 0.5);
+  const top = LAYOUT.padTop;
+  const goo = sim.createPiece('sp-goo', 0, -2, top + 0.5, 0);
+  const block = sim.createPiece('wood-cube', 0, 2, top + 0.5, 0);
+  run(sim, 1);
+  const r = sim.createPiece('sp-rope', 0, -2, top + 1.6, 0);
+  sim.onReleased(r);
+  run(sim, 1);
+  ok(!r.end, 'not onto a power-up');
+  r.body.setTransform({ x: 2, y: top + 1.5 }, 0);
+  r.body.setLinearVelocity({ x: 0, y: 0 });
+  run(sim, 1);
+  ok(r.end?.piece === block, 'but onto a block it falls on (once let go)');
+  // its first block taken away: it comes loose
+  sim.removePiece(block, 'test');
+  ok(!r.end && !r.dead, 'if that block goes, the rope comes loose');
+  // two blocks tied, then one goes: the rope goes too
+  const c = sim.createPiece('wood-cube', 0, 0, top + 0.5, 0), d = sim.createPiece('wood-cube', 0, 0, top + 1.5, 0);
+  run(sim, 1);
+  r.body.setTransform({ x: 0, y: top + 2.45 }, 0); r.body.setLinearVelocity({ x: 0, y: 0 });
+  sim.onReleased(r); run(sim, 0.5);
+  r.body.setTransform({ x: 0.9, y: top + 0.5 }, 0); r.body.setLinearVelocity({ x: 0, y: 0 });
+  sim.onReleased(r); run(sim, 0.5);
+  ok(sim.ropes.length === 1, 'a rope from one block to the one under it');
+  sim.measureTower();
+  ok(sim.tower.set.has(c) && sim.tower.set.has(d) && !sim.tower.set.has(r), '  (both in the tower)');
+  sim.removePiece(d, 'test');
+  ok(!sim.ropes.length && !c.ropes.length, 'one of them gone: so is the rope');
+  // a rope still waiting for its second end goes when time runs out; finished ones stay
+  const e = sim.createPiece('wood-cube', 0, 2, top + 0.5, 0);
+  run(sim, 1);
+  const r2 = sim.createPiece('sp-rope', 0, 2, top + 1.6, 0);
+  sim.onReleased(r2); run(sim, 1);
+  ok(!!r2.end, 'a second rope, tied on by one end');
+  sim.removeAids();
+  ok(r2.dead && !e.dead, 'is gone when time runs out');
 }
 
 console.log('Magnet pulls and holds');

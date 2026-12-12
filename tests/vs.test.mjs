@@ -145,6 +145,26 @@ console.log('A wait between pieces');
   void fa;
 }
 
+console.log('Balloons in VS stay up until a cannonball pops them');
+{
+  const g = vsGame(2);
+  g.startRound();
+  run(g, 3.2);
+  column(g, 0, 3);
+  run(g, 1);
+  const sim = g.sim, x = sim.layout.vs.sections[0].padX;
+  const b = sim.createPiece('sp-balloon', 0, x, sim.padTop + 4.2, 0);
+  sim.onReleased(b);
+  run(g, 2);
+  ok(!!b.tie && !b.dead, 'a team ties a balloon onto its tower');
+  g.timeLeft = 0.01;
+  run(g, 0.5);
+  ok(g.phase !== 'play' && !b.dead, 'time runs out, and it stays up (in VS balloons only pop when a cannonball gets them)');
+  const q = b.body.getPosition();
+  sim.blast(sim.createPiece('cannonball', 1, q.x + 1, q.y, 0));
+  ok(b.dead, 'a cannonball bursting next to it pops it');
+}
+
 console.log('Team power-ups');
 {
   const g = vsGame(4);

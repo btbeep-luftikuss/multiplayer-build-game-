@@ -660,13 +660,19 @@ export class Game {
       }
       const dropper = bySlot(e.releasedBy);
       if (dropper && this.phase === 'play') dropper.stats.lost++;
+    } else if (e.type === 'ropeend') {
+      const p = bySlot(e.slot);
+      if (p) this.toast(p, '🪢 One end is tied on! Now pick the rope up again and put it on another block');
+    } else if (e.type === 'rope') {
+      const p = bySlot(e.slot);
+      if (p) this.toast(p, '🪢 Tied! Those two blocks are roped together');
     } else if (e.type === 'flip') {
       const p = bySlot(e.slot);
       if (p) this.toast(p, `🔀 Your controls are flipped: left is right${e.both ? ' and up is down' : ''}!`, true);
     } else if (e.type === 'collapse') {
       if (this.phase === 'play' && this.mode !== 'vs' && this.powerupsOn() && this.elapsed - this.lastRescue > 25 && this.timeLeft > 20) {
         this.lastRescue = this.elapsed;
-        this.givePowerup(this.random() < 0.5 ? 'sp-scaffold' : 'sp-balloon', true);
+        this.givePowerup(this.random() < 0.5 ? 'sp-rope' : 'sp-balloon', true);
       }
     }
     this.emit(e);
