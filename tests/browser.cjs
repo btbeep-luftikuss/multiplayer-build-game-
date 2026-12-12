@@ -133,19 +133,38 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await ana.waitForSelector('.leader-bar .settings');
   await ana.click('.leader-bar .settings');
   await ana.click('#overlay [data-act=gallery]');
-  await tv.waitForFunction(() => window.__claw.gallery.isOpen && !window.__claw.gallery.queue.length && document.querySelector('#gallery .gcard[data-id="1"] canvas'), null, { timeout: 15000 });
-  const pic = await tv.evaluate(() => {
-    const c = document.querySelector('#gallery .gcard[data-id="1"] canvas');
-    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  await tv.waitForFunction(() => window.__claw.gallery.isOpen && window.__claw.gallery.city && document.querySelector('#gallery .view canvas'), null, { timeout: 15000 });
+  await sleep(1500);
+  const street = await tv.evaluate(async () => {
+    const G = window.__claw.gallery;
+    const img = new Image();
+    img.src = document.querySelector('#gallery .view canvas').toDataURL();
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = 320; c.height = 180;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, 320, 180);
+    const d = g.getImageData(0, 0, 320, 180).data;
     const seen = new Set();
-    for (let i = 0; i < d.length; i += 4 * 37) seen.add((d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | d[i + 2] >> 3);
-    return { colours: seen.size, cards: document.querySelectorAll('#gallery .gcard').length };
+    for (let i = 0; i < d.length; i += 4 * 7) seen.add((d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | d[i + 2] >> 3);
+    const lots = G.city.lots;
+    const ordered = lots.every((l, i) => i === 0 || l.x0 >= lots[i - 1].x1 - 1e-6);
+    return { colours: seen.size, lots: lots.length, tags: document.querySelectorAll('#gallery .gtag').length, chips: document.querySelectorAll('#gallery .map .chip').length, built: lots.filter((l) => l.rec).map((l) => l.id), ordered, focus: lots[G.focus].id };
   });
-  ok(pic.cards === 21 && pic.colours > 40, `the gallery shows a card for every level, with a picture of the tower (${pic.colours} colours)`);
+  ok(street.lots === 21 && street.tags === 21 && street.chips === 21 && street.ordered, 'the gallery is one street with a plot (and a name tag) for every level');
+  ok(street.built.join() === '1' && street.colours > 60, `the won level's tower stands on its plot (${street.colours} colours in view)`);
+  ok(street.focus === '1', 'it opens at the level picked in the lobby');
   await ana.waitForSelector('.leader-bar [data-bar=gnext]');
   await ana.click('.leader-bar [data-bar=gnext]');
-  await tv.waitForFunction(() => window.__claw.gallery.zoomId === '1' && document.querySelector('#gallery .zoom canvas'), null, { timeout: 5000 });
+  await tv.waitForFunction(() => { const G = window.__claw.gallery; return G.city.lots[G.focus].id === '2' && Math.abs(G.camX - G.target) < 0.05; }, null, { timeout: 8000 });
   await tv.screenshot({ path: path.join(out, 'tv-gallery.png') });
+  // dragging the street along, and clicking a plot
+  const before = await tv.evaluate(() => window.__claw.gallery.target);
+  await tv.mouse.move(800, 300); await tv.mouse.down(); await tv.mouse.move(400, 310, { steps: 6 }); await tv.mouse.up();
+  await sleep(600);
+  ok(await tv.evaluate((b) => window.__claw.gallery.target > b + 5, before), 'dragging scrolls along the street');
+  await tv.click('#gallery .map .chip[data-lot="0"]');
+  await tv.waitForFunction(() => window.__claw.gallery.focus === 0, null, { timeout: 5000 });
   ok(true, 'the leader flips through the records from their phone');
   await ana.click('.leader-bar [data-bar=gclose]');
   await tv.waitForFunction(() => !window.__claw.gallery.isOpen, null, { timeout: 5000 });

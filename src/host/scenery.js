@@ -2,6 +2,7 @@
 // outlines, rendered to images; the scripts that make them are in tools/scenery/). They load in the
 // background: until they arrive (or if they can't), the rest of the scenery still shows.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const ASSETS = {
   city: 'assets/city-day.webp',        // the skyline, with a transparent sky
@@ -51,4 +52,60 @@ export function spriteGeometry(name, height, centred = false) {
   const uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u1 : u0, uv.getY(i) ? v1 : v0);
   return g;
+}
+
+// ---------- the painted hills and the trees on them (the field's backdrop, and the record builds' street) ----------
+
+// a repeatable random sequence, so the trees grow in the same places every time
+export function seeded(seed) {
+  let s = seed;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+// the height of a hill's crest along x
+export const hillCurve = (base, amp, seed) => (x) => base + amp * (Math.sin(x / 37 + seed) * 0.6 + Math.sin(x / 13 + seed * 2) * 0.25 + Math.sin(x / 71 + seed * 3) * 0.5);
+
+// a ribbon along the crest, `rows` of [offset below the crest (null: far below), colour] shaded top to bottom
+function hillStrip(f, rows, x0, x1) {
+  const xs = [];
+  for (let x = x0; x <= x1; x += 5) xs.push(x);
+  const pos = [], col = [], idx = [], cc = new THREE.Color(), R = rows.length;
+  for (const x of xs) for (const [dy, color] of rows) { pos.push(x, dy === null ? -30 : f(x) + dy, 0); cc.set(color); col.push(cc.r, cc.g, cc.b); }
+  for (let i = 0; i < xs.length - 1; i++) for (let r = 0; r < R - 1; r++) { const a = i * R + r, c2 = a + R; idx.push(a, a + 1, c2, a + 1, c2 + 1, c2); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  return geo;
+}
+
+// a hill (lighter along the top, with an ink line on the crest) at depth z; returns its crest curve
+export function addHill(parent, z, f, top, low, ink, line, x0 = -330, x1 = 330) {
+  const m = new THREE.Mesh(hillStrip(f, [[0, top], [-9, low], [null, low]], x0, x1), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const crest = new THREE.Mesh(hillStrip(f, [[line * 0.5, ink], [-line * 0.5, ink]], x0, x1), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  m.position.z = z; crest.position.z = z + 0.05;
+  parent.add(m, crest);
+  return f;
+}
+
+// n trees (sprites, merged into one mesh) between x0 and x1 on the hill f at depth z. Each stands on its hill
+// (a little down the slope, at most `slope` below the crest) and never lower than `floor` (the meadow, which
+// would hide its trunk); hills lower than `minTop` get no trees, since the hill in front would hide their bottoms
+export function addForest(parent, rnd, z, f, x0, x1, n, h0, h1, mat, { kinds = TREES, minTop = -Infinity, floor = -Infinity, slope = 0 } = {}) {
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const x = x0 + (x1 - x0) * (i + rnd()) / n;
+    const kind = kinds[Math.floor(rnd() * kinds.length)];
+    const h = (h0 + (h1 - h0) * rnd()) * (kind === 'pine' || kind === 'poplar' ? 1.15 : 1);
+    const down = slope * rnd();
+    if (f(x) < minTop) continue;
+    list.push({ x, y: Math.max(f(x) - down, floor) - h * 0.04, z: (rnd() - 0.5) * 0.8, kind, h });
+  }
+  if (!list.length) return null;
+  const geos = list.map((t) => spriteGeometry(t.kind, t.h).translate(t.x, t.y, t.z));
+  const m = new THREE.Mesh(mergeGeometries(geos), mat);
+  for (const gg of geos) gg.dispose();
+  m.position.z = z;
+  parent.add(m);
+  return m;
 }

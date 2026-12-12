@@ -1,11 +1,11 @@
 // The TV picture (three.js). The physics is flat (x, y); everything is drawn as chunky 3D toys
 // seen from the front, a little from above and to the side, with cartoon shading and outlines.
 import * as THREE from 'three';
-import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHAPES, MATERIALS, PIECES, outlineOf, extentsOf } from '../shared/pieces.js';
 import { LAYOUT, CLAW } from '../sim/sim.js';
 import * as TX from './textures.js';
-import { ASSETS, CITY, TREES, CLOUDS, loadTexture, spriteGeometry } from './scenery.js';
+import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
 const INK = '#1e1533';       // outline colour
@@ -194,29 +194,9 @@ export class Renderer {
     back.add(city, this.cityLights);
 
     // rolling hills in three layers (paler far away), lighter along the top, with an ink line on the crest
-    const curve = (base, amp, seed) => (x) => base + amp * (Math.sin(x / 37 + seed) * 0.6 + Math.sin(x / 13 + seed * 2) * 0.25 + Math.sin(x / 71 + seed * 3) * 0.5);
-    const strip = (f, rows) => {
-      const xs = [];
-      for (let x = -330; x <= 330; x += 5) xs.push(x);
-      const pos = [], col = [], idx = [], cc = new THREE.Color(), R = rows.length;
-      for (const x of xs) for (const [dy, color] of rows) { pos.push(x, dy === null ? -30 : f(x) + dy, 0); cc.set(color); col.push(cc.r, cc.g, cc.b); }
-      for (let i = 0; i < xs.length - 1; i++) for (let r = 0; r < R - 1; r++) { const a = i * R + r, c2 = a + R; idx.push(a, a + 1, c2, a + 1, c2 + 1, c2); }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      geo.setIndex(idx);
-      return geo;
-    };
-    const hill = (z, f, top, low, ink, line) => {
-      const m = new THREE.Mesh(strip(f, [[0, top], [-9, low], [null, low]]), new THREE.MeshBasicMaterial({ vertexColors: true }));
-      const crest = new THREE.Mesh(strip(f, [[line * 0.5, ink], [-line * 0.5, ink]]), new THREE.MeshBasicMaterial({ vertexColors: true }));
-      m.position.z = z; crest.position.z = z + 0.05;
-      back.add(m, crest);
-      return f;
-    };
-    const farY = hill(-150, curve(3, 5, 1.3), '#bfe8d6', '#a3d6c2', '#7fb7a4', 0.55);
-    const midY = hill(-95, curve(0, 4, 2.1), '#a6e2a2', '#86cf8d', '#5aa873', 0.45);
-    const nearY = hill(-55, curve(1.2, 2.2, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32);
+    const farY = addHill(back, -150, hillCurve(3, 5, 1.3), '#bfe8d6', '#a3d6c2', '#7fb7a4', 0.55);
+    const midY = addHill(back, -95, hillCurve(0, 4, 2.1), '#a6e2a2', '#86cf8d', '#5aa873', 0.45);
+    const nearY = addHill(back, -55, hillCurve(1.2, 2.2, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32);
 
     // trees on the hills and bushes along the fence: cartoon sprites (see scenery.js), one draw per layer
     const spriteTex = loadTexture(ASSETS.sprites, () => { for (const m of spriteMats) m.visible = true; });
@@ -225,26 +205,8 @@ export class Renderer {
     const bushMat = spriteMat.clone();
     const spriteMats = [spriteMat, bushMat];
     this.nightTint.push([bushMat, '#ffffff', '#33405e']);
-    const rnd = (() => { let s = 12345; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-    // each stands on its hill (a little down the slope, at most `slope` below the crest) and never lower than
-    // `floor` (the meadow, which would hide its trunk); hills lower than `minTop` get no trees, since the hill
-    // in front would hide the bottom of them
-    const forest = (z, f, x0, x1, n, h0, h1, mat, { kinds = TREES, minTop = -Infinity, floor = -Infinity, slope = 0 } = {}) => {
-      const list = [];
-      for (let i = 0; i < n; i++) {
-        const x = x0 + (x1 - x0) * (i + rnd()) / n;
-        const kind = kinds[Math.floor(rnd() * kinds.length)];
-        const h = (h0 + (h1 - h0) * rnd()) * (kind === 'pine' || kind === 'poplar' ? 1.15 : 1);
-        const down = slope * rnd();
-        if (f(x) < minTop) continue;
-        list.push({ x, y: Math.max(f(x) - down, floor) - h * 0.04, z: (rnd() - 0.5) * 0.8, kind, h });
-      }
-      const geos = list.map((t) => spriteGeometry(t.kind, t.h).translate(t.x, t.y, t.z));
-      const m = new THREE.Mesh(mergeGeometries(geos), mat);
-      for (const gg of geos) gg.dispose();
-      m.position.z = z;
-      back.add(m);
-    };
+    const rnd = seeded(12345);
+    const forest = (...a) => addForest(back, rnd, ...a);
     forest(-148.5, farY, -280, 160, 60, 7, 10, spriteMat, { kinds: ['pine', 'pine', 'oak', 'poplar'], minTop: 2.5, slope: 0.6 });
     forest(-93.5, midY, -240, 150, 84, 6, 9, spriteMat, { minTop: 0, slope: 0.6 });
     forest(-53.5, nearY, -190, 120, 74, 3.6, 5.6, spriteMat, { floor: 0, slope: 1.4 });

@@ -280,8 +280,8 @@ function frame(now) {
   if (strain > 0.8 && creakT <= 0) { sound.creak(); creakT = 0.6 + Math.random(); }
   renderer.update(dt, game);
   hud.update(game, renderer, dt);
-  gallery.update();
-  renderer.render();
+  gallery.update(dt);
+  if (!gallery.isOpen) renderer.render(); // (the gallery covers the screen, and draws its own street)
 }
 requestAnimationFrame(frame);
 
