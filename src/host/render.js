@@ -9,7 +9,7 @@ import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, 
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
 const INK = '#1e1533';       // outline colour
-const FINGER_Z = 0.6;        // finger pairs in front of and behind the piece
+const HOLD_OPEN = 0.35;      // how far open the claw's prongs are while holding a piece (1 = wide open)
 const ROPE_SEGMENTS = 16;
 const MAX_CLAWS = 8;
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
@@ -724,7 +724,7 @@ export class Renderer {
   // ---------- claws ----------
 
   makeClawView(slot, color) {
-    const metal = this.toon('#c8cfdb'), dark = this.toon('#4a4a5e'), col = this.toon(color);
+    const metal = this.toon('#c8cfdb'), dark = this.toon('#4a4a5e'), col = this.toon(color), white = this.toon('#ffffff');
     // the trolley riding on the bar
     const trolley = new THREE.Group();
     const cart = new THREE.Mesh(extrude(roundedRect(1.1, 0.5, 0.12), 0.05, 1.05), col);
@@ -743,43 +743,66 @@ export class Renderer {
     reel.position.y = -0.2;
     trolley.add(reel);
     if (this.outlines) trolley.add(new THREE.Mesh(hullOf(cart.geometry), this.ink()));
-    // the claw head
+    // the claw head: an arcade claw-machine claw, turned sideways so its three wire prongs close on the
+    // piece from in front and behind (never from the left and right), so it fits round any piece, however long
     const head = new THREE.Group();
-    const hub = new THREE.Mesh(extrude(roundedRect(CLAW.hubHalfW * 2, CLAW.hubHalfH * 2 + 0.04, 0.12), 0.05, 1.3), col);
-    hub.position.y = CLAW.hubCy;
+    const inked = (mesh, parent = head) => {
+      parent.add(mesh);
+      if (this.outlines) { const o = new THREE.Mesh(hullOf(mesh.geometry), this.ink()); o.position.copy(mesh.position); o.rotation.copy(mesh.rotation); parent.add(o); }
+      return mesh;
+    };
+    // seen from above the claw is an oval: as wide as its physics body, and deep enough to reach round the piece
+    const SX = CLAW.hubHalfW / 0.66, bottom = CLAW.hubCy - CLAW.hubHalfH;
+    const oval = (geo) => { geo.scale(SX, 1, 1); return geo; };
+    // the motor housing, with a domed cap and the eye the rope hangs from
+    const hub = new THREE.Mesh(oval(new THREE.CylinderGeometry(0.57, 0.66, 0.38, 28)), col);
+    hub.position.y = bottom + 0.23;
     hub.castShadow = true;
-    head.add(hub);
-    if (this.outlines) { const o = new THREE.Mesh(hullOf(hub.geometry), this.ink()); o.position.copy(hub.position); head.add(o); }
-    const band = new THREE.Mesh(new THREE.BoxGeometry(CLAW.hubHalfW * 2 + 0.02, 0.08, 1.32), this.toon('#ffffff'));
-    band.position.y = CLAW.hubCy + 0.06;
+    inked(hub);
+    const capGeo = oval(new THREE.SphereGeometry(0.57, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2));
+    capGeo.scale(1, 0.38, 1);
+    const cap = new THREE.Mesh(capGeo, col);
+    cap.position.y = hub.position.y + 0.19;
+    cap.castShadow = true;
+    inked(cap);
+    const band = new THREE.Mesh(oval(new THREE.CylinderGeometry(0.6, 0.616, 0.07, 28)), white);
+    band.position.y = hub.position.y + 0.09;
     head.add(band);
+    const eye = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.03, 6, 14), metal);
+    eye.position.y = cap.position.y + 0.22;
+    head.add(eye);
     const lampMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), lampMat);
-    lamp.position.set(0, CLAW.hubCy - 0.04, 0.67);
+    lamp.position.set(0, hub.position.y - 0.05, 0.64);
     head.add(lamp);
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.12, 10), dark);
-    knob.position.y = CLAW.ropeOnClaw;
-    head.add(knob);
-    // four fingers: a pair in front of the piece, a pair behind it
-    const fingers = [];
-    const upperGeo = new THREE.BoxGeometry(0.12, 0.36, 0.16); upperGeo.translate(0, -0.18, 0);
-    const lowerGeo = new THREE.BoxGeometry(0.1, 0.32, 0.15); lowerGeo.translate(0, -0.16, 0);
-    for (const z of [FINGER_Z, -FINGER_Z]) {
-      for (const sx of [-1, 1]) {
-        const upper = new THREE.Group();
-        upper.position.set(sx * 0.34, CLAW.hubCy - CLAW.hubHalfH + 0.02, z);
-        const u = new THREE.Mesh(upperGeo, metal); u.castShadow = true;
-        const joint = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), col);
-        const lower = new THREE.Group();
-        lower.position.y = -0.36;
-        const l = new THREE.Mesh(lowerGeo, metal); l.castShadow = true;
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 8), dark);
-        tip.position.y = -0.37; tip.rotation.z = Math.PI;
-        lower.add(l, tip);
-        upper.add(u, joint, lower);
-        head.add(upper);
-        fingers.push({ upper, lower, sx });
-      }
+    // the spider plate tucked under it, that the prongs hinge on
+    const plate = new THREE.Mesh(oval(new THREE.CylinderGeometry(0.6, 0.5, 0.1, 28)), dark);
+    plate.position.y = bottom - 0.01;
+    inked(plate);
+    // three prongs: one in front of the piece, two behind it. Each is a bent wire that drops out from
+    // under the housing, bows out round the piece and hooks back in at a rubber tip, and swings on its
+    // hinge towards or away from the piece
+    const bend = [[0, 0], [0.1, -0.05], [0.22, -0.16], [0.29, -0.34], [0.28, -0.52], [0.2, -0.68], [0.08, -0.76], [0.04, -0.73]];
+    const wireGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bend.map(([u, y]) => new THREE.Vector3(u, y, 0))), 32, 0.055, 7, false);
+    const wireHull = this.outlines ? hullOf(wireGeo) : null;
+    const knuckleGeo = new THREE.SphereGeometry(0.09, 12, 8), tipGeo = new THREE.SphereGeometry(0.08, 12, 8);
+    const prongs = [];
+    for (const [px, pz] of [[0, 0.46], [-0.22, -0.46], [0.22, -0.46]]) {
+      // the way the prong opens: straight out towards (or away from) the camera, the back ones fanned a little
+      const dx = px * 1.5, dz = pz, d = Math.hypot(dx, dz);
+      const hinge = new THREE.Group();
+      hinge.position.set(px, bottom - 0.03, pz);
+      hinge.rotation.y = Math.atan2(-dz / d, dx / d);
+      const swing = new THREE.Group();
+      const wire = new THREE.Mesh(wireGeo, metal);
+      wire.castShadow = true;
+      const tip = new THREE.Mesh(tipGeo, col);
+      tip.position.set(bend[bend.length - 1][0], bend[bend.length - 1][1], 0);
+      swing.add(wire, tip);
+      if (wireHull) swing.add(new THREE.Mesh(wireHull, this.ink()));
+      hinge.add(new THREE.Mesh(knuckleGeo, dark), swing);
+      head.add(hinge);
+      prongs.push(swing);
     }
     // the aiming line straight down, and a target ring where it lands
     const aimMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false });
@@ -789,7 +812,7 @@ export class Renderer {
     ring.rotation.x = Math.PI / 2;
     ring.visible = false;
     this.scene.add(trolley, head, aim, ring);
-    return { trolley, head, hub, lamp, lampMat, fingers, aim, ring, wheels, open: 1, color };
+    return { trolley, head, hub, lamp, lampMat, prongs, aim, ring, wheels, open: 1, color };
   }
 
   disposeClaw(v) {
@@ -1001,13 +1024,12 @@ export class Renderer {
       const bp = claw.body.getPosition();
       v.head.position.set(bp.x, bp.y, 0);
       v.head.rotation.z = claw.body.getAngle();
-      // fingers: splayed open, pinching a piece, or shut tight
-      const target = claw.state === 'open' ? 1 : claw.state === 'holding' ? 0.35 : 0;
+      // prongs: splayed open, hanging straight down round a piece, or shut tight on nothing
+      const target = claw.state === 'open' ? 1 : claw.state === 'holding' ? HOLD_OPEN : 0;
       v.open = lerp(v.open, target, 1 - Math.exp(-dt * 14));
-      for (const f of v.fingers) {
-        f.upper.rotation.z = f.sx * lerp(0, 0.62, v.open);
-        f.lower.rotation.z = -f.sx * lerp(0.7, 0.35, v.open);
-      }
+      // (holding, the prongs lean out a touch so the hooked tips rest on the piece's front and back faces)
+      const swing = v.open >= HOLD_OPEN ? 0.06 + (v.open - HOLD_OPEN) / (1 - HOLD_OPEN) * 0.44 : 0.06 - (HOLD_OPEN - v.open) / HOLD_OPEN * 0.7;
+      for (const s of v.prongs) s.rotation.z = swing;
       // the lamp: green when holding, white when open, grey when shut on nothing; dim if the player is away
       const away = player && !player.connected;
       v.lampMat.color.set(away ? '#555555' : claw.flipUntil > sim.time ? (Math.sin(this.time * 14) > 0 ? '#c77dff' : '#ffffff') : claw.boosted ? (Math.sin(this.time * 20) > 0 ? '#ffd84a' : '#ffffff') : claw.state === 'holding' ? '#3dff7a' : claw.state === 'closed' ? '#9aa0b0' : '#ffffff');

@@ -59,7 +59,7 @@ Touch-screen computers and tablets ask when the game opens: **Show the game on t
 | Control | What it does |
 |---|---|
 | **The big pad** | Drag left or right (from anywhere on it) to run your claw along the top bar; it swings when you stop. Drag up to reel the rope in (lift), down to let it out (lower); heavy loads reel in slower. Diagonally does both. |
-| **GRAB** | Closes the claw on whatever is between its fingers. Tap again (**LET GO**) to drop it. |
+| **GRAB** | Closes the claw's three prongs on whatever is between them (they close from in front and behind, so any piece fits, however long). Tap again (**LET GO**) to drop it. |
 | **DROP ⤓** | Claw-machine style: lowers the claw on its own, then grabs what it lands on (or lets go of what it carries, gently). |
 | **⟲ ⟳ turn** | Spins what's on your shelf 45° (it's a turntable): the new piece waiting there, or any piece you put back down on it, together with everything glued to it. A turned piece waits there, held still, until a claw grabs it. Pieces can only be turned there, not in the claw: to turn one you're holding, put it down on your shelf. |
 | **0° button** | Sets which way up new pieces arrive (shown on the cards). |
