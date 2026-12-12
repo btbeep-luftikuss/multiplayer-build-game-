@@ -57,6 +57,50 @@ const kitInventory = (slot, players = 2, pool = null) => (pool || KITS[slot % KI
   return { id, n: m, max: m };
 });
 
+// VS: a random pile of pieces, a different mix every round. `total` pieces of 7 to 12 kinds (more with
+// more players), from every ordinary piece in the game (no magnets, meteors, cannonballs or power-ups).
+// At least four of the kinds are good to build with (blocks, bricks, planks, beams…), and there are more of
+// each of those; at most two kinds are awkward ones (balls, stars, spires), three of each at most.
+const PILE_STAPLE = new Set(['cube', 'brick', 'plank', 'shortbeam', 'beam', 'slab', 'crate', 'big', 'hex', 'raft', 'pallet']);
+const PILE_AWKWARD = new Set(['ball', 'star', 'spire']);
+const PILE_SKIP = new Set(['magN', 'magS', 'meteor', 'iron']);
+export const PILE_PIECES = Object.keys(PIECES).filter((id) => !PIECES[id].special && !PILE_SKIP.has(PIECES[id].mat));
+export const pileKind = (id) => (PILE_STAPLE.has(PIECES[id].shape) ? 'staple' : PILE_AWKWARD.has(PIECES[id].shape) ? 'awkward' : 'other');
+const PILE_PICK = { staple: 2, other: 2, awkward: 1 }, PILE_SHARE = { staple: 3, other: 2, awkward: 1 };
+export function randomPile(total, players, random = Math.random) {
+  const kinds = Math.max(7, Math.min(12, 5 + players));
+  const pick = (list) => list.splice(Math.floor(random() * list.length), 1)[0];
+  const staples = PILE_PIECES.filter((id) => pileKind(id) === 'staple'), rest = PILE_PIECES.filter((id) => pileKind(id) !== 'staple');
+  const chosen = [];
+  for (let i = 0; i < 4; i++) chosen.push(pick(staples));
+  // the rest at random (awkward ones half as likely), no more than two awkward kinds
+  let awkward = 0;
+  while (chosen.length < kinds) {
+    const bag = [...staples, ...rest].filter((id) => pileKind(id) !== 'awkward' || awkward < 2);
+    const sum = bag.reduce((t, id) => t + PILE_PICK[pileKind(id)], 0);
+    let r = random() * sum, id = bag[bag.length - 1];
+    for (const c of bag) { r -= PILE_PICK[pileKind(c)]; if (r <= 0) { id = c; break; } }
+    chosen.push(id);
+    if (pileKind(id) === 'awkward') awkward++;
+    for (const list of [staples, rest]) { const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); }
+  }
+  // one of each, then the rest handed out at random, building pieces three times as likely as awkward ones
+  // and others twice (up to a cap for each kind, that grows with the pile)
+  const grow = Math.max(1, total / (kinds * 5));
+  const cap = { staple: Math.round(10 * grow), other: Math.round(6 * grow), awkward: 3 };
+  const count = new Map(chosen.map((id) => [id, 1]));
+  for (let left = total - chosen.length; left > 0; left--) {
+    const open = chosen.filter((id) => count.get(id) < cap[pileKind(id)]);
+    if (!open.length) break;
+    const sum = open.reduce((t, id) => t + PILE_SHARE[pileKind(id)], 0);
+    let r = random() * sum, id = open[open.length - 1];
+    for (const c of open) { r -= PILE_SHARE[pileKind(c)]; if (r <= 0) { id = c; break; } }
+    count.set(id, count.get(id) + 1);
+  }
+  // listed in the game's own order of pieces (wood, then stone, metal…)
+  return PILE_PIECES.filter((id) => count.has(id)).map((id) => ({ id, n: count.get(id), max: count.get(id) }));
+}
+
 // Levels mode progress (kept by the TV): which levels are unlocked, done, and the best team times
 export function cleanProgress(p) {
   const out = { unlocked: 1, levels: {}, remix: { wins: 0, best: null } };
@@ -304,11 +348,17 @@ export class Game {
 
   teamOf(p) { const seat = p && this.sim.vs?.seats.get(p.slot); return seat ? seat.team : -1; }
 
-  // everyone's kits in one pile: whoever takes a piece first has it
-  refreshPool() {
-    const counts = new Map();
-    for (const p of this.presentPlayers()) for (const [id, n] of KITS[p.slot % KITS.length].items) counts.set(id, (counts.get(id) || 0) + n);
-    this.pool = [...counts].map(([id, n]) => ({ id, n, max: n }));
+  // one random pile for everyone (see randomPile), as many pieces as everyone's kits put together: whoever
+  // takes a piece first has it. A new mix for every round; with `keep`, the same one (filled up again) as
+  // long as the same players are playing, so the round uses the pile the lobby showed
+  refreshPool(keep = false) {
+    const list = this.presentPlayers(), key = list.map((p) => p.slot).join(',');
+    if (keep && this.pool && this.poolKey === key) for (const it of this.pool) it.n = it.max;
+    else {
+      const total = list.reduce((t, p) => t + KITS[p.slot % KITS.length].items.reduce((u, [, n]) => u + n, 0), 0);
+      this.pool = randomPile(Math.max(20, total), list.length, this.random);
+      this.poolKey = key;
+    }
     for (const p of this.players.values()) { p.inv = this.pool; p.invVersion++; }
   }
 
@@ -374,7 +424,7 @@ export class Game {
       const same = have && have.teams === want.teams && have.size === want.size && have.seats.size === want.seats.size
         && [...want.seats].every(([slot, st]) => { const o = have.seats.get(slot); return o && o.team === st.team && o.idx === st.idx; });
       if (!same || h !== this.sim.finishHeight) this.newSim();
-      this.refreshPool(); // (with someone's kit more, or less)
+      this.refreshPool(true); // (a new one when someone comes or goes)
       return;
     }
     const maxLevel = Math.max(0, ...[...this.players.values()].filter((p) => p.present).map((p) => Math.floor(p.slot / 2)));
@@ -403,7 +453,7 @@ export class Game {
     this.round++;
     this.newSim();
     this.cannon = null;
-    if (this.mode === 'vs') this.refreshPool();
+    if (this.mode === 'vs') this.refreshPool(this.phase === 'lobby'); // (from the lobby: the pile it showed)
     this.teamPower = this.mode === 'vs' ? Array.from({ length: this.sim.vs.teams }, () => []) : null;
     for (const p of this.players.values()) {
       p.inv = this.kitFor(p);

@@ -1,6 +1,7 @@
 // VS mode, run in Node: `npm test`. Teams, the walls between them, the shared pile of pieces, each team's
 // tower, and the cannon round.
-import { Game, vsPlayable } from '../src/sim/game.js';
+import { Game, vsPlayable, randomPile, pileKind, PILE_PIECES } from '../src/sim/game.js';
+import { PIECES, KITS } from '../src/shared/pieces.js';
 import { STEP, CANNON, GRAVITY } from '../src/sim/sim.js';
 
 let failures = 0;
@@ -61,16 +62,35 @@ console.log('The walls');
   ok(cube.body.getPosition().x < wall.x, 'a piece thrown at the wall bounces back: it can\'t get into the other team\'s section');
 }
 
-console.log('One shared pile');
+console.log('One shared pile, of random pieces');
 {
   const g = vsGame(2);
   const [a, b] = [g.players.get('p0'), g.players.get('p1')];
   ok(a.inv === b.inv && a.inv === g.pool, 'everyone has the same pile');
-  const kinds = new Set(g.pool.map((it) => it.id));
-  ok(kinds.has('wood-cube') && kinds.has('stone-brick'), 'with everyone\'s kits in it (Lumberyard and Quarry)');
+  const sum = (pile) => pile.reduce((t, it) => t + it.n, 0);
+  const kitTotal = [0, 1].reduce((t, s) => t + KITS[s].items.reduce((u, [, n]) => u + n, 0), 0);
+  ok(sum(g.pool) === kitTotal, `as many pieces as two kits (${sum(g.pool)})`);
+  ok(g.pool.every((it) => PILE_PIECES.includes(it.id) && !PIECES[it.id].special && !PIECES[it.id].pole), 'all ordinary pieces: no power-ups, magnets, meteors or cannonballs');
+  // a different mix every time (checked over many piles, from 2 to 6 players)
+  let fine = true, mixes = new Set(), staples = 1;
+  for (let k = 0; k < 300; k++) {
+    const players = [2, 3, 4, 6][k % 4], total = 20 * players + (k % 7);
+    const pile = randomPile(total, players);
+    const kinds = pile.map((it) => pileKind(it.id));
+    if (sum(pile) !== total || pile.length < 7 || pile.length > 12 || kinds.filter((x) => x === 'staple').length < 4
+      || kinds.filter((x) => x === 'awkward').length > 2 || pile.some((it) => pileKind(it.id) === 'awkward' && it.n > 3)) fine = false;
+    staples = Math.min(staples, pile.filter((it) => pileKind(it.id) === 'staple').reduce((t, it) => t + it.n, 0) / total);
+    mixes.add(pile.map((it) => it.id).join());
+  }
+  ok(fine, 'every pile has all its pieces, 7 to 12 kinds, at least 4 of them good building pieces and at most 2 awkward ones (3 each at most)');
+  ok(staples > 0.3, `  and building pieces are always at least a third of it (${Math.round(staples * 100)}% at the least)`);
+  ok(mixes.size > 290, `piles come out different (${mixes.size} different mixes in 300)`);
+  const lobby = JSON.stringify(g.pool);
+  ok(g.setSetting('difficulty', 'hard') && JSON.stringify(g.pool) === lobby, 'the lobby keeps its pile when a setting changes');
   g.startRound();
+  ok(JSON.stringify(g.pool) === lobby, '  and the round uses the pile the lobby showed');
   run(g, 3.2);
-  const i = g.pool.findIndex((it) => it.id === 'wood-cube');
+  const i = 0, id = g.pool[i].id;
   const n = g.pool[i].n, vb = b.invVersion;
   ok(g.spawn('p0', i, 0) && g.pool[i].n === n - 1, 'a piece taken by one team is gone from the pile');
   ok(b.invVersion > vb, '  and the other team\'s phones hear about it');
@@ -79,17 +99,23 @@ console.log('One shared pile');
   for (const p of g.sim.pieces) g.sim.removePiece(p, 'tidy');
   ok(!g.spawn('p1', i, 0), 'when the pile runs out of something, nobody can take it');
   g.drainEvents();
-  const lost = g.sim.createPiece('wood-cube', 0, 0, -20);
+  const lost = g.sim.createPiece(id, 0, 0, -20);
   run(g, 0.2);
   ok(g.pool[i].n === 1, 'a piece that falls off the world goes back in the pile');
   void lost;
+  // the next round: a new pile
+  g.finishRound();
+  const before = JSON.stringify(g.pool.map((it) => it.id));
+  g.startRound();
+  ok(JSON.stringify(g.pool.map((it) => it.id)) !== before && sum(g.pool) === kitTotal, 'the next round has a new mix (just as many pieces)');
+  ok(a.inv === g.pool && b.inv === g.pool, '  on everyone\'s phones');
 }
 
 console.log('A wait between pieces');
 {
   const g = vsGame(2);
   const clear = () => { for (const p of [...g.sim.pieces]) g.sim.removePiece(p, 'tidy'); };
-  const i = g.pool.findIndex((it) => it.id === 'wood-cube');
+  const i = 0;
   ok(g.spawn('p0', i, 0) && (clear(), g.spawn('p0', i, 0)), 'in the lobby pieces are free, with no wait');
   clear();
   g.startRound();

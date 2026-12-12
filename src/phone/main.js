@@ -139,7 +139,7 @@ function onMessage(m) {
       $('#pad .nm').textContent = m.name;
       connState = 'open';
       renderOverlay();
-      toast(m.vs ? `You're the ${m.colorName} claw! In VS everyone shares one pile of pieces` : `You're the ${m.colorName} claw! ${m.icon} ${m.kit} kit`);
+      toast(m.vs ? `You're the ${m.colorName} claw! In VS everyone shares one pile of random pieces` : `You're the ${m.colorName} claw! ${m.icon} ${m.kit} kit`);
       break;
     case 'full': connState = 'full'; renderOverlay(); break;
     case 'st': onStatus(m); break;
@@ -498,7 +498,7 @@ function renderOverlay() {
   else if (settingsOpen && st?.ld && cfg) {
     const mode = lvInfo?.mode || 'free';
     html = `<h2>Game mode</h2><div class="setting"><div class="opts"><button class="${mode === 'free' ? 'sel' : ''}" data-mode="free">Free Play</button><button class="${mode === 'levels' ? 'sel' : ''}" data-mode="levels">Levels</button><button class="${mode === 'vs' ? 'sel' : ''}" data-mode="vs">VS</button></div></div>`;
-    if (mode === 'vs') html += '<p class="small">Teams build side by side from one shared pile of pieces, one piece every 5 seconds each; every team gets the same power-ups, for that team only. The taller tower wins. 2, 3, 4 or 6 players.</p>';
+    if (mode === 'vs') html += '<p class="small">Teams build side by side from one shared pile of random pieces (a new mix every round), one piece every 5 seconds each; every team gets the same power-ups, for that team only. The taller tower wins. 2, 3, 4 or 6 players.</p>';
     if (mode === 'levels' && lvInfo) {
       html += '<div class="levels">' + lvInfo.list.map((l) => {
         const locked = l.id > lvInfo.unlocked;
@@ -537,7 +537,7 @@ function renderOverlay() {
       `<label class="rename">Name <input maxlength="12" value="${esc(me?.name || '')}"><button data-act="rename">Save</button></label>` +
       (st?.ld && (st.ph === 'play' || st.ph === 'countdown' || st.ph === 'hold') ? `<button data-act="restart">Restart the round</button>` : '') +
       `<button data-act="fullscreen">Full screen</button><button data-act="code">Leave the game</button><button class="big" data-act="close">Back</button>` +
-      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn the new piece on your shelf, before you pick it up (once picked up, it can't be turned again, not even put back on the shelf). Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of pieces shared with the other team (what they take, you can't). You get one piece every 5 seconds. Power-ups tagged TEAM are your team's alone (the other team gets the same ones). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece holding a tower up!</div>`;
+      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn the new piece on your shelf, before you pick it up (once picked up, it can't be turned again, not even put back on the shelf). Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of random pieces shared with the other team, a new mix every round (what they take, you can't). You get one piece every 5 seconds. Power-ups tagged TEAM are your team's alone (the other team gets the same ones). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece holding a tower up!</div>`;
   }
   o.innerHTML = html;
   o.classList.toggle('show', !!html);

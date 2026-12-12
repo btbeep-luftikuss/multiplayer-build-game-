@@ -81,7 +81,7 @@ export class Hud {
         </div>
         <div class="tabs"><button data-mode="free">Free Play</button><button data-mode="levels">Levels</button><button data-mode="vs">VS</button></div>
         <div class="vs-box">
-          <p class="small">Teams build side by side, a wall between them, from <b>one shared pile of pieces</b>: whatever one team takes, the other can't, and everyone waits 5 seconds between pieces. Every team gets the same power-ups, for that team only. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers (two each in a one-on-one).</p>
+          <p class="small">Teams build side by side, a wall between them, from <b>one shared pile of random pieces</b> (a new mix every round): whatever one team takes, the other can't, and everyone waits 5 seconds between pieces. Every team gets the same power-ups, for that team only. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers (two each in a one-on-one).</p>
           <div class="teams"></div>
         </div>
         <div class="levels-box">
