@@ -15,7 +15,7 @@ The **TV** (any big screen with a web browser, such as a laptop plugged into the
 
 ### Levels mode
 
-Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play** to **Levels**: twenty handcrafted challenges, each with its own time limit, height goal, pieces and mechanics. Beat a level to unlock the next. The level select shows which levels are done and the team's best time for each; progress is saved on the TV.
+Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play** to **Levels**: twenty-one handcrafted challenges, each with its own time limit, height goal, pieces and mechanics. Beat a level to unlock the next. The level select shows which levels are done and the team's best time for each; progress is saved on the TV.
 
 **Record builds**: the TV keeps the tower that beat each level fastest, exactly as it stood at the end, with who built it. Open the gallery with **🏆 Record builds** under the level select (or from the leader's phone, in the ⚙ Levels list): it's one long street where every level has its own plot, with its record tower standing on it (or a board and barriers while it's still empty), in front of the game's hills and skyline. Scroll or drag along it, click a plot or a number in the map along the bottom, or step from plot to plot with ◀ ▶ (on the phone, or the arrow keys). A faster win replaces the tower kept. Like progress, the records are saved on the TV.
 
@@ -41,6 +41,7 @@ Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play*
 | 18 | Lights Out | Night: claws carry lamps, glow blocks light up the tower, and lightning flashes now and then |
 | 19 | Mixed-Up Claws | Every so often someone's controls flip (left is right, sometimes up is down) for nine seconds; their phone shows it |
 | 20 | Grand Finale | Night, earthquakes, meteors and mixed-up controls all at once |
+| 21 | Odd Shapes | No cubes, bricks or planks: only awkward pieces (cups, logs, balls, stars, cones, wedges, roofs, pyramids, ramps). Stack the cups, turn roofs upside down into trays, pair up wedges |
 
 Every level has its own set of pieces, with shapes you won't find elsewhere: pyramids and crosses against the wind, wide boards for the jelly, grippy cups and stairs for the rocking base, magnetic posts and plates, tall pillars to chase the moving line, glass hexes for the shaky claws, grip mats for the ice, Levellers for the hill, barrels and pallets on the conveyor, big blocks against the quakes, steel roofs against the meteors, 5 m bridge beams for the chasm and glowing blocks for the night.
 
@@ -131,4 +132,4 @@ To try it on one computer without phones, open `http://localhost:8080/?local` (t
 - `src/phone/`: the controller.
 - `src/net/net.js`: [PeerJS](https://peerjs.com/) rooms (the TV hosts, phones connect), plus a same-computer mode for testing.
 - `src/shared/pieces.js`: all the pieces, materials and kits.
-- `src/shared/levels.js`: the twenty levels and the remix: time, height, pieces and mechanics.
+- `src/shared/levels.js`: the twenty-one levels and the remix: time, height, pieces and mechanics.

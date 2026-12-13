@@ -396,7 +396,7 @@ export class Game {
   levelsInfo() {
     return {
       mode: this.mode, level: this.levelId, unlocked: this.progress.unlocked, remix: this.remixUnlocked, remixWins: this.progress.remix.wins,
-      list: LEVELS.map((l) => ({ id: l.id, name: l.name, icon: l.icon, done: !!this.progress.levels[l.id]?.done, best: this.progress.levels[l.id]?.best ?? null })),
+      list: LEVELS.map((l) => ({ id: l.id, name: l.name, done: !!this.progress.levels[l.id]?.done, best: this.progress.levels[l.id]?.best ?? null })),
     };
   }
 
@@ -859,13 +859,13 @@ export class Game {
   // a level won or lost: record it, unlock the next
   levelResult(success) {
     const r = this.result, id = this.levelId, time = Math.round(this.elapsed);
-    r.level = { id, name: this.level.name, icon: this.level.icon, time };
+    r.level = { id, name: this.level.name, time };
     if (!success) return;
     const pr = this.progress;
     // the tower that did it, for the gallery of record builds (the TV keeps the fastest one of each level)
     const builders = r.players.filter((p) => p.placed > 0);
     const build = {
-      ...this.sim.snapshot(), time, name: this.level.name, icon: this.level.icon, date: Date.now(),
+      ...this.sim.snapshot(), time, name: this.level.name, date: Date.now(),
       players: (builders.length ? builders : r.players).map((p) => ({ name: p.name, color: p.color })),
     };
     if (id === 'remix') {
@@ -960,6 +960,6 @@ export class Game {
     if (!p) return null;
     const lv = this.level;
     const vs = this.mode === 'vs';
-    return { t: 'inv', v: p.invVersion, kit: vs ? 'Shared pile' : lv ? lv.name : p.kit.name, icon: vs ? '🤝' : lv ? lv.icon : p.kit.icon, items: this.invList(p).map((it) => ({ id: it.id, n: it.n, sp: !!it.special, ...(vs && it.special ? { tm: 1 } : {}) })) };
+    return { t: 'inv', v: p.invVersion, kit: vs ? 'Shared pile' : lv ? lv.name : p.kit.name, icon: vs || lv ? '' : p.kit.icon, items: this.invList(p).map((it) => ({ id: it.id, n: it.n, sp: !!it.special, ...(vs && it.special ? { tm: 1 } : {}) })) };
   }
 }

@@ -4,6 +4,7 @@ import qrcode from 'qrcode-generator';
 import { PIECES } from '../shared/pieces.js';
 import { SETTING_CHOICES, vsPlayable, teamInfo } from '../sim/game.js';
 import { LEVELS, REMIX, MOD_INFO, levelHeight } from '../shared/levels.js';
+import { levelArt, modIcon, lockIcon } from '../shared/art.js';
 import { LAYOUT } from '../sim/sim.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -57,8 +58,8 @@ export class Hud {
         <div id="cannon-bar"></div>
         <div id="level-chip"><b class="name"></b><span class="mods"></span></div>
         <div id="level-intro"></div>
-        <div id="zone-label">🪐 LOW GRAVITY</div>
-        <div id="gap-label">🌉 ONLY WHAT'S OVER THE GAP COUNTS</div>
+        <div id="zone-label">${modIcon('gravity')} LOW GRAVITY</div>
+        <div id="gap-label">${modIcon('bridge')} ONLY WHAT'S OVER THE GAP COUNTS</div>
         <div id="smash-bar"></div>
         <div id="tags"></div>
         <div id="pops"></div>
@@ -254,25 +255,25 @@ export class Hud {
     const chip = $('#level-chip', this.root);
     chip.classList.toggle('show', !!lv && !inLobby && phase !== 'result');
     if (lv && !inLobby) {
-      const title = `${game.levelId === 'remix' ? '🎲 Remix' : 'Level ' + game.levelId}: ${lv.name}`;
-      if (chip._title !== title) { $('.name', chip).textContent = title; chip._title = title; }
+      const title = game.levelId === 'remix' ? lv.name : `Level ${game.levelId}: ${lv.name}`;
+      if (chip._title !== title) { $('.name', chip).innerHTML = levelArt(game.levelId) + esc(title); chip._title = title; }
       const bits = [];
       for (const k of Object.keys(lv.mods)) {
         if (k === 'wind') {
           const w = sim.wind, n = Math.min(3, Math.round(Math.abs(w) / sim.mods.wind.max * 3));
-          bits.push(`🌬️ ${w < -0.05 ? '◀'.repeat(Math.max(1, n)) : w > 0.05 ? '▶'.repeat(Math.max(1, n)) : '·'}`);
+          bits.push(`${modIcon('wind')} ${w < -0.05 ? '◀'.repeat(Math.max(1, n)) : w > 0.05 ? '▶'.repeat(Math.max(1, n)) : '·'}`);
         } else if (k === 'conveyor') {
           const b = sim.belt, n = Math.min(3, Math.round(Math.abs(b) / sim.mods.conveyor.speed * 3));
-          bits.push(`🏭 Belt ${b < -0.05 ? '◀'.repeat(Math.max(1, n)) : b > 0.05 ? '▶'.repeat(Math.max(1, n)) : '·'}`);
+          bits.push(`${modIcon('conveyor')} Belt ${b < -0.05 ? '◀'.repeat(Math.max(1, n)) : b > 0.05 ? '▶'.repeat(Math.max(1, n)) : '·'}`);
         } else if (k === 'quake') {
-          bits.push(sim.quaking ? '🫨 QUAKE!' : sim.quake.warned ? '⚠️ Quake coming!' : '🫨 Earthquakes');
+          bits.push(sim.quaking ? `${modIcon('quake')} QUAKE!` : sim.quake.warned ? `${modIcon('warn')} Quake coming!` : `${modIcon('quake')} Earthquakes`);
         } else if (k === 'twin' && sim.tower.sides) {
-          bits.push(`🏙️ Left ${sim.tower.sides[0].h.toFixed(1)} m · Right ${sim.tower.sides[1].h.toFixed(1)} m`);
+          bits.push(`${modIcon('twin')} Left ${sim.tower.sides[0].h.toFixed(1)} m · Right ${sim.tower.sides[1].h.toFixed(1)} m`);
         } else if (k === 'fragile' && lv.mods.unstable) {
           continue;
-        } else bits.push(`${MOD_INFO[k].icon} ${MOD_INFO[k].label}`);
+        } else bits.push(`${modIcon(k)} ${esc(MOD_INFO[k].label)}`);
       }
-      const modsHtml = bits.map((b) => `<span>${esc(b)}</span>`).join('');
+      const modsHtml = bits.map((b) => `<span>${b}</span>`).join('');
       if (chip._mods !== modsHtml) { $('.mods', chip).innerHTML = modsHtml; chip._mods = modsHtml; }
     }
     const intro = $('#level-intro', this.root);
@@ -280,7 +281,7 @@ export class Hud {
     intro.classList.toggle('show', showIntro);
     if (showIntro && intro._lv !== lv) {
       intro._lv = lv;
-      intro.innerHTML = `<div class="t">${lv.icon} ${game.levelId === 'remix' ? 'Endless Remix' : 'Level ' + game.levelId}: ${esc(lv.name)}</div><div>${esc(lv.blurb)}</div><div class="goal">Reach <b>${sim.finishHeight.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b>${Object.keys(lv.mods).length ? ' · ' + Object.keys(lv.mods).map((k) => MOD_INFO[k].icon + ' ' + MOD_INFO[k].label).join(' · ') : ''}</div>`;
+      intro.innerHTML = `<div class="t">${levelArt(game.levelId)}<span>${game.levelId === 'remix' ? esc(lv.name) : `Level ${game.levelId}: ${esc(lv.name)}`}</span></div><div>${esc(lv.blurb)}</div><div class="goal">Reach <b>${sim.finishHeight.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b>${Object.keys(lv.mods).length ? ' · ' + Object.keys(lv.mods).map((k) => `${modIcon(k)} ${esc(MOD_INFO[k].label)}`).join(' · ') : ''}</div>`;
     }
     const gl = $('#gap-label', this.root);
     gl.classList.toggle('show', !!sim.mods.bridge && phase !== 'result');
@@ -414,7 +415,7 @@ export class Hud {
     grid.innerHTML = '';
     const card = (id, def, locked, done, best) => {
       const b = el('button', 'lv' + (locked ? ' locked' : '') + (done ? ' done' : '') + (game.levelId === id ? ' sel' : ''));
-      b.innerHTML = `<span class="num">${id === 'remix' ? '🎲' : id}</span><span class="ic">${locked ? '🔒' : def.icon}</span>${done ? `<span class="tick">✓ ${best !== null ? fmtTime(best) : ''}</span>` : ''}`;
+      b.innerHTML = `${levelArt(id)}<span class="num">${id === 'remix' ? 'R' : id}</span>${locked ? lockIcon() : ''}${done ? `<span class="tick">✓ ${best !== null ? fmtTime(best) : ''}</span>` : ''}`;
       b.title = def.name;
       if (!locked) b.onclick = () => this.actions.level(id);
       grid.appendChild(b);
@@ -428,10 +429,10 @@ export class Hud {
     $('.gallery-btn', this.lobby).textContent = `🏆 Record builds${kept ? ` (${kept})` : ''}`;
     const lv = game.level;
     const pr = game.levelId === 'remix' ? null : game.progress.levels[game.levelId];
-    $('.level-info', this.lobby).innerHTML = `<div class="t">${lv.icon} ${game.levelId === 'remix' ? `Endless Remix <span class="small">(${game.progress.remix.wins} won)</span>` : `Level ${game.levelId}: ${esc(lv.name)}`}</div>` +
+    $('.level-info', this.lobby).innerHTML = `<div class="t">${levelArt(game.levelId)}<span>${game.levelId === 'remix' ? `Endless Remix <span class="small">(${game.progress.remix.wins} won)</span>` : `Level ${game.levelId}: ${esc(lv.name)}`}</span></div>` +
       `<div class="small">${esc(lv.blurb)}</div>` +
       `<div class="goal">Reach <b>${levelHeight(lv, game.activeCount).toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b>${pr?.best != null ? ` · best ${fmtTime(pr.best)}` : ''}</div>` +
-      `<div class="mods">${Object.keys(lv.mods).map((k) => `<span>${MOD_INFO[k].icon} ${MOD_INFO[k].label}</span>`).join('') || '<span>🧱 Just building</span>'}</div>`;
+      `<div class="mods">${Object.keys(lv.mods).map((k) => `<span>${modIcon(k)} ${esc(MOD_INFO[k].label)}</span>`).join('') || `<span>${modIcon('build')} Just building</span>`}</div>`;
   }
 
   showResult(res) {
@@ -441,7 +442,7 @@ export class Hud {
     R.classList.toggle('win', res.success);
     const lvl = res.level;
     $('.verdict', R).innerHTML = lvl ? (res.success ? 'LEVEL COMPLETE!' : 'LEVEL FAILED') : res.success ? 'THE TOWER STANDS!' : res.height < 0.5 ? 'NO TOWER…' : 'NOT TALL ENOUGH';
-    $('.level-line', R).innerHTML = !lvl ? '' : `${lvl.icon} ${lvl.id === 'remix' ? 'Endless Remix' : 'Level ' + lvl.id}: ${esc(lvl.name)}` +
+    $('.level-line', R).innerHTML = !lvl ? '' : `${levelArt(lvl.id)} ${lvl.id === 'remix' ? esc(lvl.name) : `Level ${lvl.id}: ${esc(lvl.name)}`}` +
       (res.success ? ` · in <b>${fmtTime(lvl.time)}</b>${res.newBest ? ' <span class="best">New best!</span>' : ''}` : '') +
       (res.success && this.gallery?.saved(res) ? '<div class="saved">📸 This tower is now in the record builds gallery</div>' : '') +
       (res.unlocked ? `<div class="unlock">🔓 ${res.unlocked === 'remix' ? 'Endless Remix' : 'Level ' + res.unlocked}${res.remixOpen ? ' and the Endless Remix' : ''} unlocked!</div>` : '') +

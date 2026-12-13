@@ -5,6 +5,7 @@
 // by a renderer of its own, only when the view moves. Scroll, drag, click a plot, or step with ◀ ▶.
 import * as THREE from 'three';
 import { LEVELS, REMIX, MOD_INFO } from '../shared/levels.js';
+import { levelArt, modIcon, lockIcon, svgUrl } from '../shared/art.js';
 import * as TX from './textures.js';
 import { extrude } from './render.js';
 import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
@@ -49,19 +50,23 @@ function clipX(pts, a, b) {
 }
 
 // a little board on an empty plot: the level's number and icon
-function plotSign(id, icon, line, bg) {
+// (the level's picture is drawn on once it has loaded: `drawn` is told then, to show it)
+function plotSign(id, line, bg, drawn) {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 160;
   const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, 256, 160);
   g.strokeStyle = INK; g.lineWidth = 10; g.strokeRect(5, 5, 246, 150);
   g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '800 64px "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
-  g.fillText(`${id === 'remix' ? '' : id} ${icon}`, 128, 66);
-  g.font = '800 26px "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
+  const font = '"Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
+  if (id !== 'remix') { g.font = `800 64px ${font}`; g.fillText(String(id), 82, 68); }
+  g.font = `800 26px ${font}`;
   g.fillText(line, 128, 126, 230);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  const img = new Image();
+  img.onload = () => { g.drawImage(img, id === 'remix' ? 98 : 124, 18, 84, 84); t.needsUpdate = true; drawn(); };
+  img.src = svgUrl(levelArt(id));
   return t;
 }
 
@@ -299,17 +304,17 @@ export class Gallery {
       l.chip.classList.toggle('sel', l === lot);
     }
     const info = this.panel.querySelector('.foot .info');
-    const head = `<span class="ic">${def.icon}</span><span class="t"><span class="lvl">${title(id)}</span> ${esc(def.name)}</span>`;
+    const head = `<span class="ic">${levelArt(id)}</span><span class="t"><span class="lvl">${title(id)}</span> ${esc(def.name)}</span>`;
     if (rec) {
       const date = rec.date ? new Date(rec.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-      const mods = rec.mods.map((k) => `<span class="mod">${MOD_INFO[k].icon} ${MOD_INFO[k].label}</span>`).join('');
+      const mods = rec.mods.map((k) => `<span class="mod">${modIcon(k)} ${MOD_INFO[k].label}</span>`).join('');
       info.innerHTML = `<div class="row">${head}<span class="time">⏱ ${fmtTime(rec.time)}</span></div>` +
         `<div class="row small"><span>📏 ${m1(rec.height)} m tall</span><span>🧱 ${rec.pieces.length} piece${rec.pieces.length === 1 ? '' : 's'}</span>` +
         (rec.players.length ? `<span class="who">${rec.players.map((p) => `<span style="--c:${p.color}"><i></i>${esc(p.name)}</span>`).join('')}</span>` : '') +
         (date ? `<span class="date">${esc(date)}</span>` : '') + '</div>' +
         (id === 'remix' && mods ? `<div class="row small mods">${mods}</div>` : '');
     } else {
-      const why = lot.state === 'locked' ? `🔒 Locked: ${id === 'remix' ? 'beat Level 10' : `beat Level ${Number(id) - 1}`} first`
+      const why = lot.state === 'locked' ? `${lockIcon()} Locked: ${id === 'remix' ? 'beat Level 10' : `beat Level ${Number(id) - 1}`} first`
         : lot.best !== null ? `Beaten in ${fmtTime(lot.best)} before the gallery: win it again and its tower will stand here`
           : 'Not beaten yet: win it and its tower will stand here';
       info.innerHTML = `<div class="row">${head}</div><div class="row small"><span>${why}</span></div>`;
@@ -388,9 +393,9 @@ export class Gallery {
       lot.anchor = new THREE.Vector3(off + built.tagX, built.tagY, 0);
       if (rec) city.maxTop = Math.max(city.maxTop, built.tagY);
       // its name tag, and its button in the map along the bottom
-      lot.tag = el('div', 'gtag ' + lot.state, `<b>${id === 'remix' ? '🎲' : id}</b> ${esc(def.name)}${rec ? `<span class="t">⏱ ${fmtTime(rec.time)}</span>` : lot.state === 'locked' ? ' 🔒' : ''}`);
+      lot.tag = el('div', 'gtag ' + lot.state, `${id === 'remix' ? levelArt(id) : `<b>${id}</b>`} ${esc(def.name)}${rec ? `<span class="t">⏱ ${fmtTime(rec.time)}</span>` : lot.state === 'locked' ? ` ${lockIcon()}` : ''}`);
       this.tagBox.appendChild(lot.tag);
-      lot.chip = el('button', 'chip ' + lot.state, id === 'remix' ? '🎲' : id);
+      lot.chip = el('button', 'chip ' + lot.state, id === 'remix' ? levelArt(id) : id);
       lot.chip.dataset.lot = String(city.lots.length);
       lot.chip.title = def.name;
       map.appendChild(lot.chip);
@@ -458,7 +463,7 @@ export class Gallery {
   emptyPlot(group, lot) {
     const R = this.r, a = -EMPTY_W / 2, b = EMPTY_W / 2, locked = lot.state === 'locked';
     this.ground(group, a, b, false, 0);
-    const tex = plotSign(lot.id, lot.def.icon, locked ? 'locked' : 'not built yet', locked ? '#d9d6e3' : '#fff4d6');
+    const tex = plotSign(lot.id, locked ? 'locked' : 'not built yet', locked ? '#d9d6e3' : '#fff4d6', () => { this.dirty = true; });
     this.city.ownTex.push(tex);
     const board = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.62, 0.12), [R.toon('#a0612e'), R.toon('#a0612e'), R.toon('#a0612e'), R.toon('#a0612e'), new THREE.MeshBasicMaterial({ map: tex }), R.toon('#a0612e')]);
     board.position.set(0, 2.1, -0.6);

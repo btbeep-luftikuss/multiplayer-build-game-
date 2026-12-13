@@ -1,7 +1,8 @@
 // Levels 11-20: every new mechanic does what it should, and every level can be won. `npm test`
 import { Sim, STEP } from '../src/sim/sim.js';
 import { Game } from '../src/sim/game.js';
-import { LEVELS, REMIX_AFTER, remixLevel } from '../src/shared/levels.js';
+import { LEVELS, REMIX_AFTER, remixLevel, MOD_INFO } from '../src/shared/levels.js';
+import { PIECES } from '../src/shared/pieces.js';
 
 let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
@@ -11,8 +12,8 @@ const mods = (id) => LEVELS.find((l) => l.id === id).mods;
 const stackUp = (sim, types, x = 0, settle = 1.2) => { for (const t of types) { sim.createPiece(t, 0, x, sim.padTop + sim.tower.height + 0.9, 0); run(sim, settle); } return sim.tower.height; };
 const allDone = (upTo) => ({ levels: Object.fromEntries(LEVELS.filter((l) => l.id <= upTo).map((l) => [l.id, { done: true, best: 60 }])) });
 
-ok(LEVELS.length === 20 && LEVELS.every((l, i) => l.id === i + 1), 'there are twenty levels, numbered 1 to 20');
-ok(new Set(LEVELS.map((l) => JSON.stringify(l.pool.map(([id]) => id).sort()))).size === 20, 'each has its own set of pieces');
+ok(LEVELS.length === 21 && LEVELS.every((l, i) => l.id === i + 1), 'there are twenty-one levels, numbered 1 to 21');
+ok(new Set(LEVELS.map((l) => JSON.stringify(l.pool.map(([id]) => id).sort()))).size === 21, 'each has its own set of pieces');
 
 console.log('Level 11, Frozen Lake: slippery');
 {
@@ -190,7 +191,7 @@ console.log('Level 19, Mixed-Up Claws');
 }
 
 console.log('Every new level can be won');
-for (let id = 11; id <= 20; id++) {
+for (let id = 11; id <= 21; id++) {
   const g = new Game({ progress: { unlocked: id, ...allDone(id - 1) } });
   g.addPlayer('a', 'A'); g.addPlayer('b', 'B');
   ok(g.setLevel(id), `Level ${id} can be picked once Level ${id - 1} is beaten`);
@@ -209,7 +210,26 @@ for (let id = 11; id <= 20; id++) {
   } else tall(0);
   run(g, 14, () => g.phase !== 'result');
   const r = g.result;
-  ok(r && r.success && r.level.id === id && (id < 20 ? r.next === id + 1 : r.allDone && r.next === 'remix'), `Level ${id} won with a ${s.tower.height.toFixed(1)} m tower (goal ${goal} m)${id === 20 ? ': every level beaten, on to the Remix' : ''}`);
+  ok(r && r.success && r.level.id === id && (id < 21 ? r.next === id + 1 : r.allDone && r.next === 'remix'), `Level ${id} won with a ${s.tower.height.toFixed(1)} m tower (goal ${goal} m)${id === 21 ? ': every level beaten, on to the Remix' : ''}`);
+}
+
+console.log('Level 21, Odd Shapes: only awkward pieces');
+{
+  const lv = LEVELS.find((l) => l.id === 21);
+  const easy = ['cube', 'brick', 'plank', 'shortbeam', 'beam', 'longbeam', 'slab', 'crate', 'big', 'hex', 'raft', 'pallet', 'post', 'tall', 'barrel', 'shim'];
+  ok(lv.pool.every(([id]) => !easy.includes(PIECES[id].shape)), `no easy pieces: ${lv.pool.map(([id]) => PIECES[id].name).join(', ')}`);
+  ok(Object.keys(lv.mods).every((k) => MOD_INFO[k]) && lv.powerups, 'no mechanics to fight (just the pieces), and power-ups to help');
+  // its own pieces can reach the line: four cups, two upside-down roofs with a log in each, a cone on top
+  const g = new Game({ progress: { unlocked: 21, ...allDone(20) } });
+  g.addPlayer('a', 'A'); g.addPlayer('b', 'B');
+  g.setLevel(21); g.startRound(); run(g, 3.1);
+  const s = g.sim, goal = s.finishHeight;
+  const plan = [['wood-cup', 0], ['wood-cup', 0], ['wood-cup', 0], ['wood-cup', 0], ['clay-roof', 180], ['wood-log', 0], ['clay-roof', 180], ['wood-log', 0], ['candy-spire', 0]];
+  const have = Object.fromEntries(lv.pool);
+  ok(plan.every(([id]) => plan.filter(([j]) => j === id).length <= have[id]), '  (all of them in the level\'s pile)');
+  for (const [id, deg] of plan) { s.createPiece(id, 0, 0, s.padTop + s.tower.height + 1.1, deg * Math.PI / 180); run(g, 1.8); }
+  run(g, 14, () => g.phase !== 'result');
+  ok(g.result?.success, `a tower of its own pieces wins it (${s.tower.height.toFixed(2)} m, goal ${goal} m)`);
 }
 
 console.log('Progress');

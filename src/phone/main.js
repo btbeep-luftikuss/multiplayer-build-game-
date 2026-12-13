@@ -3,6 +3,7 @@
 import { joinRoom, cleanCode } from '../net/net.js';
 import { PIECES, SHAPES, MATERIALS, outlineOf } from '../shared/pieces.js';
 import { REMIX_AFTER } from '../shared/levels.js';
+import { levelArt, lockIcon } from '../shared/art.js';
 import css from '../styles/phone.css';
 
 const params = new URLSearchParams(location.search);
@@ -503,14 +504,14 @@ function renderOverlay() {
     if (mode === 'levels' && lvInfo) {
       html += '<div class="levels">' + lvInfo.list.map((l) => {
         const locked = l.id > lvInfo.unlocked;
-        return `<button class="lv ${lvInfo.level === l.id ? 'sel' : ''} ${l.done ? 'done' : ''}" ${locked ? 'disabled' : ''} data-level="${l.id}"><b>${l.id}</b> ${locked ? '🔒' : l.icon} ${esc(l.name)}${l.done ? ` <span class="best">✓ ${l.best !== null ? fmtTime(l.best) : ''}</span>` : ''}</button>`;
-      }).join('') + `<button class="lv ${lvInfo.level === 'remix' ? 'sel' : ''}" ${lvInfo.remix ? '' : 'disabled'} data-level="remix">${lvInfo.remix ? '🎲' : '🔒'} Endless Remix${lvInfo.remix ? ` <span class="best">${lvInfo.remixWins} won</span>` : ` <span class="best">beat Level ${REMIX_AFTER}</span>`}</button></div>`;
+        return `<button class="lv ${lvInfo.level === l.id ? 'sel' : ''} ${l.done ? 'done' : ''}" ${locked ? 'disabled' : ''} data-level="${l.id}">${levelArt(l.id)}<b>${l.id}</b> ${locked ? lockIcon() : ''}${esc(l.name)}${l.done ? ` <span class="best">✓ ${l.best !== null ? fmtTime(l.best) : ''}</span>` : ''}</button>`;
+      }).join('') + `<button class="lv ${lvInfo.level === 'remix' ? 'sel' : ''}" ${lvInfo.remix ? '' : 'disabled'} data-level="remix">${levelArt('remix')}${lvInfo.remix ? '' : lockIcon()}Endless Remix${lvInfo.remix ? ` <span class="best">${lvInfo.remixWins} won</span>` : ` <span class="best">beat Level ${REMIX_AFTER}</span>`}</button></div>`;
       html += '<button data-act="gallery">🏆 Show the record builds on the TV</button><button class="big" data-act="close">Done</button>';
     } else html += '<h2>Settings</h2>' + Object.entries(SETTINGS).filter(([, s]) => s.modes.includes(mode === 'vs' ? 'vs' : 'free')).map(([k, s]) => `<div class="setting"><div class="t">${s.title}</div><div class="opts">${s.opts.map((v) => `<button class="${cfg[k] === v ? 'sel' : ''}" data-set="${k}" data-val='${JSON.stringify(v)}'>${s.show(v)}</button>`).join('')}</div></div>`).join('') + '<button class="big" data-act="close">Done</button>';
   } else if (st?.ph === 'result' && result && result.lv && !resultHidden) {
     const L = result.lv;
     html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'LEVEL COMPLETE!' : 'LEVEL FAILED'}</h2>` +
-      `<p>${L.id === 'remix' ? 'Endless Remix' : 'Level ' + L.id}: ${esc(L.name)}</p>` +
+      `<div class="lvbig">${levelArt(L.id)}</div><p>${L.id === 'remix' ? esc(L.name) : `Level ${L.id}: ${esc(L.name)}`}</p>` +
       (result.ok ? `<p>in <b>${fmtTime(L.time)}</b>${L.best ? ' · <b>new best!</b>' : ''}</p>` : `<p>${result.h.toFixed(1)} m of ${result.f.toFixed(1)} m</p>`) +
       (L.unlocked ? `<p class="awards">🔓 ${L.unlocked === 'remix' ? 'Endless Remix' : 'Level ' + L.unlocked}${L.remixOpen ? ' and the Endless Remix' : ''} unlocked!</p>` : '') +
       (L.allDone ? '<p class="awards">🏆 Every level beaten!</p>' : '') +

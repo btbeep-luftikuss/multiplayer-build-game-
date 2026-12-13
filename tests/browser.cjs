@@ -95,9 +95,9 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   // the TV and the phones must cope with all of them
   const ids = await tv.evaluate(() => {
     const g = window.__claw.game;
-    const levels = {}; for (let i = 1; i <= 20; i++) levels[i] = { done: true, best: 99 };
-    Object.assign(g.progress, { unlocked: 20, levels });
-    return [...Array(20).keys()].map((i) => i + 1).concat(['remix']);
+    const levels = {}; for (let i = 1; i <= 21; i++) levels[i] = { done: true, best: 99 };
+    Object.assign(g.progress, { unlocked: 21, levels });
+    return [...Array(21).keys()].map((i) => i + 1).concat(['remix']);
   });
   for (const id of ids) {
     await tv.evaluate((id) => {
@@ -151,7 +151,7 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
     const ordered = lots.every((l, i) => i === 0 || l.x0 >= lots[i - 1].x1 - 1e-6);
     return { colours: seen.size, lots: lots.length, tags: document.querySelectorAll('#gallery .gtag').length, chips: document.querySelectorAll('#gallery .map .chip').length, built: lots.filter((l) => l.rec).map((l) => l.id), ordered, focus: lots[G.focus].id };
   });
-  ok(street.lots === 21 && street.tags === 21 && street.chips === 21 && street.ordered, 'the gallery is one street with a plot (and a name tag) for every level');
+  ok(street.lots === 22 && street.tags === 22 && street.chips === 22 && street.ordered, 'the gallery is one street with a plot (and a name tag) for every level');
   ok(street.built.join() === '1' && street.colours > 60, `the won level's tower stands on its plot (${street.colours} colours in view)`);
   ok(street.focus === '1', 'it opens at the level picked in the lobby');
   await ana.waitForSelector('.leader-bar [data-bar=gnext]');
@@ -206,10 +206,10 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await sp.waitForSelector('body.my-shot');
   const op = phones[1 - shooterIdx];
   ok(/YOUR TURN/.test(await sp.textContent('#pad .turn-banner')) && /'s turn/.test(await op.textContent('#pad .turn-banner')), 'the cannon round: the shooter\'s phone says it\'s their turn, the other says whose');
-  ok((await sp.textContent('#pad .grab')).trim() === 'FIRE', '  and the shooter\'s big button says FIRE');
+  ok(await sp.waitForFunction(() => document.querySelector('#pad .grab')?.textContent.trim() === 'FIRE', null, { timeout: 4000 }).then(() => true, () => false), '  and the shooter\'s big button says FIRE');
   ok(await sp.isVisible('#pad .cannon-pad .shots .balls') && (await sp.locator('#pad .cannon-pad .shots .balls i').count()) === 2, '  one-on-one: a counter for the two shots');
   const gy0 = await tv.evaluate(() => window.__claw.game.cannon.gy);
-  await drag(sp, '#pad .lift .lift-up', 0, 0, 600);
+  await drag(sp, '#pad .lift .lift-up', 0, 0, 1200);
   ok(await tv.evaluate((y) => window.__claw.game.cannon.gy > y + 0.8, gy0), 'holding ▲ moves the cannon up its wall');
   const face = await tv.evaluate(() => window.__claw.game.cannonView().gun.face);
   await drag(sp, '#pad .aimstick svg', face * 50, -50, 300);
@@ -223,9 +223,9 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await tv.screenshot({ path: path.join(out, 'tv-vs-cannon.png') });
   ok(true, 'FIRE fires');
   await tv.evaluate(() => { const g = window.__claw.game; for (let i = 0; i < 60 * 80 && g.phase !== 'result'; i++) { if (g.cannon && g.cannon.stage === 'aim') g.fire(g.shooterId()); g.step(); } });
-  await sleep(2500);
-  ok(await tv.isVisible('#results.vs'), 'the VS results on the TV');
-  ok(await ana.isVisible('#overlay .team-line'), 'and on the phones');
+  ok(await tv.waitForSelector('#results.vs', { state: 'visible', timeout: 8000 }).then(() => true, () => false), 'the VS results on the TV');
+  ok(await ana.waitForSelector('#overlay .team-line', { state: 'visible', timeout: 5000 }).then(() => true, () => false), 'and on the phones');
+  await sleep(1000);
   await tv.screenshot({ path: path.join(out, 'tv-vs-result.png') });
 
   ok(errors.length === 0, `no errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`);

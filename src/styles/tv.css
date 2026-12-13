@@ -45,12 +45,14 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #smash-bar button.go { background: var(--sun); }
 #level-chip { position: absolute; left: 50%; top: 13vh; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 0.3vh; pointer-events: none; }
 #level-chip.show { display: flex; }
-#level-chip .name { background: var(--ink); color: #fff; font-size: 2vh; padding: 0.1vh 1.4vh; border-radius: 1.2vh; white-space: nowrap; }
+#level-chip .name { background: var(--ink); color: #fff; font-size: 2vh; padding: 0.1vh 1.4vh 0.1vh 0.3vh; border-radius: 1.2vh; white-space: nowrap; display: flex; align-items: center; gap: 0.7vh; }
+#level-chip .name .lvart { width: 2.8vh; height: 2.8vh; margin: 0.2vh 0; }
 #level-chip .mods { justify-content: center; margin-top: 0; }
 #level-chip .mods span { background: rgba(255, 250, 240, 0.92); font-size: 1.9vh; }
 #level-intro { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); width: min(70vw, 100vh); display: none; background: rgba(255, 250, 240, 0.96); border: 0.5vh solid var(--ink); border-radius: 2.4vh; box-shadow: 0 1vh 0 var(--ink); padding: 1.4vh 2.4vh; text-align: center; font-size: 2.3vh; font-weight: 600; }
 #level-intro.show { display: block; animation: boing 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
-#level-intro .t { font-size: 3.6vh; font-weight: 800; }
+#level-intro .t { font-size: 3.6vh; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 1.4vh; }
+#level-intro .t .lvart { width: 7vh; height: 7vh; flex: none; }
 #level-intro .goal { margin-top: 0.6vh; font-size: 2.2vh; }
 #zone-label { position: absolute; left: 0; top: 0; display: none; color: #fff; background: rgba(130, 70, 220, 0.85); border: 0.3vh solid var(--ink); border-radius: 1.2vh; padding: 0.1vh 1.2vh; font-size: 2vh; font-weight: 800; white-space: nowrap; }
 #zone-label.show { display: block; }
@@ -155,16 +157,20 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #lobby .vs-box .vs-note { margin-top: 0.6vh; color: #b03030; font-weight: 800; font-size: 1.9vh; }
 #lobby.mode-levels .levels-box { display: block; }
 #lobby.mode-levels .settings-box { display: none; }
-#lobby .level-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5vh; }
-#lobby .level-grid .lv { position: relative; height: 5.6vh; padding: 0.2vh; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; box-shadow: 0 0.3vh 0 var(--ink); border-width: 0.3vh; }
-#lobby .level-grid .lv .num { font-size: 2.2vh; }
-#lobby .level-grid .lv .ic { font-size: 2vh; }
-#lobby .level-grid .lv .tick { position: absolute; left: 0; right: 0; bottom: -0.2vh; font-size: 1.3vh; color: #1f9d55; }
-#lobby .level-grid .lv.done { background: #dff8e7; }
-#lobby .level-grid .lv.locked { opacity: 0.45; cursor: default; }
-#lobby .level-grid .lv.sel { background: var(--sun); outline: 0.4vh solid var(--ink); }
+/* the level select: each level's picture, its number in a corner, a tick (and best time) once beaten */
+#lobby .level-grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 0.7vh 0.6vh; }
+#lobby .level-grid .lv { position: relative; padding: 0; aspect-ratio: 1; border: none; background: none; box-shadow: none; border-radius: 1.4vh; line-height: 1; }
+#lobby .level-grid .lv .lvart { display: block; width: 100%; height: 100%; }
+#lobby .level-grid .lv .num { position: absolute; left: -0.3vh; top: -0.4vh; min-width: 2.2vh; padding: 0.15vh 0.4vh; background: var(--ink); color: #fff; border-radius: 0.9vh; font-size: 1.5vh; font-weight: 800; text-align: center; }
+#lobby .level-grid .lv .lockic { position: absolute; right: -0.3vh; bottom: -0.3vh; width: 2.6vh; height: 2.6vh; }
+#lobby .level-grid .lv .tick { position: absolute; left: 50%; bottom: -0.5vh; transform: translateX(-50%); white-space: nowrap; background: #1f9d55; color: #fff; border-radius: 0.8vh; padding: 0.1vh 0.5vh; font-size: 1.2vh; font-weight: 800; }
+#lobby .level-grid .lv.locked { cursor: default; }
+#lobby .level-grid .lv.locked .lvart { filter: grayscale(1); opacity: 0.45; }
+#lobby .level-grid .lv.sel { outline: 0.5vh solid var(--sun); outline-offset: 0.15vh; transform: scale(1.06); }
+#lobby .level-grid .lv:not(.locked):hover { transform: scale(1.06); }
 #lobby .level-info { margin-top: 0.8vh; background: #fff; border: 0.3vh solid var(--ink); border-radius: 1.4vh; padding: 0.6vh 1.2vh; font-size: 1.8vh; line-height: 1.3; }
-#lobby .level-info .t { font-weight: 800; font-size: 2.2vh; }
+#lobby .level-info .t { font-weight: 800; font-size: 2.2vh; display: flex; align-items: center; gap: 1vh; }
+#lobby .level-info .t .lvart { width: 4.6vh; height: 4.6vh; flex: none; }
 #lobby .level-info .goal { margin-top: 0.3vh; }
 #lobby .level-info .mods, #level-chip .mods { display: flex; flex-wrap: wrap; gap: 0.5vh; margin-top: 0.4vh; }
 #lobby .level-info .mods span, #level-chip .mods span { background: #f1ecff; border: 0.25vh solid var(--ink); border-radius: 1vh; padding: 0 0.8vh; font-size: 1.6vh; font-weight: 700; }
@@ -216,7 +222,8 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #gallery .info { pointer-events: auto; min-width: 60vh; max-width: 92%; background: rgba(255, 250, 240, 0.96); border: 0.4vh solid var(--ink); border-radius: 2vh; box-shadow: 0 0.6vh 0 var(--ink); padding: 0.6vh 2vh 0.8vh; display: flex; flex-direction: column; gap: 0.3vh; }
 #gallery .info .row { display: flex; align-items: center; gap: 1.6vh; flex-wrap: wrap; font-size: 2.6vh; font-weight: 800; }
 #gallery .info .row.small { font-size: 1.9vh; font-weight: 700; gap: 1.4vh; }
-#gallery .info .ic { font-size: 3.6vh; line-height: 1; }
+#gallery .info .ic { line-height: 0; }
+#gallery .info .ic .lvart { width: 5.4vh; height: 5.4vh; }
 #gallery .info .t { flex: 1; font-size: 3.2vh; white-space: nowrap; }
 #gallery .info .lvl { font-size: 2vh; opacity: 0.7; margin-right: 0.6vh; }
 #gallery .info .time { font-size: 4vh; color: #1f9d55; line-height: 1; }
@@ -241,6 +248,7 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #results .stars span.on { color: var(--sun); -webkit-text-stroke: 0.3vh var(--ink); }
 #results .early { font-size: 3.4vh; font-weight: 800; color: #1f9d55; }
 #results .level-line { font-size: 2.6vh; font-weight: 700; margin-top: 0.6vh; }
+#results .level-line > .lvart { width: 4.4vh; height: 4.4vh; vertical-align: middle; margin-right: 0.4vh; }
 #results .level-line .best { color: #fff; background: #1f9d55; border-radius: 1vh; padding: 0 1vh; }
 #results .level-line .unlock { font-size: 3vh; font-weight: 800; color: #b07800; margin-top: 0.4vh; }
 #results .level-line .saved { font-size: 2.2vh; font-weight: 700; color: #6a45c9; margin-top: 0.3vh; }
@@ -267,3 +275,11 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #menu h2 { margin: 0 0 0.6vh; text-align: center; font-size: 3.4vh; }
 
 body[data-phase] #menu-btn { display: block; }
+
+/* a mechanic's icon, in a chip or in a line of text (and the padlock) */
+.modic, .lockic { width: 1.35em; height: 1.35em; vertical-align: -0.32em; flex: none; }
+#lobby .level-info .mods span, #level-chip .mods span, #gallery .info .mod { display: inline-flex; align-items: center; gap: 0.4vh; }
+#gallery .gtag .lvart { width: 1.5em; height: 1.5em; vertical-align: -0.4em; }
+#gallery .map .chip .lvart { width: 2.6vh; height: 2.6vh; display: block; }
+#gallery .map .chip:has(.lvart) { padding: 0.2vh; }
+#gallery .map .chip.locked .lvart { filter: grayscale(1); opacity: 0.6; }
