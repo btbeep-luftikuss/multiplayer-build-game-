@@ -4,7 +4,7 @@ import { joinRoom, cleanCode } from '../net/net.js';
 import { PIECES } from '../shared/pieces.js';
 import { pieceIcon } from '../shared/icon.js';
 import { REMIX_AFTER } from '../shared/levels.js';
-import { levelArt, lockIcon } from '../shared/art.js';
+import { levelArt, lockIcon, logoArt, sceneArt, uiIcon, howArt } from '../shared/art.js';
 import css from '../styles/phone.css';
 
 const params = new URLSearchParams(location.search);
@@ -13,7 +13,7 @@ const store = {
   get(k) { try { return localStorage.getItem('claw-' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('claw-' + k, v); } catch { /* private mode */ } },
 };
-const $ = (s) => document.querySelector(s);
+const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* no vibration */ } };
@@ -29,14 +29,19 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
 document.body.className = 'phone';
 document.body.innerHTML = `
 <div id="join" class="screen">
-  <h1 class="logo"><span>CLAW</span> INC.</h1>
-  <p class="sub">Your phone is the controller. Look at the TV!</p>
-  <label>Room code<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
-  <label>Your name<input id="name" maxlength="12" autocomplete="nickname" spellcheck="false"></label>
-  <button id="go" class="big">Join the game</button>
-  <p class="err" id="join-err"></p>
-  <a class="host-link" href="?tv">Host the game on this screen instead</a>
-  <p class="keys-hint">On a computer: arrow keys or WASD move the claw and rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.</p>
+  ${sceneArt()}
+  <div class="wrap">
+    <h1>${logoArt()}</h1>
+    <div class="form">
+      <p class="sub">Your phone is the controller. Look at the TV for the code!</p>
+      <label>Room code<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
+      <label>Your name<input id="name" maxlength="12" autocomplete="nickname" spellcheck="false"></label>
+      <button id="go" class="big">${uiIcon('play')}Join the game</button>
+      <p class="err" id="join-err"></p>
+      <a class="host-link" href="?tv">${uiIcon('tv')}Host the game on this screen instead</a>
+      <p class="keys-hint">On a computer: arrow keys or WASD move the claw and rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.</p>
+    </div>
+  </div>
 </div>
 <div id="pad" class="screen">
   <header>
@@ -148,7 +153,7 @@ function onMessage(raw) {
       $('#pad .nm').textContent = m.name;
       connState = 'open';
       renderOverlay();
-      toast(m.vs ? `You're the ${m.colorName} claw! In VS everyone shares one pile of random pieces` : `You're the ${m.colorName} claw! ${m.icon} ${m.kit} kit`);
+      toast(m.vs ? `You're the ${m.colorName} claw! In VS everyone shares one pile of random pieces` : `You're the ${m.colorName} claw, with the ${m.kit} kit`);
       break;
     case 'full': connState = 'full'; renderOverlay(); break;
     case 'st': onStatus(m); break;
@@ -164,6 +169,8 @@ function onMessage(raw) {
 function onStatus(s) {
   const prev = st;
   st = s;
+  // (a sheet left open would cover the new round's controls, or its result)
+  if (prev && prev.ph !== s.ph && s.ph !== 'lobby') { settingsOpen = false; menuOpen = false; }
   $('#pad .clock').textContent = s.ph === 'lobby' ? 'warm-up' : s.ph === 'judge' || s.ph === 'hold' ? 'hands off!' : s.ph === 'cannon' ? 'cannons!' : fmtTime(s.tl);
   $('#pad .clock').classList.toggle('hurry', s.ph === 'play' && s.tl <= 30);
   if (s.tms) {
@@ -450,16 +457,16 @@ function renderLeaderBar() {
   const bar = $('#pad .leader-bar');
   if (!st) { bar.innerHTML = ''; return; }
   if (st.ph === 'lobby' && st.gl && st.ld) {
-    bar.innerHTML = '<div class="lvname">🏆 Record builds on the TV</div><button data-bar="gprev">◀</button><button data-bar="gnext">▶</button><button class="settings" data-bar="gclose">✕ Close</button>';
+    bar.innerHTML = `<div class="lvname">${uiIcon('trophy')} Record builds on the TV</div>` + '<button data-bar="gprev">◀</button><button data-bar="gnext">▶</button><button class="settings" data-bar="gclose">✕ Close</button>';
   } else if (st.ph === 'lobby') {
     const tm = st.tms && st.tms[st.tm];
     const what = st.md === 'levels' && st.lv ? `<div class="lvname">${esc(st.lv)}</div>`
-      : st.md === 'vs' ? `<div class="lvname">⚔️ VS${tm ? ` · you're on the <b style="color:${tm.color}">${tm.name}</b> team` : ''}${st.ok ? '' : ' · needs 2, 3, 4 or 6 players'}</div>` : '';
+      : st.md === 'vs' ? `<div class="lvname">${uiIcon('vs')} VS${tm ? ` · you're on the <b style="color:${tm.color}">${tm.name}</b> team` : ''}${st.ok ? '' : ' · needs 2, 3, 4 or 6 players'}</div>` : '';
     bar.innerHTML = what + (st.ld
-      ? `<button class="start">▶ START</button><button class="settings">⚙ ${st.md === 'levels' ? 'Levels' : 'Settings'}</button>`
+      ? `<button class="start">▶ START</button><button class="settings">${uiIcon('gear')} ${st.md === 'levels' ? 'Levels' : 'Settings'}</button>`
       : `<div class="wait">Warm up! The leader starts the round.</div>`);
   } else if (st.ph === 'result' && resultHidden) {
-    bar.innerHTML = `<button class="settings" data-bar="results">🏁 Results</button>` + (st.ld ? `<button class="start" data-bar="again">▶ Again</button>` : '');
+    bar.innerHTML = `<button class="settings" data-bar="results">${uiIcon('flag')} Results</button>` + (st.ld ? `<button class="start" data-bar="again">▶ Again</button>` : '');
   } else bar.innerHTML = '';
   bar.querySelector('[data-bar=results]')?.addEventListener('click', () => { resultHidden = false; renderOverlay(); renderLeaderBar(); });
   bar.querySelector('[data-bar=again]')?.addEventListener('click', () => send({ t: 'start' }));
@@ -469,6 +476,14 @@ function renderLeaderBar() {
   bar.querySelector('.start')?.addEventListener('click', () => send({ t: 'start' }));
   bar.querySelector('.settings')?.addEventListener('click', () => { settingsOpen = true; renderOverlay(); $('#overlay').scrollTop = 0; });
 }
+
+// how to play: the pictures, then the finer points
+const HOW = [['Join', 'You\'re in! More players can scan the code on the TV.'], ['Pick a piece', 'Tap one: it lands on your shelf. One at a time.'], ['Grab it', 'Drag the big pad to move the claw and the rope, then GRAB. DROP does it by itself.'], ['Build up', 'Everyone builds the same tower. Get it over the line, and it has to stand!']];
+const helpHtml = () => `<div class="help"><h3>How to play</h3><div class="how">${HOW.map(([t, d], i) => `<div>${howArt(i)}<b>${t}</b><p>${d}</p></div>`).join('')}</div>` +
+  '<p><b>⟲ ⟳</b> turn the new piece on your shelf. Once it\'s been picked up, it can\'t be turned any more, not even back on the shelf.</p>' +
+  '<p><b>VS</b>: your team builds its own tower from one pile of random pieces that everyone shares, a new mix every round. You get a piece every 5 seconds. Power-ups tagged TEAM are your team\'s alone (the other team gets the same ones). The taller tower wins.</p>' +
+  '<p><b>Cannons</b> (VS): when the time is up, everyone gets a shot at the other towers. ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece that\'s holding a tower up!</p>' +
+  '<p class="keys-hint"><b>On a computer</b>: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.</p></div>';
 
 function renderOverlay() {
   const o = $('#overlay');
@@ -499,7 +514,7 @@ function renderOverlay() {
         const locked = l.id > lvInfo.unlocked;
         return `<button class="lv ${lvInfo.level === l.id ? 'sel' : ''} ${l.done ? 'done' : ''}" ${locked ? 'disabled' : ''} data-level="${l.id}">${levelArt(l.id)}<b>${l.id}</b> ${locked ? lockIcon() : ''}${esc(l.name)}${l.done ? ` <span class="best">✓ ${l.best !== null ? fmtTime(l.best) : ''}</span>` : ''}</button>`;
       }).join('') + `<button class="lv ${lvInfo.level === 'remix' ? 'sel' : ''}" ${lvInfo.remix ? '' : 'disabled'} data-level="remix">${levelArt('remix')}${lvInfo.remix ? '' : lockIcon()}Endless Remix${lvInfo.remix ? ` <span class="best">${lvInfo.remixWins} won</span>` : ` <span class="best">beat Level ${REMIX_AFTER}</span>`}</button></div>`;
-      html += '<button data-act="gallery">🏆 Show the record builds on the TV</button><button class="big" data-act="close">Done</button>';
+      html += `<button data-act="gallery">${uiIcon('trophy')} Show the record builds on the TV</button>` + '<button class="big" data-act="close">Done</button>';
     } else html += '<h2>Settings</h2>' + Object.entries(SETTINGS).filter(([, s]) => s.modes.includes(mode === 'vs' ? 'vs' : 'free')).map(([k, s]) => `<div class="setting"><div class="t">${s.title}</div><div class="opts">${s.opts.map((v) => `<button class="${cfg[k] === v ? 'sel' : ''}" data-set="${k}" data-val='${JSON.stringify(v)}'>${s.show(v)}</button>`).join('')}</div></div>`).join('') + '<button class="big" data-act="close">Done</button>';
   } else if (st?.ph === 'result' && result && result.lv && !resultHidden) {
     const L = result.lv;
@@ -507,34 +522,34 @@ function renderOverlay() {
       `<div class="lvbig">${levelArt(L.id)}</div><p>${L.id === 'remix' ? esc(L.name) : `Level ${L.id}: ${esc(L.name)}`}</p>` +
       (result.ok ? `<p>in <b>${fmtTime(L.time)}</b>${L.best ? ' · <b>new best!</b>' : ''}</p>` : `<p>${result.h.toFixed(1)} m of ${result.f.toFixed(1)} m</p>`) +
       (L.unlocked ? `<p class="awards">🔓 ${L.unlocked === 'remix' ? 'Endless Remix' : 'Level ' + L.unlocked}${L.remixOpen ? ' and the Endless Remix' : ''} unlocked!</p>` : '') +
-      (L.allDone ? '<p class="awards">🏆 Every level beaten!</p>' : '') +
+      (L.allDone ? `<p class="awards">${uiIcon('trophy')} Every level beaten!</p>` : '') +
       (st.ld
         ? (result.ok && L.next ? `<button class="big" data-act="next">${L.next === 'remix' ? 'Endless Remix ▶' : 'Next level ▶'}</button><button data-act="again">Retry</button>` : `<button class="big" data-act="again">Retry</button>`) + `<button data-act="lobby">Level select</button>`
         : `<p class="small">Waiting for the leader…</p>`) +
-      `<button data-act="hide">Smash the tower 😈</button>`;
+      `<button data-act="hide">${uiIcon('smash')} Smash the tower</button>`;
   } else if (st?.ph === 'result' && result && result.vs && !resultHidden) {
     const V = result.vs, w = V.winner >= 0 ? V.teams[V.winner] : null;
     html = `<h2 class="${w && V.winner === V.mine ? 'win' : w ? 'lose' : ''}">${!w ? 'IT\'S A DRAW!' : V.winner === V.mine ? 'YOUR TEAM WINS!' : `${esc(w.name.toUpperCase())} TEAM WINS`}</h2>` +
       V.teams.map((t, i) => `<p class="team-line" style="--c:${t.color}">${i === V.winner ? '👑 ' : ''}<b>${esc(t.name)}</b>${i === V.mine ? ' (you)' : ''}: <b>${t.h.toFixed(1)} m</b>${V.cannons && t.before !== null && t.before - t.h > 0.05 ? ` <span class="small">(was ${t.before.toFixed(1)})</span>` : ''}</p>`).join('') +
       `<p>You placed ${result.placed} piece${result.placed === 1 ? '' : 's'}</p>` +
-      (result.awards.length ? `<p class="awards">${result.awards.map((a) => `🏅 ${esc(a)}`).join('<br>')}</p>` : '') +
+      (result.awards.length ? `<p class="awards">${result.awards.map((a) => `${uiIcon('medal')} ${esc(a)}`).join('<br>')}</p>` : '') +
       (st.ld ? `<button class="big" data-act="again">Rematch</button><button data-act="lobby">Change settings</button>` : `<p class="small">Waiting for the leader…</p>`) +
-      `<button data-act="hide">Smash the towers 😈</button>`;
+      `<button data-act="hide">${uiIcon('smash')} Smash the towers</button>`;
   } else if (st?.ph === 'result' && result && !resultHidden) {
     html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'THE TOWER STANDS!' : 'NOT TALL ENOUGH'}</h2>` +
       (result.ok ? `<div class="stars">${[1, 2, 3].map((i) => `<span class="${i <= result.stars ? 'on' : ''}">★</span>`).join('')}</div>` : '') +
       (result.early ? `<p><b>Finished with ${fmtTime(result.left)} to spare!</b></p>` : '') + `<p>${result.h.toFixed(1)} m of ${result.f} m · you placed ${result.placed} piece${result.placed === 1 ? '' : 's'}</p>` +
-      (result.awards.length ? `<p class="awards">${result.awards.map((a) => `🏅 ${esc(a)}`).join('<br>')}</p>` : '') +
+      (result.awards.length ? `<p class="awards">${result.awards.map((a) => `${uiIcon('medal')} ${esc(a)}`).join('<br>')}</p>` : '') +
       (st.ld ? `<button class="big" data-act="again">Play again</button><button data-act="lobby">Change settings</button>` : `<p class="small">Waiting for the leader to play again…</p>`) +
-      `<button data-act="hide">Smash the tower 😈</button>`;
+      `<button data-act="hide">${uiIcon('smash')} Smash the tower</button>`;
   } else if (menuOpen) {
-    html = `<h2>Menu</h2><p>You are <b style="color:var(--me)">${esc(me?.name || '')}</b> (${esc(me?.colorName || '')} claw)</p>` +
+    html = `<h2>Menu</h2><p>You are <b class="mine">${esc(me?.name || '')}</b> (${esc(me?.colorName || '')} claw)</p>` +
       `<label class="rename">Name <input maxlength="12" value="${esc(me?.name || '')}"><button data-act="rename">Save</button></label>` +
       (st?.ld && (st.ph === 'play' || st.ph === 'countdown' || st.ph === 'hold') ? `<button data-act="restart">${askRestart ? 'Restart for everyone? Tap again' : 'Restart the round'}</button>` : '') +
       `<button data-act="fullscreen">Full screen</button><button data-act="code">Leave the game</button><button class="big" data-act="close">Back</button>` +
-      `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn the new piece on your shelf, before you pick it up (once picked up, it can't be turned again, not even put back on the shelf). Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of random pieces shared with the other team, a new mix every round (what they take, you can't). You get one piece every 5 seconds. Power-ups tagged TEAM are your team's alone (the other team gets the same ones). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece holding a tower up!</div>`;
+      helpHtml();
   }
-  o.innerHTML = html;
+  o.innerHTML = html && `<div class="paper">${html}</div>`;
   o.classList.toggle('show', !!html);
   o.classList.toggle('dismissable', !!html && !st?.pz && !['connecting', 'reconnecting', 'noroom', 'offline', 'full'].includes(connState));
 }

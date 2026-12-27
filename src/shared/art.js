@@ -244,6 +244,30 @@ export const logoArt = () => `<svg class="logo-art" viewBox="0 0 640 326" xmlns=
   `<g class="lt" style="--i:5"><g transform="translate(318 285) rotate(-2)"><rect x="-112" y="-34" width="224" height="70" rx="18" fill="${INK}"/><rect x="-104" y="-34" width="208" height="58" rx="14" fill="#fffaf0" ${ink(8)}/>` +
   `${dot(-86, -5, 6, INK)}${dot(86, -5, 6, INK)}<text y="14" font-size="54" font-weight="800" letter-spacing="10" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', Arial, sans-serif" fill="${INK}">INC.</text></g></g></svg>`;
 
+// ---------- a small daylight scene, standing on the bottom of its box: behind the phone's join screen and while loading ----------
+
+export const sceneArt = () => {
+  // the skyline, pale with distance: [x, width, height, colour, roof (1 pointed, 2 round, 0 flat)]
+  const city = [[-10, 62, 190, '#b9a8e8', 0], [58, 50, 238, '#9cc4f2', 1], [114, 66, 170, '#f3b3c6', 2], [186, 54, 262, '#a9d8cf', 0], [246, 72, 204, '#b9a8e8', 1], [324, 52, 300, '#9cc4f2', 2], [382, 64, 184, '#f6cfa4', 0], [452, 56, 252, '#a9d8cf', 1], [514, 70, 214, '#f3b3c6', 0], [590, 52, 282, '#b9a8e8', 1], [648, 66, 178, '#9cc4f2', 2], [720, 90, 230, '#f6cfa4', 0]];
+  const L = 2.5, base = 470;
+  const towers = city.map(([x, w, h, c, roof]) => {
+    let lights = '';
+    for (let y = base - h + 16; y < base - 60; y += 24) for (let k = 0; k < Math.floor((w - 12) / 16); k++) lights += `M${x + 10 + k * 16} ${y}h7v10h-7z`;
+    const top = roof === 1 ? shape(`M${x + 6} ${base - h} L${x + w / 2} ${base - h - 40} L${x + w - 6} ${base - h} Z`, c, L) : roof === 2 ? shape(`M${x + 10} ${base - h} a${w / 2 - 10} ${w / 2 - 10} 0 0 1 ${w - 20} 0 Z`, c, L) : '';
+    return top + rect(x, base - h, w, h, c, 3).replace(/stroke-width="[^"]*"/, `stroke-width="${L}"`) + fill(lights, 'rgba(255,255,255,0.7)');
+  }).join('');
+  const tree = (x, y, k, c = '#4fb562') => `<g transform="translate(${x} ${y}) scale(${k})">${rect(-5, -30, 10, 32, '#a0612e', 2)}${shape('M-34 -44 a24 24 0 0 1 14 -40 a26 26 0 0 1 44 4 a22 22 0 0 1 10 38 a20 20 0 0 1 -22 14 h-26 a18 18 0 0 1 -20 -16 Z', c, 3)}</g>`;
+  const pine = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})">${rect(-4, -16, 8, 18, '#a0612e', 1)}${shape('M-30 -14 L-14 -44 H-22 L-8 -72 H-14 L0 -102 L14 -72 H8 L22 -44 H14 L30 -14 Z', '#37a06b', 3)}</g>`;
+  let fence = stroke('M0 566 H800 M0 582 H800', '#fff3dc', 7);
+  for (let x = 14; x < 800; x += 46) fence += rect(x, 552, 11, 44, '#fff3dc', 3);
+  return `<svg class="scene" viewBox="0 0 800 660" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
+    fill('M-40 330 a70 70 0 0 1 120 -50 a90 90 0 0 1 160 -20 a80 80 0 0 1 140 10 a96 96 0 0 1 170 -10 a80 80 0 0 1 140 20 a74 74 0 0 1 150 60 V480 H-40 Z', '#e6f5ff') +
+    `<g opacity="0.62">${towers}</g>` +
+    fill('M0 446 Q200 392 420 440 T800 418 V660 H0 Z', '#b5e59b') + [[60, 452, 0.8], [250, 436, 0.7], [560, 448, 0.75], [742, 440, 0.85]].map((t) => tree(...t, '#6fcb7c')).join('') + pine(160, 446, 0.8) + pine(470, 456, 0.75) + pine(650, 444, 0.85) +
+    fill('M0 520 Q240 476 480 512 T800 496 V660 H0 Z', '#97d97c') + tree(110, 536, 1.05) + pine(30, 540, 1.05) + tree(700, 528, 1.1) + pine(776, 536, 1.1) + pine(610, 530, 0.95) + fence +
+    fill('M0 596 H800 V660 H0 Z', '#7fce5f') + stroke('M0 597 H800', INK, 4) + '</svg>';
+};
+
 // ---------- the menus' icons ----------
 
 const UI_ART = {
@@ -255,6 +279,10 @@ const UI_ART = {
   help: () => circle(12, 12, 9.5, '#8fd0ff', 2) + stroke('M9 9.5 a3 3 0 1 1 4.6 2.6 q-1.6 1 -1.6 2.4', INK, 2.4) + dot(12, 17.6, 1.5, INK),
   gear: () => `<g ${ink(2)} fill="#c9ced9"><path d="${Array.from({ length: 32 }, (_, i) => { const a = (i / 32) * Math.PI * 2 - Math.PI / 32, R = Math.floor(i / 2) % 2 ? 7.6 : 10.4; return `${i ? 'L' : 'M'}${(12 + R * Math.cos(a)).toFixed(1)} ${(12 + R * Math.sin(a)).toFixed(1)}`; }).join(' ')} Z"/></g>` + circle(12, 12, 3.2, '#fff', 2),
   keys: () => rect(1.8, 6, 20.4, 13, '#fff', 2.5) + stroke('M5.5 10 h1.5 M10 10 h1.5 M14.5 10 h1.5 M18.4 10 h0.4 M5.5 13 h1 M10 13 h1.5 M14.5 13 h1.5 M18.4 13 h0.4 M7.5 16 H16.5', INK, 1.8),
+  tv: () => rect(2, 4, 20, 13, '#5b5470', 2.4) + rect(4.4, 6.2, 15.2, 8.6, '#8fd0ff', 0.8) + rect(8, 19, 8, 2.4, '#5b5470', 1) + stroke('M12 17 V19', INK, 2.4),
+  flag: () => stroke('M5 3 V21.5', INK, 2.6) + shape('M5 4 H19.5 L16 8.5 L19.5 13 H5 Z', '#2fd27a', 2),
+  smash: () => shape('M12 1.5 L14.5 7 L20.5 4.5 L18.5 10.5 L23 13.5 L17.5 15.5 L18.5 21.5 L12.8 18 L8 22.5 L7.5 16.5 L1.5 15 L6 11 L3.5 5 L9.5 7 Z', '#ff9d2e', 2),
+  medal: () => shape('M7 2 H17 L14.5 10 H9.5 Z', '#4a9dff', 1.8) + circle(12, 15, 6.3, '#ffc928', 2) + shape(star5(12, 15.2, 3.4, 1.5), '#fff', 1),
   phone: () => rect(6.5, 2, 11, 20, '#5b5470', 2.6) + rect(8.6, 5, 6.8, 12, '#8fd0ff', 0.6) + dot(12, 19.5, 1, '#fff'),
   restart: () => stroke('M19.5 12 a7.5 7.5 0 1 1 -2.6 -5.7', INK, 2.8) + shape('M13.5 6.8 L20.6 8 L20 1.6 Z', INK, 1),
   home: () => shape('M3 11.5 L12 3.5 L21 11.5 H18.5 V20.5 H5.5 V11.5 Z', '#ffd34d', 2) + rect(10, 14, 4, 6.5, '#a0612e', 0.6),

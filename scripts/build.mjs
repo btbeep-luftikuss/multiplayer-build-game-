@@ -4,6 +4,7 @@ import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { licenses } from './licenses.mjs';
+import { logoArt, sceneArt, uiIcon } from '../src/shared/art.js';
 
 const dev = process.argv.includes('--dev');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
@@ -27,7 +28,9 @@ export const entries = (dir = 'docs') => [
 ];
 
 export function writeIndex(version, dir = 'docs') {
-  const html = fs.readFileSync('src/index.html', 'utf8').replaceAll('__VERSION__', version);
+  // (the loading screen's pictures are drawn into the page itself, so they're there before any code)
+  const art = { __SCENE__: sceneArt(), __LOGO__: logoArt(), __ICON_TV__: uiIcon('tv'), __ICON_PHONE__: uiIcon('phone'), __VERSION__: version };
+  const html = fs.readFileSync('src/index.html', 'utf8').replace(/__(SCENE|LOGO|ICON_TV|ICON_PHONE|VERSION)__/g, (k) => art[k]);
   fs.writeFileSync(`${dir}/index.html`, html);
 }
 

@@ -76,9 +76,9 @@ const serve = (dir, port, extra) => new Promise((done) => {
     await page.keyboard.press('ArrowDown');
     ok(await frame.evaluate(() => document.activeElement.dataset.go) === 'levels', 'the arrow keys walk through the buttons');
     await page.keyboard.press('Enter');
-    ok(await frame.isVisible('#lobby .level-grid') && await frame.evaluate(() => window.__claw.game.mode) === 'levels', 'Enter picks one: the level select');
+    ok(await frame.waitForSelector('#lobby .level-grid', { state: 'visible', timeout: 5000 }).then(() => true, () => false) && await frame.evaluate(() => window.__claw.game.mode) === 'levels', 'Enter picks one: the level select');
     await frame.click('#lobby .home');
-    ok(await frame.isVisible('#title') && !(await frame.isVisible('#lobby')), 'and the arrow beside the logo leads back');
+    ok(await frame.waitForSelector('#lobby', { state: 'hidden', timeout: 5000 }).then(() => true, () => false) && await frame.isVisible('#title'), 'and the arrow beside the logo leads back');
 
     // a phone, from the public copy
     const phone = await ctx.newPage();
@@ -123,9 +123,14 @@ const serve = (dir, port, extra) => new Promise((done) => {
     await frame.evaluate(() => window.__claw.game.toLobby());
     await sleep(400);
 
+    // the leader's phone: its settings, in the way when a round starts on the TV, close by themselves
+    await phone.click('.leader-bar .settings');
+    ok(await phone.isVisible('#overlay .paper [data-mode=vs]'), 'the leader opens the settings on their phone');
+    await phone.screenshot({ path: path.join(out, 'phone-settings.png') });
     await page.keyboard.press('Enter');
     await frame.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 20000 });
     ok(true, 'Enter starts the round');
+    ok(await phone.waitForFunction(() => !document.querySelector('#overlay').classList.contains('show'), null, { timeout: 5000 }).then(() => true, () => false), 'and they\'re out of the way when the round starts');
     const before = await frame.evaluate(() => window.__claw.game.sim.pieces.size ?? window.__claw.game.sim.pieces.length);
     await page.keyboard.press('1');
     await sleep(700);

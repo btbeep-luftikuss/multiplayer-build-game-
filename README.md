@@ -150,7 +150,7 @@ To try it on one computer without phones, open `http://localhost:8080/?local` (t
 - `src/host/screens.js` and `src/host/showpiece.js`: the title screen with its 3D scene, the pause menu, the settings and how to play. `src/host/hud.js` is the lobby and what's on screen during a round.
 - `src/host/gallery.js` and `src/host/records.js`: the record builds. A won level sends its tower (each piece's type, position and angle, and the outline of the ground it stood on) to the TV, which keeps the fastest one of each level in its browser storage and builds them again, side by side along one street, with the game's own 3D pieces and backdrop (the hills and trees come from `scenery.js`, shared with the field). The street has a WebGL renderer of its own that only draws when the view moves; the field isn't drawn while it's open.
 - `src/assets/` and `src/host/scenery.js`: the scenery behind the field (the city skyline, with its lit windows for Lights Out, and the trees, bushes and clouds), cartoon pictures made with AssetForge by the scripts in `tools/scenery/` (see the README there). `npm run build` copies them to `docs/assets/`.
-- `src/phone/`: the controller.
+- `src/phone/`: the controller. The loading screen's pictures (`src/index.html`) and the phone's join screen are drawn by `src/shared/art.js`, like the logo, the icons and the level pictures.
 - `src/net/net.js`: [PeerJS](https://peerjs.com/) rooms (the TV hosts, phones connect), plus a same-computer mode for testing.
 - `src/shared/pieces.js`: all the pieces, materials and kits.
 - `src/shared/levels.js`: the twenty-one levels and the remix: time, height, pieces and mechanics.
