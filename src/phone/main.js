@@ -1,7 +1,8 @@
 // The phone: a touch controller for one claw. It shows your pieces, sends your moves to the TV,
 // and shows what your claw is doing. Nothing is simulated here.
 import { joinRoom, cleanCode } from '../net/net.js';
-import { PIECES, SHAPES, MATERIALS, outlineOf } from '../shared/pieces.js';
+import { PIECES } from '../shared/pieces.js';
+import { pieceIcon } from '../shared/icon.js';
 import { REMIX_AFTER } from '../shared/levels.js';
 import { levelArt, lockIcon } from '../shared/art.js';
 import css from '../styles/phone.css';
@@ -131,7 +132,14 @@ function send(msg) { link?.send(msg); }
 
 // ---------- what the TV says ----------
 
-function onMessage(m) {
+// What arrives is only ever words and numbers: nothing in it may turn into markup on this page (the backup
+// route goes through public brokers, where others could post too).
+const plain = (v) => (typeof v === 'string' ? v.replace(/[<>"`]/g, '')
+  : Array.isArray(v) ? v.map(plain)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v);
+
+function onMessage(raw) {
+  const m = plain(raw);
   switch (m.t) {
     case 'welcome':
       me = m;
@@ -211,7 +219,7 @@ function onStatus(s) {
   invBox.dataset.label = s.sb ? 'Pick up your piece first' : waiting ? `Next piece in ${Math.ceil(s.nx)} s` : '';
   invBox.style.setProperty('--k', waiting && waitTotal > 0 ? (1 - s.nx / waitTotal).toFixed(3) : 1);
   if (s.ph !== 'result') { result = null; resultHidden = false; }
-  if (!prev || prev.ph !== s.ph || prev.ld !== s.ld || prev.free !== s.free || prev.lv !== s.lv || prev.md !== s.md || prev.tm !== s.tm || prev.ok !== s.ok) { renderLeaderBar(); renderCards(); renderOverlay(); }
+  if (!prev || prev.ph !== s.ph || prev.ld !== s.ld || prev.free !== s.free || prev.lv !== s.lv || prev.md !== s.md || prev.tm !== s.tm || prev.ok !== s.ok || prev.pz !== s.pz) { renderLeaderBar(); renderCards(); renderOverlay(); }
   else if (prev.gl !== s.gl) renderLeaderBar();
 }
 
@@ -222,23 +230,6 @@ function meter(sel, v) {
 }
 
 // ---------- pieces ----------
-
-function pieceIcon(id, angle) {
-  const def = PIECES[id];
-  const m = MATERIALS[def.mat];
-  const out = outlineOf(def.shape);
-  const deg = -angle * 45;
-  let body;
-  if (out.r) body = `<circle r="${out.r}" />`;
-  else body = `<polygon points="${out.pts.map(([x, y]) => `${x},${-y}`).join(' ')}" />`;
-  const look = SHAPES[def.shape].look;
-  const extra = look === 'balloon' ? `<path d="M0 ${out.r} q0.15 0.3 0 0.5" fill="none" stroke="#1e1533" stroke-width="0.06"/>`
-    : look === 'rope' ? `<g fill="none" stroke="${m.dark}" stroke-width="0.1"><circle r="${out.r * 0.68}"/><circle r="${out.r * 0.36}"/><path d="M${out.r * 0.8} ${out.r * 0.5} l0.3 0.3"/></g>` : '';
-  // small pieces drawn a bit bigger than life, so they're easy to see (but still smaller than beams)
-  const size = out.r ? out.r * 2 : Math.max(...out.pts.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) * 2;
-  const box = Math.max(1.9, size * 1.12);
-  return `<svg viewBox="${-box / 2} ${-box / 2} ${box} ${box}"><g transform="rotate(${deg})" fill="${m.color}" stroke="#1e1533" stroke-width="0.09" stroke-linejoin="round">${body}</g>${extra}</svg>`;
-}
 
 function renderCards() {
   const box = $('#pad .cards');
@@ -436,7 +427,7 @@ press($('#pad .grab'), () => send({ t: 'grab' }));
 for (const [sel, d] of [['#pad .lift .lift-up', 1], ['#pad .lift .lift-dn', -1]]) press($(sel), () => { input.ry = d; pushInput(true); }, () => { input.ry = 0; pushInput(true); });
 press($('#pad .drop'), () => send({ t: 'drop' }));
 for (const b of document.querySelectorAll('#pad .turn')) press(b, () => send({ t: 'rot', d: Number(b.dataset.d) }), () => send({ t: 'rotEnd' }));
-$('#pad .menu-btn').onclick = () => { menuOpen = !menuOpen; renderOverlay(); };
+$('#pad .menu-btn').onclick = () => { menuOpen = !menuOpen; askRestart = false; renderOverlay(); };
 
 // ---------- the leader's controls ----------
 
@@ -449,6 +440,7 @@ const SETTINGS = {
 };
 let menuOpen = false;
 let settingsOpen = false;
+let askRestart = false; // the menu's Restart was tapped once: ask before ending everyone's round
 let connDetail = '';   // how far the connection got: server, tv, hello
 let connSince = 0;
 let lvInfo = null;      // Levels mode: which levels there are, which are unlocked and done
@@ -497,6 +489,7 @@ function renderOverlay() {
       (slow ? `<p class="small">${link === 'failed' ? 'The TV and this device can\'t reach each other on this network: try both on the same Wi-Fi, or turn off a VPN, Private Relay or Lockdown Mode on this device.' : at === 0 ? 'The game server can\'t be reached: check this device\'s Wi-Fi, and try turning off a VPN, Private Relay or content blocker.' : at === 1 ? 'The TV isn\'t answering: check the room code on the TV, and that the TV page is still open.' : 'The TV saw you but hasn\'t answered: reload the TV page and try again.'}</p>` : '') +
       `<button data-act="retry">Try again</button><button data-act="code">Change the code</button>`;
   }
+  else if (st?.pz) html = `<h2>Paused</h2><p>Someone opened the menu on the TV.</p>` + (st.ld ? '<button class="big" data-act="resume">Carry on</button>' : '<p class="small">Hang on…</p>');
   else if (settingsOpen && st?.ld && cfg) {
     const mode = lvInfo?.mode || 'free';
     html = `<h2>Game mode</h2><div class="setting"><div class="opts"><button class="${mode === 'free' ? 'sel' : ''}" data-mode="free">Free Play</button><button class="${mode === 'levels' ? 'sel' : ''}" data-mode="levels">Levels</button><button class="${mode === 'vs' ? 'sel' : ''}" data-mode="vs">VS</button></div></div>`;
@@ -537,13 +530,13 @@ function renderOverlay() {
   } else if (menuOpen) {
     html = `<h2>Menu</h2><p>You are <b style="color:var(--me)">${esc(me?.name || '')}</b> (${esc(me?.colorName || '')} claw)</p>` +
       `<label class="rename">Name <input maxlength="12" value="${esc(me?.name || '')}"><button data-act="rename">Save</button></label>` +
-      (st?.ld && (st.ph === 'play' || st.ph === 'countdown' || st.ph === 'hold') ? `<button data-act="restart">Restart the round</button>` : '') +
+      (st?.ld && (st.ph === 'play' || st.ph === 'countdown' || st.ph === 'hold') ? `<button data-act="restart">${askRestart ? 'Restart for everyone? Tap again' : 'Restart the round'}</button>` : '') +
       `<button data-act="fullscreen">Full screen</button><button data-act="code">Leave the game</button><button class="big" data-act="close">Back</button>` +
       `<div class="help"><b>How to play</b><br>On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.<br>Tap a piece to get it: it appears on your shelf at the side (one at a time, so pick it up before you take the next). On the big pad, drag left and right to slide your claw along the bar, up and down to raise and lower it (diagonally does both). GRAB closes the claw's prongs on whatever is between them. DROP lowers the claw on its own and grabs, or lets go. ⟲ ⟳ turn the new piece on your shelf, before you pick it up (once picked up, it can't be turned again, not even put back on the shelf). Build one tower with everyone, over the finish line, and keep it standing when the time runs out!<br><b>VS</b>: your team builds its own tower, from one pile of random pieces shared with the other team, a new mix every round (what they take, you can't). You get one piece every 5 seconds. Power-ups tagged TEAM are your team's alone (the other team gets the same ones). The taller tower when the time runs out wins. With cannons on, everyone then gets a shot at the other towers: ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece holding a tower up!</div>`;
   }
   o.innerHTML = html;
   o.classList.toggle('show', !!html);
-  o.classList.toggle('dismissable', !!html && !['connecting', 'reconnecting', 'noroom', 'offline', 'full'].includes(connState));
+  o.classList.toggle('dismissable', !!html && !st?.pz && !['connecting', 'reconnecting', 'noroom', 'offline', 'full'].includes(connState));
 }
 
 $('#overlay').addEventListener('click', (e) => {
@@ -559,10 +552,15 @@ $('#overlay').addEventListener('click', (e) => {
     case 'close': settingsOpen = false; menuOpen = false; renderOverlay(); break;
     case 'gallery': send({ t: 'gallery', on: true }); settingsOpen = false; renderOverlay(); break;
     case 'again': send({ t: 'start' }); break;
+    case 'resume': send({ t: 'resume' }); break;
     case 'lobby': send({ t: 'lobby' }); break;
     case 'hide': resultHidden = true; send({ t: 'smash', on: true }); renderOverlay(); renderLeaderBar(); break;
     case 'show-results': resultHidden = false; renderOverlay(); renderLeaderBar(); break;
-    case 'restart': if (confirm('Restart the round for everyone?')) send({ t: 'restart' }); menuOpen = false; renderOverlay(); break;
+    case 'restart': // (asked with a second tap: pages inside a platform's frame may not open a confirm box)
+      if (!askRestart) askRestart = true;
+      else { send({ t: 'restart' }); askRestart = false; menuOpen = false; }
+      renderOverlay();
+      break;
     case 'fullscreen': document.documentElement.requestFullscreen?.().catch(() => {}); menuOpen = false; renderOverlay(); break;
     case 'rename': {
       const v = t.parentElement.querySelector('input').value.trim().slice(0, 12);

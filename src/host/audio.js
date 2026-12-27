@@ -7,13 +7,16 @@ const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // MIDI note number to Hz
 export class Sound {
   constructor() {
     this.ctx = null;
-    this.muted = false;
-    this.musicOn = true;
+    this.volume = 1;         // of everything, 0 to 1…
+    this.musicVolume = 0.7;  // …and of the music on top
+    this.ducked = false;     // (the menu is open during a round: the music steps back)
+    this.calm = true;        // the title and the lobby have a gentler tune than a round
     this.recent = [];
     this.fast = false;
     this.step16 = 0;
     this.nextNoteTime = 0;
     this.reelLevel = 0;
+    this.hidden = false;
   }
 
   get ready() { return !!this.ctx && this.ctx.state === 'running'; }
@@ -27,10 +30,10 @@ export class Sound {
       comp.threshold.value = -14; comp.ratio.value = 5;
       comp.connect(this.ctx.destination);
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.8;
+      this.master.gain.value = this.volume * 0.8;
       this.master.connect(comp);
       this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = this.musicOn ? 0.16 : 0;
+      this.musicBus.gain.value = this.musicLevel();
       this.musicBus.connect(this.master);
       const n = this.ctx.sampleRate;
       this.noiseBuf = this.ctx.createBuffer(1, n, n);
@@ -40,11 +43,21 @@ export class Sound {
       this.nextNoteTime = this.ctx.currentTime + 0.1;
       setInterval(() => this.scheduleMusic(), 50);
     }
-    if (this.ctx.state !== 'running') this.ctx.resume();
+    if (this.ctx.state !== 'running' && !this.hidden) this.ctx.resume();
   }
 
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; }
-  setMusic(on) { this.musicOn = on; if (this.musicBus) this.musicBus.gain.value = on ? 0.16 : 0; }
+  // another tab or window is in front: the game stands still, so the music stops too
+  setHidden(h) {
+    this.hidden = h;
+    if (!this.ctx) return;
+    if (h) this.ctx.suspend(); else this.ctx.resume();
+  }
+
+  setVolume(v) { this.volume = v; this.master?.gain.setTargetAtTime(v * 0.8, this.ctx.currentTime, 0.02); }
+  setMusicVolume(v) { this.musicVolume = v; this.fadeMusic(); }
+  setDucked(on) { if (on !== this.ducked) { this.ducked = on; this.fadeMusic(); } }
+  musicLevel() { return this.musicVolume * 0.23 * (this.ducked ? 0.3 : 1); }
+  fadeMusic() { this.musicBus?.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, 0.12); }
 
   // ---------- building blocks ----------
 
@@ -212,6 +225,10 @@ export class Sound {
 
   creak() { this.tone({ type: 'sawtooth', f: 70 + Math.random() * 30, f2: 50, dur: 0.35, vol: 0.06, lp: 700 }); }
 
+  // the menus
+  uiMove() { this.tone({ type: 'triangle', f: NOTE(76), dur: 0.05, vol: 0.09 }); }
+  uiPress() { this.tone({ type: 'triangle', f: NOTE(72), dur: 0.07, vol: 0.16 }); this.tone({ type: 'triangle', f: NOTE(79), dur: 0.1, vol: 0.13, when: 0.05 }); }
+
   join() { this.tone({ type: 'triangle', f: NOTE(79), dur: 0.12, vol: 0.15 }); this.tone({ type: 'triangle', f: NOTE(86), dur: 0.2, vol: 0.15, when: 0.1 }); }
 
   // one shared whirr for every rope being reeled
@@ -237,20 +254,31 @@ export class Sound {
 
   scheduleMusic() {
     if (!this.ready) return;
-    const bpm = this.fast ? 150 : 118;
+    const calm = this.calm;
+    const bpm = this.fast ? 150 : calm ? 100 : 118;
     const s16 = 60 / bpm / 4;
     const chords = [[48, 60, 64, 67], [45, 57, 60, 64], [41, 57, 60, 65], [43, 55, 59, 62]];
+    // the calm tune's melody, a note (or a rest) every eighth
+    const tune = [76, 0, 79, 76, 0, 74, 72, 0, 72, 0, 76, 72, 0, 71, 69, 0, 69, 0, 72, 77, 0, 76, 74, 72, 74, 0, 71, 74, 79, 0, 0, 0];
     while (this.nextNoteTime < this.ctx.currentTime + 0.25) {
       const when = this.nextNoteTime - this.ctx.currentTime;
       const i = this.step16 % 64;
       const chord = chords[Math.floor(i / 16)];
       const beat = i % 16;
       const out = this.musicBus;
-      if (beat % 4 === 0) this.tone({ type: 'triangle', f: NOTE(chord[0] - 12 + (beat === 8 ? 7 : 0)), dur: s16 * 3, vol: 0.5, when, out });
-      if (beat % 4 === 2) for (const n of chord.slice(1)) this.tone({ type: 'square', f: NOTE(n), dur: s16 * 1.4, vol: 0.06, when, out, lp: 1800 });
-      if (beat % 2 === 1) this.noise({ dur: 0.03, vol: 0.12, type: 'highpass', freq: 7000, when, out });
-      if (beat === 4 || beat === 12) this.noise({ dur: 0.1, vol: 0.18, freq: 1800, q: 0.7, when, out });
-      if ([0, 3, 6, 10].includes(beat) && Math.floor(i / 32) % 2 === 1) this.tone({ type: 'triangle', f: NOTE(chord[1 + (beat % 3)] + 12), dur: s16 * 1.8, vol: 0.2, when, out });
+      if (calm) {
+        if (beat === 0 || beat === 8) this.tone({ type: 'triangle', f: NOTE(chord[0] - 12 + (beat === 8 ? 7 : 0)), dur: s16 * 6, vol: 0.45, when, out });
+        if (beat % 4 === 2) for (const n of chord.slice(1)) this.tone({ type: 'triangle', f: NOTE(n), dur: s16 * 2.2, vol: 0.11, when, out });
+        if (beat % 8 === 4) this.noise({ dur: 0.06, vol: 0.09, type: 'highpass', freq: 5000, when, out });
+        const n = this.step16 % 128 >= 64 && i % 2 === 0 ? tune[i / 2] : 0;
+        if (n) this.tone({ type: 'sine', f: NOTE(n), dur: s16 * 3.4, vol: 0.26, when, out, attack: 0.01 });
+      } else {
+        if (beat % 4 === 0) this.tone({ type: 'triangle', f: NOTE(chord[0] - 12 + (beat === 8 ? 7 : 0)), dur: s16 * 3, vol: 0.5, when, out });
+        if (beat % 4 === 2) for (const n of chord.slice(1)) this.tone({ type: 'square', f: NOTE(n), dur: s16 * 1.4, vol: 0.06, when, out, lp: 1800 });
+        if (beat % 2 === 1) this.noise({ dur: 0.03, vol: 0.12, type: 'highpass', freq: 7000, when, out });
+        if (beat === 4 || beat === 12) this.noise({ dur: 0.1, vol: 0.18, freq: 1800, q: 0.7, when, out });
+        if ([0, 3, 6, 10].includes(beat) && Math.floor(i / 32) % 2 === 1) this.tone({ type: 'triangle', f: NOTE(chord[1 + (beat % 3)] + 12), dur: s16 * 1.8, vol: 0.2, when, out });
+      }
       this.nextNoteTime += s16;
       this.step16++;
     }
@@ -271,7 +299,7 @@ export class Sound {
       case 'ropeend': case 'rope': this.tie(); break;
       case 'powerup': case 'teampowerup': this.powerup(); break;
       case 'count': this.count(e.n); break;
-      case 'phase': if (e.phase === 'countdown') this.count(3); this.fast = false; break;
+      case 'phase': if (e.phase === 'countdown') this.count(3); this.fast = false; this.calm = e.phase === 'lobby' || e.phase === 'result'; break;
       case 'go': this.go(); break;
       case 'tick': this.tick(e.n); break;
       case 'warn': this.warn(); if (e.n === 30) this.fast = true; break;

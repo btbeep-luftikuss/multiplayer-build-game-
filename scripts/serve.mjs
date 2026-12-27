@@ -9,7 +9,7 @@ const port = Number(process.env.PORT || 8080);
 fs.mkdirSync('docs', { recursive: true });
 writeIndex('dev');
 copyAssets();
-const ctxs = await Promise.all(entries.map((e) => esbuild.context({ ...options, ...e, minify: false, sourcemap: 'inline' })));
+const ctxs = await Promise.all(entries().map((e) => esbuild.context({ ...options(), ...e, minify: false, sourcemap: 'inline' })));
 await Promise.all(ctxs.map((c) => c.watch()));
 const { hosts } = await ctxs[0].serve({ servedir: 'docs', port });
 console.log(`serving http://${hosts[0] === '0.0.0.0' ? 'localhost' : hosts[0]}:${port}/`);

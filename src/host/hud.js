@@ -1,10 +1,11 @@
 // Everything on the TV that isn't 3D: the timer, the height meter, name tags over the claws, banners,
 // the lobby (how to join, players, settings) and the results.
-import qrcode from 'qrcode-generator';
 import { PIECES } from '../shared/pieces.js';
 import { SETTING_CHOICES, vsPlayable, teamInfo } from '../sim/game.js';
 import { LEVELS, REMIX, MOD_INFO, levelHeight } from '../shared/levels.js';
-import { levelArt, modIcon, lockIcon } from '../shared/art.js';
+import { levelArt, modIcon, lockIcon, logoArt, uiIcon } from '../shared/art.js';
+import { drawQR } from './qr.js';
+import { pieceIcon } from '../shared/icon.js';
 import { LAYOUT } from '../sim/sim.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -12,23 +13,6 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const m1 = (v) => String(Math.round(v * 10) / 10); // metres to one decimal place
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-export function drawQR(canvas, text, dark = '#1e1533') {
-  const qr = qrcode(0, 'M');
-  qr.addData(text);
-  qr.make();
-  const n = qr.getModuleCount();
-  const quiet = 2;
-  const size = canvas.width;
-  const cell = size / (n + quiet * 2);
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, size, size);
-  g.fillStyle = dark;
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-    if (qr.isDark(r, c)) g.fillRect(Math.floor((c + quiet) * cell), Math.floor((r + quiet) * cell), Math.ceil(cell), Math.ceil(cell));
-  }
-}
 
 // (modes: which game modes have the setting)
 const SETTING_LABELS = {
@@ -44,7 +28,7 @@ export class Hud {
     this.actions = actions;
     this.tags = new Map();
     this.bannerTimer = 0;
-    this.lastPlayersKey = '';
+    this.lastPlayersKey = null;
     this.lastSettingsKey = '';
     this.lastResult = null;
     root.innerHTML = `
@@ -65,40 +49,38 @@ export class Hud {
         <div id="pops"></div>
         <div id="banner"></div>
         <div id="feed"></div>
-        <button id="menu-btn" title="Menu (Esc)">☰</button>
+        <div id="key-bar"><div class="msg"></div><div class="cards"></div><div class="keys"></div></div>
+        <div id="seats"><ul class="players"></ul><p class="tip"></p></div>
+        <button id="menu-btn" title="Menu (Esc)" aria-label="Menu"><i></i><i></i><i></i></button>
       </div>
       <div id="lobby" class="panel">
-        <h1 class="logo"><span>CLAW</span> INC.</h1>
-        <p class="tagline">Build one tower together before the clock runs out. Your phone is the controller.</p>
+        <header><button class="home" title="Main menu" aria-label="Main menu">${uiIcon('back')}</button>${logoArt()}</header>
         <div class="join">
           <canvas class="qr" width="400" height="400"></canvas>
           <div class="how">
-            <div class="step">1. Scan with your phone camera</div>
+            <div class="step">Scan with your phone</div>
             <div class="step small">or open <b class="url"></b></div>
-            <div class="step">2. Room code</div>
+            <div class="step small">and type the code</div>
             <div class="bigcode"></div>
             <div class="net">Connecting to the internet…</div>
           </div>
         </div>
         <div class="tabs"><button data-mode="free">Free Play</button><button data-mode="levels">Levels</button><button data-mode="vs">VS</button></div>
-        <div class="vs-box">
-          <p class="small">Teams build side by side, a wall between them, from <b>one shared pile of random pieces</b> (a new mix every round): whatever one team takes, the other can't, and everyone waits 5 seconds between pieces. Every team gets the same power-ups, for that team only. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers (two each in a one-on-one).</p>
-          <div class="teams"></div>
-        </div>
-        <div class="levels-box">
-          <div class="level-grid"></div>
-          <div class="level-info"></div>
-          <button class="gallery-btn">🏆 Record builds</button>
-        </div>
-        <h2>Players <span class="count"></span></h2>
-        <ul class="players"></ul>
-        <div class="settings-box">
-          <h2>Settings</h2>
-          <div class="settings"></div>
+        <div class="body">
+          <p class="tagline">Build one tower together and get it over the finish line before the clock runs out.</p>
+          <div class="vs-box">
+            <p class="small">Teams build side by side from <b>one shared pile of random pieces</b> (a new mix every round), a piece every 5 seconds each. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers.</p>
+            <div class="teams"></div>
+          </div>
+          <div class="levels-box">
+            <div class="level-grid"></div>
+            <div class="level-info"></div>
+            <button class="gallery-btn"></button>
+          </div>
+          <div class="settings-box"><div class="settings"></div></div>
         </div>
         <button class="start big">Start the round</button>
-        <button class="as-controller">💻 Use this computer as a controller too</button>
-        <p class="hint small">Press Enter, or the first player taps <b>Start</b> on their phone. Warm up with your claw while you wait!</p>
+        <div class="own"><button class="with-keys"></button><button class="as-controller"></button></div>
       </div>
       <div id="results" class="panel">
         <div class="verdict"></div>
@@ -110,39 +92,22 @@ export class Hud {
         <div class="buttons"></div>
         <p class="hint small">Or the first player uses the buttons on their phone.</p>
       </div>
-      <div id="menu" class="panel">
-        <h2>Menu</h2>
-        <button data-act="restart">Restart the round</button>
-        <button data-act="lobby">Back to the lobby</button>
-        <button data-act="sound">Sound: on</button>
-        <button data-act="music">Music: on</button>
-        <button data-act="quality">Graphics: high</button>
-        <button data-act="fullscreen">Full screen</button>
-        <button data-act="controller">Open a controller on this computer</button>
-        <button data-act="become">Switch this screen to a controller</button>
-        <button data-act="close" class="big">Back to the game</button>
-      </div>
-      <div id="sound-hint">🔊 Click anywhere to turn on the sound</div>`;
+      <div id="sound-hint">${uiIcon('sound')} Click anywhere to turn on the sound</div>`;
     this.hud = $('#hud', root);
     this.lobby = $('#lobby', root);
     this.results = $('#results', root);
-    this.menu = $('#menu', root);
+    this.seats = $('#seats', root);
     $('.start', this.lobby).onclick = () => actions.start();
     $('.as-controller', this.lobby).onclick = () => actions.menu('controller');
+    $('.with-keys', this.lobby).onclick = () => actions.menu('keys');
+    // (a TV or a tablet has no keyboard to play on)
+    root.classList.toggle('no-keys', !matchMedia('(any-pointer: fine)').matches);
+    $('#key-bar .cards', root).addEventListener('click', (ev) => { const c = ev.target.closest('button'); if (c) actions.keyPiece(Number(c.dataset.k)); });
     for (const b of this.lobby.querySelectorAll('.tabs button')) b.onclick = () => actions.mode(b.dataset.mode);
     $('.gallery-btn', this.lobby).onclick = () => actions.gallery();
-    $('#menu-btn', root).onclick = () => this.toggleMenu();
-    this.menu.addEventListener('click', (ev) => {
-      const act = ev.target?.dataset?.act;
-      if (!act) return;
-      if (act === 'close') this.toggleMenu(false);
-      else actions.menu(act, ev.target);
-      if (act === 'restart' || act === 'lobby') this.toggleMenu(false);
-    });
+    $('#menu-btn', root).onclick = () => actions.openMenu();
+    $('.home', this.lobby).onclick = () => actions.menu('title');
   }
-
-  toggleMenu(show = !this.menu.classList.contains('show')) { this.menu.classList.toggle('show', show); }
-  get menuOpen() { return this.menu.classList.contains('show'); }
 
   setJoin(url, code) {
     this.url = url; this.code = code;
@@ -171,7 +136,8 @@ export class Hud {
     const phase = game.phase;
     this.root.dataset.phase = phase;
     const inLobby = phase === 'lobby';
-    this.lobby.classList.toggle('show', inLobby);
+    this.lobby.classList.toggle('show', inLobby && !this.titled);
+    this.seats.classList.toggle('show', inLobby);
     const resultsUp = phase === 'result' && game.phaseT > 1.2;
     this.results.classList.toggle('show', resultsUp && !game.smashing);
     // smash time: the results shrink to a bar so the whole tower is in view
@@ -188,7 +154,7 @@ export class Hud {
       add(lvl ? 'Retry' : r.vs ? 'Rematch' : 'Play again', () => this.actions.start(), lvl && r.success && r.next ? '' : 'go');
       add('Results', () => this.actions.smash(false));
     }
-    r.inset = inLobby ? 0.36 : 0;
+    r.inset = this.titled ? 0.4 : inLobby ? 0.36 : 0;
 
     // timer
     const timer = $('#timer', this.root);
@@ -300,11 +266,62 @@ export class Hud {
     $('#join-chip', this.root).classList.toggle('show', !inLobby && !!this.url);
 
     if (inLobby) this.updateLobby(game);
+    this.updateKeys(game, r, dt);
     if (phase === 'result' && game.result !== this.lastResult) { this.lastResult = game.result; this.showResult(game.result); }
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) $('#banner', this.root).classList.remove('show');
     }
+  }
+
+  // ---------- the player on this computer's own keyboard ----------
+  // Everyone else has their pieces on their phone; this player has them along the bottom of this screen
+  // (the camera moves up to make room, so nothing of the field is hidden).
+
+  updateKeys(game, r, dt) {
+    const bar = $('#key-bar', this.root);
+    const on = game.players.has('keyboard');
+    if (on !== this.keysOn) {
+      this.keysOn = on;
+      this.root.classList.toggle('keys', on);
+      $('.with-keys', this.lobby).innerHTML = `${uiIcon('keys')}<span>${on ? 'Leave the keyboard' : 'Play on this keyboard'}</span>`;
+      $('.as-controller', this.lobby).innerHTML = `${uiIcon('phone')}<span>Controller in a new tab</span>`;
+      this.keyMsgT = 0;
+    }
+    const show = on && game.phase !== 'result';
+    bar.classList.toggle('show', show);
+    r.insetB = show && !this.titled ? 0.15 : 0;
+    if (this.keyMsgT > 0) { this.keyMsgT -= dt; if (this.keyMsgT <= 0) $('.msg', bar).classList.remove('show'); }
+    if (!show) return;
+    const s = game.statusFor('keyboard');
+    const cannon = game.phase === 'cannon';
+    const mine = cannon && game.shooterId() === 'keyboard';
+    // the pieces wait for the last one to leave the shelf, and in VS for the few seconds between pieces
+    const wait = s.sb ? 'Pick up your piece first' : s.nx > 0 ? `Next piece in ${Math.ceil(s.nx)} s` : '';
+    const live = game.canSpawn();
+    const items = game.inventoryFor('keyboard').items;
+    const key = JSON.stringify([items, s.free, !!wait, live, cannon]);
+    if (key !== this.lastKeysKey) {
+      this.lastKeysKey = key;
+      $('.cards', bar).innerHTML = cannon ? '' : items.map((it, i) => {
+        const def = PIECES[it.id];
+        const off = !live || (wait && def.special !== 'boost') || (!s.free && it.n <= 0);
+        return `<button data-k="${i}" class="${it.sp ? 'special' : ''} ${off ? 'off' : ''}" title="${esc(def.name)}">${i < 10 ? `<kbd>${(i + 1) % 10}</kbd>` : ''}${pieceIcon(it.id)}<span class="n">${s.free ? '∞' : `×${it.n}`}</span><span class="nm">${esc(def.name)}</span></button>`;
+      }).join('');
+    }
+    const help = cannon
+      ? (mine ? '<b>Your shot!</b> <kbd>▲</kbd><kbd>▼</kbd> move the cannon <kbd>◀</kbd><kbd>▶</kbd> aim <kbd>Q</kbd><kbd>E</kbd> less or more power <kbd>Space</kbd> fire' : 'Cannons! Wait for your shot')
+      : `${wait ? `<b>${wait}</b> ` : ''}<kbd>◀</kbd><kbd>▶</kbd> move <kbd>▲</kbd><kbd>▼</kbd> rope <kbd>Space</kbd> grab or let go <kbd>X</kbd> drop down <kbd>Q</kbd><kbd>E</kbd> turn a new piece`;
+    if (help !== this.lastKeysHelp) { this.lastKeysHelp = help; $('.keys', bar).innerHTML = help; }
+  }
+
+  // what a phone would show its player as a message
+  keyToast(text) {
+    const m = $('#key-bar .msg', this.root);
+    if (this.root.dataset.phase === 'cannon') return; // (those explain the phone's joystick; the bar shows the keys)
+    m.textContent = text;
+    m.classList.add('show');
+    this.keyMsgT = Math.min(7, 2.4 + text.length * 0.035);
   }
 
   // VS: each team's height over its tower (a crown on the tallest), and in the cannon round whose shot it is
@@ -346,18 +363,19 @@ export class Hud {
     const key = players.map((p) => `${p.slot}${p.name}${p.connected}${leader === p}`).join('|');
     if (key !== this.lastPlayersKey) {
       this.lastPlayersKey = key;
-      const ul = $('.players', this.lobby);
+      const ul = $('.players', this.seats);
       ul.innerHTML = '';
       for (let s = 0; s < 8; s++) {
         const p = players.find((x) => x.slot === s);
-        const li = el('li', p ? 'on' : 'empty');
+        const li = el('li', p ? (p.connected ? 'on' : 'on away') : 'empty');
         if (p) {
           li.style.setProperty('--c', p.color);
-          li.innerHTML = `<span class="dot"></span><span class="name">${esc(p.name)}${leader === p ? ' <span class="lead">★ leader</span>' : ''}${p.connected ? '' : ' 💤'}</span><span class="kit" title="${esc(p.kit.name)}">${p.kit.icon}</span>`;
-        } else li.innerHTML = '<span class="dot"></span><span class="name">waiting…</span>';
+          li.title = p.kit.name;
+          li.innerHTML = `<span class="kit">${pieceIcon(p.kit.items[0][0])}</span><span class="name">${esc(p.name)}</span>${leader === p ? '<span class="lead" title="Leader: starts the round from their phone">★</span>' : ''}`;
+        } else li.innerHTML = '<span class="kit">+</span><span class="name">&nbsp;</span>';
         ul.appendChild(li);
       }
-      $('.count', this.lobby).textContent = `${players.length}/8`;
+      $('.tip', this.seats).textContent = !players.length ? 'Scan the code to join: up to 8 players' : players.some((p) => p.id === 'keyboard') && players.length === 1 ? 'Press Enter to start, or wait for more players' : `Warm up while everyone joins! ${leader ? `${leader.name} (★) starts the round` : ''}`;
       $('.start', this.lobby).disabled = players.length === 0;
     }
     const lvKey = JSON.stringify([game.mode, game.levelId, game.progress, game.activeCount, game.level && game.level.mods, this.gallery?.count]);
@@ -409,8 +427,7 @@ export class Hud {
     for (const b of this.lobby.querySelectorAll('.tabs button')) b.classList.toggle('sel', b.dataset.mode === game.mode);
     $('.start', this.lobby).textContent = levels ? `Start ${game.levelId === 'remix' ? 'the Remix' : 'Level ' + game.levelId}` : game.mode === 'vs' ? 'Start the VS round' : 'Start the round';
     if (game.mode !== 'vs') $('.start', this.lobby).disabled = game.activeCount === 0;
-    $('.tagline', this.lobby).textContent = game.mode === 'vs' ? 'Team against team: build the taller tower. Your phone is the controller.' : 'Build one tower together before the clock runs out. Your phone is the controller.';
-    if (!levels) return;
+        if (!levels) return;
     const grid = $('.level-grid', this.lobby);
     grid.innerHTML = '';
     const card = (id, def, locked, done, best) => {
@@ -426,7 +443,7 @@ export class Hud {
     }
     card('remix', REMIX, !game.remixUnlocked, game.progress.remix.wins > 0, game.progress.remix.best);
     const kept = this.gallery ? this.gallery.count : 0;
-    $('.gallery-btn', this.lobby).textContent = `🏆 Record builds${kept ? ` (${kept})` : ''}`;
+    $('.gallery-btn', this.lobby).innerHTML = `${uiIcon('trophy')}<span>Record builds${kept ? ` (${kept})` : ''}</span>`;
     const lv = game.level;
     const pr = game.levelId === 'remix' ? null : game.progress.levels[game.levelId];
     $('.level-info', this.lobby).innerHTML = `<div class="t">${levelArt(game.levelId)}<span>${game.levelId === 'remix' ? `Endless Remix <span class="small">(${game.progress.remix.wins} won)</span>` : `Level ${game.levelId}: ${esc(lv.name)}`}</span></div>` +

@@ -5,9 +5,12 @@ import { PIECES } from '../shared/pieces.js';
 import { createHost, randomCode, cleanCode } from '../net/net.js';
 import { Renderer } from './render.js';
 import { Hud } from './hud.js';
+import { Screens } from './screens.js';
 import { Sound } from './audio.js';
 import { Gallery } from './gallery.js';
 import css from '../styles/tv.css';
+
+const KEYS = 'keyboard'; // the player on this computer's own keyboard
 
 const params = new URLSearchParams(location.search);
 const local = params.has('local');
@@ -36,10 +39,12 @@ try {
   throw err;
 }
 const sound = new Sound();
-sound.setMuted(!!store.get('muted'));
-sound.setMusic(store.get('music') !== false);
+// (older versions only kept "off" switches)
+sound.volume = store.get('volume') ?? (store.get('muted') ? 0 : 1);
+sound.musicVolume = store.get('music-volume') ?? (store.get('music') === false ? 0 : 0.7);
 
-const hud = new Hud(document.getElementById('ui'), {
+const ui = document.getElementById('ui');
+const hud = new Hud(ui, {
   start: () => startOrRestart(),
   lobby: () => game.toLobby(),
   next: () => game.nextLevel(),
@@ -48,34 +53,62 @@ const hud = new Hud(document.getElementById('ui'), {
   level: (id) => game.setLevel(id),
   gallery: () => gallery.toggle(),
   setting: (k, v) => { if (game.setSetting(k, v)) store.set('settings', game.settings); },
-  menu: (act, btn) => {
-    if (act === 'restart') game.startRound();
-    else if (act === 'lobby') game.toLobby();
-    else if (act === 'sound') { sound.setMuted(!sound.muted); store.set('muted', sound.muted); }
-    else if (act === 'music') { sound.setMusic(!sound.musicOn); store.set('music', sound.musicOn); }
-    else if (act === 'quality') {
-      quality = quality === 'high' ? 'low' : 'high';
-      store.set('quality', quality);
-      location.reload();
-    } else if (act === 'fullscreen') toggleFullscreen();
-    // a computer can be a controller too: in a new tab (this one stays the TV), or instead of the TV
-    else if (act === 'controller') window.open(joinUrl(code), '_blank');
-    else if (act === 'become') { if (confirm('Switch this screen to a controller? The game on this screen will end.')) location.href = joinUrl(code); }
-    updateMenuLabels();
-    void btn;
-  },
+  menu,
+  openMenu: () => screens.openMenu(),
+  keyPiece: (k) => { if (!paused()) game.spawn(KEYS, k, 0); },
 });
 // the record builds of each level (kept on this screen, like the progress)
-const gallery = new Gallery(document.getElementById('ui'), renderer, game, { records: store.get('records'), save: (r) => store.set('records', r) });
+const gallery = new Gallery(ui, renderer, game, { records: store.get('records'), save: (r) => store.set('records', r) });
 hud.gallery = gallery;
 
-function updateMenuLabels() {
-  const m = document.getElementById('menu');
-  m.querySelector('[data-act=sound]').textContent = `Sound: ${sound.muted ? 'off' : 'on'}`;
-  m.querySelector('[data-act=music]').textContent = `Music: ${sound.musicOn ? 'on' : 'off'}`;
-  m.querySelector('[data-act=quality]').textContent = `Graphics: ${quality}`;
+// the title, the pause menu, the settings and how to play
+const screens = new Screens(ui, {
+  go: (what) => { if (what === 'gallery') gallery.open(); else { game.setMode(what); showTitle(false); } },
+  menu,
+  volume: (v) => { sound.setVolume(v); store.set('volume', v); showOptions(); },
+  music: (v) => { sound.setMusicVolume(v); store.set('music-volume', v); showOptions(); },
+  quality: (q) => { if (q !== quality) { store.set('quality', q); location.reload(); } },
+  changed: () => showOptions(),
+  tick: () => sound.uiMove(),
+});
+const paused = () => screens.paused(game);
+
+function menu(act, btn) {
+  if (act === 'restart') game.startRound();
+  else if (act === 'lobby') game.toLobby();
+  else if (act === 'title') { game.toLobby(); showTitle(true); }
+  else if (act === 'fullscreen') toggleFullscreen();
+  // a computer can be a controller too: in a new tab (this one stays the TV), or instead of the TV
+  else if (act === 'controller') window.open(joinUrl(code), '_blank');
+  else if (act === 'become') {
+    // (asked with a second click: pages inside a platform's frame may not open a confirm box)
+    const label = btn.querySelector('span');
+    if (btn.dataset.sure) location.href = joinUrl(code, true);
+    else {
+      btn.dataset.sure = '1';
+      label.textContent = 'The game here will end. Sure?';
+      setTimeout(() => { delete btn.dataset.sure; label.textContent = 'Switch this screen to a controller'; }, 4000);
+    }
+  } else if (act === 'keys') setKeysPlayer(!game.players.has(KEYS));
+  showOptions();
 }
-updateMenuLabels();
+
+// the title screen: up when the game opens, until someone presses a button there or joins with a phone
+function showTitle(on) {
+  if (on === screens.titleOpen) return;
+  screens.showTitle(on);
+  hud.titled = on;
+  renderer.setTitle(on);
+}
+
+function showOptions() {
+  screens.setOptions({
+    volume: sound.volume, music: sound.musicVolume, quality, keys: game.players.has(KEYS), inRound: game.phase !== 'lobby' && game.phase !== 'result',
+    canFull: !!document.fullscreenEnabled, isFull: !!document.fullscreenElement, // (a frame can forbid it)
+  });
+}
+document.addEventListener('fullscreenchange', showOptions);
+showTitle(true);
 
 function startOrRestart() {
   if (game.phase === 'lobby' || game.phase === 'result') game.startRound();
@@ -85,6 +118,8 @@ function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen?.();
   else document.documentElement.requestFullscreen?.().catch(() => {});
 }
+// every button on this screen answers with the same little sound
+ui.addEventListener('click', (ev) => { if (ev.target.closest('button')) sound.uiPress(); });
 
 // ---------- sound needs a click or key press first ----------
 hud.setSoundHint(true);
@@ -92,13 +127,29 @@ const unlock = () => { sound.unlock(); if (sound.ready) hud.setSoundHint(false);
 addEventListener('pointerdown', unlock);
 addEventListener('keydown', unlock);
 
+// nobody touches this screen during a game: keep it from going to sleep, where the browser allows that
+let wake = null;
+async function keepAwake() {
+  try {
+    if (wake || document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
+    wake = await navigator.wakeLock.request('screen');
+    wake.addEventListener('release', () => { wake = null; });
+  } catch { /* not allowed here */ }
+}
+keepAwake();
+addEventListener('pointerdown', keepAwake);
+document.addEventListener('visibilitychange', () => { sound.setHidden(document.hidden); keepAwake(); });
+
 // ---------- the room ----------
 const savedCode = cleanCode(session.get('room'));
 let code = savedCode.length === 4 ? savedCode : randomCode();
 const lastSent = new Map(); // player id -> what the phone last got
 
-function joinUrl(c) {
-  const u = new URL(location.href);
+// where controllers go: the public page this build was made for, or this page's own address when there is none
+// (on GitHub Pages or localhost, and for tabs on one computer). here: this very page, whatever the build.
+const PHONE_PAGE = __PHONE_PAGE__;
+function joinUrl(c, here = false) {
+  const u = new URL(PHONE_PAGE && !local && !here ? PHONE_PAGE : location.href);
   u.search = '';
   u.hash = '';
   u.searchParams.set('join', c);
@@ -111,7 +162,7 @@ function joinUrl(c) {
 const relays = params.get('relay') ? params.get('relay').split(',') : undefined;
 const net = createHost({
   code, local, relays, keep: savedCode.length === 4,
-  onReady: (c) => { code = c; session.set('room', c); hud.setJoin(joinUrl(c), c); },
+  onReady: (c) => { code = c; session.set('room', c); hud.setJoin(joinUrl(c), c); screens.setJoin(joinUrl(c), c); },
   onJoin: (cid, hello) => {
     const p = game.addPlayer(cid, hello.name);
     if (!p) { net.send(cid, { t: 'full' }); return; }
@@ -131,7 +182,10 @@ function onPhone(cid, m) {
   if (!p || typeof m.t !== 'string') return;
   if (!p.connected) game.setConnected(cid, true);
   const leader = game.isLeader(cid);
+  // paused: the claws' buttons do nothing (letting go of the stick still counts, or the claw would drift off after)
+  if (paused() && ['grab', 'drop', 'aim', 'rot', 'spawn'].includes(m.t)) return;
   switch (m.t) {
+    case 'resume': if (leader) screens.openMenu(false); break;
     case 'in': game.input(cid, Number(m.mx), Number(m.ry)); break;
     case 'grab': game.grab(cid); break;
     case 'drop': game.drop(cid); break;
@@ -183,14 +237,21 @@ function resultFor(p) {
 
 const BUZZ = { grab: [25, 30, 25], miss: [70], release: [15], lock: [10, 25, 10] };
 
+// something to say to one player: on their phone, or on this screen for the keyboard player
+function tell(id, text, big) {
+  if (id === KEYS) hud.keyToast(text); else net.send(id, { t: 'toast', text, big });
+}
+
 function relay(e) {
   const bySlot = (slot) => { for (const p of game.players.values()) if (p.slot === slot) return p; return null; };
-  if (e.type === 'toast') { net.send(e.id, { t: 'toast', text: e.text, big: e.big }); return; }
+  if (e.type === 'toast') { tell(e.id, e.text, e.big); return; }
+  if (e.type === 'join' || (e.type === 'phase' && e.phase !== 'lobby')) showTitle(false); // someone's here to play
+  if (e.type === 'phase' && e.phase === 'countdown') screens.openMenu(false); // (a menu left open would pause the new round)
   if (e.type === 'progress') { store.set('progress', e.progress); return; }
   if (e.type === 'settings') { store.set('mode', game.mode); store.set('level', game.levelId); }
   if (e.type === 'glitch') {
     const p = bySlot(e.slot);
-    if (p) { net.send(p.id, { t: 'buzz', p: [120, 40, 60] }); net.send(p.id, { t: 'toast', text: { slip: 'Your grip slipped!', stretch: 'Your rope stretched!', drop: 'Your claw let go!' }[e.kind] }); }
+    if (p) { net.send(p.id, { t: 'buzz', p: [120, 40, 60] }); tell(p.id, { slip: 'Your grip slipped!', stretch: 'Your rope stretched!', drop: 'Your claw let go!' }[e.kind]); }
   }
   if (e.type === 'boost') { const p = bySlot(e.slot); if (p) net.send(p.id, { t: 'buzz', p: [30, 30, 30, 30, 200] }); }
   if (e.type === 'flip') { const p = bySlot(e.slot); if (p) net.send(p.id, { t: 'buzz', p: [60, 40, 60, 40, 60] }); }
@@ -223,53 +284,78 @@ setInterval(() => {
     const s = lastSent.get(p.id);
     if (s && s.inv !== p.invVersion) sendInventory(p);
     if (s && s.cfg !== cfgKey) sendSettings(p);
-    net.send(p.id, { ...game.statusFor(p.id), gl: gallery.isOpen ? 1 : 0 }, true);
+    net.send(p.id, { ...game.statusFor(p.id), gl: gallery.isOpen ? 1 : 0, pz: paused() ? 1 : 0 }, true);
   }
 }, 100);
 
-// ---------- a keyboard player, for trying the game without a phone (add ?keys to the address) ----------
+// ---------- a player on this computer's own keyboard (the lobby's button, the menu, or ?keys) ----------
 const keys = new Set();
-if (params.has('keys')) {
-  game.addPlayer('keyboard', 'Keys');
-  lastSent.set('keyboard', { inv: -1, cfg: '' });
+function setKeysPlayer(on) {
+  if (on && !game.players.has(KEYS)) {
+    if (!game.addPlayer(KEYS, 'Keys')) { hud.feed('The game is full'); return; }
+    lastSent.set(KEYS, { inv: -1, cfg: '' });
+  } else if (!on) { game.removePlayer(KEYS); keys.clear(); }
+  session.set('keys', on ? '1' : '');
+  showOptions();
 }
+if (params.has('keys') || session.get('keys')) setKeysPlayer(true); // (kept over a reload, like the room)
+// a key held while the window loses the focus never comes back up
+addEventListener('blur', () => { keys.clear(); if (game.players.has(KEYS)) game.rotateEnd(KEYS); });
+// a clicked button keeps the focus, and the next Space or Enter would press it again
+addEventListener('click', (ev) => { if (ev.detail > 0 && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); });
 addEventListener('keydown', (ev) => {
-  if (ev.repeat) return;
-  const k = ev.key.toLowerCase();
-  if (gallery.isOpen && !hud.menuOpen) {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const k = ev.key.toLowerCase(), arrow = /^arrow(up|down|left|right)$/.test(k);
+  // whatever is on top has the keys: the gallery, then the menus and the title, then the game
+  if (gallery.isOpen && !screens.menuOpen && !screens.sheetOpen) {
+    if (arrow) ev.preventDefault();
+    if (ev.repeat) return;
     if (k === 'escape' || k === 'backspace') gallery.back();
     else if (k === 'arrowright' || k === 'arrowleft') gallery.step(k === 'arrowright' ? 1 : -1);
     return;
   }
-  if (k === 'escape') { hud.toggleMenu(); return; }
-  if (hud.menuOpen) return;
-  if (k === 'enter' && (game.phase === 'lobby' || game.phase === 'result')) { startOrRestart(); return; }
-  if (k === 'f' && !game.players.has('keyboard')) { toggleFullscreen(); return; }
-  if (!game.players.has('keyboard')) return;
+  if (k === 'escape') { if (!ev.repeat && !screens.back() && !screens.titleOpen) screens.openMenu(true); return; }
+  const mine = game.players.has(KEYS), focused = document.activeElement?.closest?.('#ui button, #ui a, #ui input');
+  if (screens.active) {
+    if (arrow) { if (!focused || document.activeElement.type !== 'range' || k === 'arrowup' || k === 'arrowdown') ev.preventDefault(); screens.nav(k); }
+    else if (k === 'enter' && !focused && !ev.repeat) screens.nav('arrowdown');
+    return;
+  }
+  // (without a keyboard player the arrows walk through the lobby's and the results' buttons too)
+  if (!mine && arrow) {
+    const top = game.phase === 'lobby' ? document.getElementById('lobby') : game.phase === 'result' ? document.getElementById(game.smashing ? 'smash-bar' : 'results') : null;
+    if (top && screens.nav(k, top)) ev.preventDefault();
+    return;
+  }
+  if (mine && (k === ' ' || arrow)) ev.preventDefault(); // (don't scroll the page)
+  if (ev.repeat) return;
+  if (k === 'enter' && (game.phase === 'lobby' || game.phase === 'result')) { if (!focused) startOrRestart(); return; }
+  if (k === 'f' && !mine) { toggleFullscreen(); return; }
+  if (!game.players.has(KEYS)) return;
   keys.add(k);
-  if (k === ' ') game.grab('keyboard');
-  if (k === 'x') game.drop('keyboard');
-  if (k === 'q') game.rotate('keyboard', 1);
-  if (k === 'e') game.rotate('keyboard', -1);
-  if (/^[1-9]$/.test(k)) game.spawn('keyboard', Number(k) - 1, 0);
+  if (k === ' ') game.grab(KEYS);
+  if (k === 'x') game.drop(KEYS);
+  if (k === 'q') game.rotate(KEYS, 1);
+  if (k === 'e') game.rotate(KEYS, -1);
+  if (/^[0-9]$/.test(k)) game.spawn(KEYS, (Number(k) + 9) % 10, 0); // (0 is the tenth)
   // the cannon round: ◀ ▶ tilt the barrel, Q / E less or more power (▲ ▼ move the cannon, like the rope)
   if (game.phase === 'cannon' && game.cannon) {
     const c = game.cannon, face = game.cannonView()?.gun?.face || 1;
-    if (k === 'arrowleft' || k === 'arrowright') game.aimCannon('keyboard', c.a + (k === 'arrowright' ? -1 : 1) * face * 0.087, c.p);
-    if (k === 'q' || k === 'e') game.aimCannon('keyboard', c.a, c.p + (k === 'e' ? 0.05 : -0.05));
+    const tilt = k === 'arrowright' || k === 'd' ? -1 : k === 'arrowleft' || k === 'a' ? 1 : 0;
+    if (tilt) game.aimCannon(KEYS, c.a + tilt * face * 0.087, c.p);
+    if (k === 'q' || k === 'e') game.aimCannon(KEYS, c.a, c.p + (k === 'e' ? 0.05 : -0.05));
   }
-  if (k === ' ' || k.startsWith('arrow')) ev.preventDefault();
 });
 addEventListener('keyup', (ev) => {
   const k = ev.key.toLowerCase();
   keys.delete(k);
-  if ((k === 'q' || k === 'e') && game.players.has('keyboard')) game.rotateEnd('keyboard');
+  if ((k === 'q' || k === 'e') && game.players.has(KEYS)) game.rotateEnd(KEYS);
 });
 function keyboardInput() {
-  if (!game.players.has('keyboard')) return;
+  if (!game.players.has(KEYS)) return;
   const mx = (keys.has('arrowright') || keys.has('d') ? 1 : 0) - (keys.has('arrowleft') || keys.has('a') ? 1 : 0);
   const ry = (keys.has('arrowup') || keys.has('w') ? 1 : 0) - (keys.has('arrowdown') || keys.has('s') ? 1 : 0);
-  game.input('keyboard', mx, ry);
+  game.input(KEYS, mx, ry);
 }
 
 // ---------- the loop ----------
@@ -282,8 +368,11 @@ function frame(now) {
   keyboardInput();
   acc += dt;
   let steps = 0;
+  const still = paused();
+  if (still) acc = 0;
   while (acc >= STEP && steps < 5) { game.step(STEP); acc -= STEP; steps++; }
   if (steps === 5) acc = 0;
+  sound.setDucked(still);
   for (const e of game.drainEvents()) {
     renderer.onEvent(e, game);
     gallery.onEvent(e);
@@ -294,15 +383,16 @@ function frame(now) {
   // rope sounds: a whirr while reeling, a creak under strain
   let reel = 0, strain = 0;
   for (const c of game.sim.claws.values()) { reel += Math.abs(c.reeling); strain = Math.max(strain, c.tension()); }
-  sound.setReel(reel);
+  sound.setReel(still ? 0 : reel);
   creakT -= dt;
-  if (strain > 0.8 && creakT <= 0) { sound.creak(); creakT = 0.6 + Math.random(); }
+  if (strain > 0.8 && creakT <= 0 && !still) { sound.creak(); creakT = 0.6 + Math.random(); }
   renderer.update(dt, game);
   hud.update(game, renderer, dt);
+  screens.update(game, gallery.count);
   gallery.update(dt);
   if (!gallery.isOpen) renderer.render(); // (the gallery covers the screen, and draws its own street)
 }
 requestAnimationFrame(frame);
 
 // for automated tests and the curious
-window.__claw = { game, renderer, hud, sound, net, gallery, PIECES };
+window.__claw = { game, renderer, hud, screens, sound, net, gallery, PIECES };

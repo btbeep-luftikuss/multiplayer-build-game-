@@ -5,9 +5,10 @@
 // by a renderer of its own, only when the view moves. Scroll, drag, click a plot, or step with ◀ ▶.
 import * as THREE from 'three';
 import { LEVELS, REMIX, MOD_INFO } from '../shared/levels.js';
-import { levelArt, modIcon, lockIcon, svgUrl } from '../shared/art.js';
+import { levelArt, modIcon, lockIcon, svgUrl, uiIcon } from '../shared/art.js';
 import * as TX from './textures.js';
-import { extrude } from './render.js';
+import { extrude } from './shapes.js';
+import { groundSlab } from './backdrop.js';
 import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
 import { cleanRecords, keepBuild, RECORD_IDS as IDS } from './records.js';
 
@@ -91,7 +92,7 @@ export class Gallery {
     p.innerHTML = `
       <div class="view"></div>
       <div class="tags"></div>
-      <div class="head"><h1>🏆 Record builds</h1><span class="sub">Every level's fastest tower, all in one street. Scroll, drag or use ◀ ▶</span><button data-act="close" class="big">Back</button></div>
+      <div class="head"><h1>${uiIcon('trophy')} Record builds</h1><span class="sub">Every level's fastest tower, all in one street. Scroll, drag or use ◀ ▶</span><button data-act="close" class="big">Back</button></div>
       <div class="foot"><div class="info"></div><div class="map"></div></div>`;
     root.appendChild(p);
     this.view = p.querySelector('.view');
@@ -362,7 +363,7 @@ export class Gallery {
       this.tex = { city: loadTexture(ASSETS.city, ready), sprites: loadTexture(ASSETS.sprites, ready) };
     }
     const scene = new THREE.Scene();
-    scene.background = R.daySky;
+    scene.background = TX.skyTexture();
     scene.fog = new THREE.Fog('#d3ecfb', 50, 600);
     scene.add(new THREE.HemisphereLight('#e4f4ff', '#ffe0b5', 1.25));
     const sun = new THREE.DirectionalLight('#fff3df', 2.1);
@@ -504,16 +505,7 @@ export class Gallery {
 
   // a plot's ground: grass (snow on the ice), in two halves either side of a chasm
   ground(group, a, b, snowy, g2) {
-    const R = this.r;
-    const top = snowy ? R.toon('#eef8ff') : R.toon('#ffffff', { map: TX.grassTexture() });
-    const soil = R.toon('#9a6942');
-    const mats = [soil, soil, top, soil, R.toon('#ffffff', { map: TX.dirtTexture() }), soil];
-    for (const [x0, x1] of g2 ? [[a, -g2], [g2, b]] : [[a, b]]) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 3, 9.4), mats);
-      m.position.set((x0 + x1) / 2, -1.5, -1.5);
-      m.receiveShadow = true;
-      group.add(m);
-    }
+    for (const [x0, x1] of g2 ? [[a, -g2], [g2, b]] : [[a, b]]) group.add(groundSlab((c, o) => this.r.toon(c, o), x0, x1, { snowy, z0: -6.2, z1: 3.2, deep: 3 }));
     if (g2) {
       const pit = new THREE.Mesh(new THREE.BoxGeometry(g2 * 2, 30, 9.4), new THREE.MeshBasicMaterial({ color: '#120d18' }));
       pit.position.set(0, -15.02, -1.6);
@@ -562,7 +554,9 @@ export class Gallery {
     const flat = (color, opts = {}) => new THREE.MeshBasicMaterial({ color, ...opts });
     const mountains = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(900, L + 720), 120), new THREE.MeshBasicMaterial({ map: TX.backdropTexture(), transparent: true, depthWrite: false }));
     mountains.position.set(mid, 35, -240);
-    scene.add(mountains);
+    const bank = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(900, L + 720), 118), new THREE.MeshBasicMaterial({ map: TX.cloudBankTexture(), transparent: true, depthWrite: false }));
+    bank.position.set(mid, 34, -244);
+    scene.add(bank, mountains);
     const sx = mid + L * 0.18;
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), new THREE.MeshBasicMaterial({ map: TX.glowTexture(), transparent: true, depthWrite: false, fog: false }));
     glow.position.set(sx, 62, -235.5);
@@ -584,7 +578,7 @@ export class Gallery {
     const farY = addHill(scene, -150, hillCurve(3, 5, 1.3), '#bfe8d6', '#a3d6c2', '#7fb7a4', 0.55, h0, h1);
     const midY = addHill(scene, -95, hillCurve(0, 4, 2.1), '#a6e2a2', '#86cf8d', '#5aa873', 0.45, h0, h1);
     const nearY = addHill(scene, -55, hillCurve(1.2, 2.2, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32, h0, h1);
-    const spriteMat = new THREE.MeshBasicMaterial({ map: this.tex.sprites, alphaTest: 0.5, alphaToCoverage: true, visible: !!this.tex.sprites.image });
+    const spriteMat = new THREE.MeshBasicMaterial({ map: this.tex.sprites, transparent: true, alphaTest: 0.3, visible: !!this.tex.sprites.image });
     c.texMats.push(cityMat, spriteMat);
     const rnd = seeded(777);
     const len = (a, b) => b - a;
@@ -595,7 +589,7 @@ export class Gallery {
     forest(-7.6, () => 0, x0 - 70, x1 + 70, 2.8, 1.3, 2.1, spriteMat, { kinds: ['bush'] });
     const mt = TX.meadowTexture().clone();
     mt.needsUpdate = true;
-    mt.repeat.set((L + 700) / 24, 49 / 24);
+    mt.repeat.set((L + 700) / 17, 49 / 17);
     c.ownTex.push(mt);
     const meadow = new THREE.Mesh(new THREE.PlaneGeometry(L + 700, 49), new THREE.MeshBasicMaterial({ map: mt }));
     meadow.rotation.x = -Math.PI / 2;

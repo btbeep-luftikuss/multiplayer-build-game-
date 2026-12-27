@@ -177,7 +177,8 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await ana.evaluate(() => { document.querySelector('#overlay').scrollTop = 0; });
   await ana.click('#overlay [data-mode=vs]');
   await tv.waitForFunction(() => window.__claw.game.mode === 'vs' && window.__claw.game.sim.walls.length === 1, null, { timeout: 5000 });
-  ok(await tv.evaluate(() => document.querySelectorAll('#lobby .vs-box .team').length === 2), 'VS from the phone: the TV shows two teams, a wall between them');
+  // (the list is drawn with the next frame)
+  ok(await tv.waitForFunction(() => document.querySelectorAll('#lobby .vs-box .team').length === 2, null, { timeout: 5000 }).then(() => true, () => false), 'VS from the phone: the TV shows two teams, a wall between them');
   await ana.click('#overlay [data-act=close]');
   await ana.click('.leader-bar .start');
   await tv.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 20000 });

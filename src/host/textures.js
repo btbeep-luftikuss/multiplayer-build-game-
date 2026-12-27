@@ -243,20 +243,134 @@ export function backdropTexture() {
   return t;
 }
 
-// the meadow between the field and the hills: mown stripes, a few flowers
+// the meadow between the field and the hills: soft mown bands, darker and lighter patches, tufts and a few flowers
 export function meadowTexture() {
   if (cache.has('meadow')) return cache.get('meadow');
-  const [c, g] = canvas(256);
+  const S = 512;
+  const [c, g] = canvas(S);
   const r = rng(31);
-  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#7fd06b' : '#8bd875'; g.fillRect(0, i * 32, 256, 32); }
-  for (let i = 0; i < 300; i++) { g.fillStyle = r() < 0.5 ? '#72c35e' : '#97df80'; g.fillRect(r() * 256, r() * 256, 2, 5); }
-  for (let i = 0; i < 26; i++) {
-    g.fillStyle = ['#ffffff', '#ffe066', '#ff9ec7', '#c8a8ff'][i % 4];
-    g.beginPath(); g.arc(r() * 256, r() * 256, 2.2, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#8ad676'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(112,196,96,0.35)'; g.fillRect(0, i * 128, S, 64); }
+  // (everything is drawn again one tile over where it crosses an edge, so the pattern has no seams)
+  const wrap = (x, y, R, draw) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (x + dx > -R && x + dx < S + R && y + dy > -R && y + dy < S + R) draw(x + dx, y + dy); };
+  for (let i = 0; i < 16; i++) {
+    const x = r() * S, y = r() * S, R = 40 + r() * 70, light = i % 2;
+    wrap(x, y, R, (px, py) => {
+      const grad = g.createRadialGradient(px, py, 0, px, py, R);
+      grad.addColorStop(0, light ? 'rgba(168,232,134,0.5)' : 'rgba(98,184,92,0.38)'); grad.addColorStop(1, light ? 'rgba(168,232,134,0)' : 'rgba(98,184,92,0)');
+      g.fillStyle = grad; g.beginPath(); g.arc(px, py, R, 0, Math.PI * 2); g.fill();
+    });
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < 150; i++) {
+    const x = r() * S, y = r() * S, h = 5 + r() * 7;
+    g.strokeStyle = r() < 0.6 ? '#62b257' : '#b4ec95'; g.lineWidth = 2;
+    wrap(x, y, 14, (px, py) => { g.beginPath(); g.moveTo(px - 4, py - h * 0.8); g.lineTo(px, py); g.lineTo(px + 1, py - h); g.moveTo(px, py); g.lineTo(px + 5, py - h * 0.7); g.stroke(); });
+  }
+  for (let i = 0; i < 34; i++) {
+    const x = r() * S, y = r() * S, col = ['#ffffff', '#ffe066', '#ff9ec7', '#c8a8ff'][i % 4];
+    wrap(x, y, 8, (px, py) => { g.fillStyle = col; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; g.beginPath(); g.arc(px + Math.cos(a) * 2.4, py + Math.sin(a) * 2.4, 2, 0, Math.PI * 2); g.fill(); } g.fillStyle = '#ffb020'; g.beginPath(); g.arc(px, py, 1.5, 0, Math.PI * 2); g.fill(); });
   }
   const t = finish(c);
   t.anisotropy = 8;
   cache.set('meadow', t);
+  return t;
+}
+
+// the cut through the ground in front of the field, 12 m wide and 6 m deep: a fringe of grass (or snow)
+// hanging over the edge, then earth in layers with stones, roots and lost property in it
+export const SOIL = { w: 12, h: 6 };
+export function soilTexture(snowy = false) {
+  const key = 'soil' + (snowy ? '-snow' : '');
+  if (cache.has(key)) return cache.get(key);
+  const W = 1536, H = 768, M = W / SOIL.w; // (M: pixels per metre)
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const r = rng(97);
+  const ink = '#1e1533';
+  const wave = (y, a, k, ph) => (x) => y + a * Math.sin((x / W) * Math.PI * 2 * k + ph) + a * 0.45 * Math.sin((x / W) * Math.PI * 2 * (k * 2 + 1) + ph * 2);
+  const under = (f, color) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, f(x)); g.lineTo(W, H); g.closePath(); g.fill(); };
+  const line = (f, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); for (let x = 0; x <= W; x += 8) (x ? g.lineTo(x, f(x)) : g.moveTo(x, f(x))); g.stroke(); };
+  g.fillStyle = '#b8845a'; g.fillRect(0, 0, W, H);
+  const layers = [[wave(0.95 * M, 11, 3, 0.4), '#a5714a'], [wave(1.75 * M, 14, 2, 2.1), '#8d5c3d'], [wave(2.8 * M, 16, 3, 4.0), '#744a35'], [wave(4.1 * M, 14, 2, 1.0), '#5d3a2e']];
+  for (const [f, color] of layers) { under(f, color); line(f, 'rgba(60,32,24,0.28)', 5); line((x) => f(x) + 7, 'rgba(255,220,180,0.10)', 5); }
+  const wrapX = (x, R, draw) => { for (const dx of [-W, 0, W]) if (x + dx > -R && x + dx < W + R) draw(x + dx); };
+  // crumbs
+  for (let i = 0; i < 170; i++) { const x = r() * W, y = 0.5 * M + r() * (H - 0.5 * M), R = 2 + r() * 5; g.fillStyle = r() < 0.5 ? 'rgba(255,214,170,0.20)' : 'rgba(58,30,24,0.22)'; g.beginPath(); g.ellipse(x, y, R * 1.5, R, 0, 0, Math.PI * 2); g.fill(); }
+  // stones, with a light top
+  for (let i = 0; i < 26; i++) {
+    const x = r() * W, y = 0.75 * M + r() * (H - 1.3 * M), R = 11 + r() * 24, a = r() * 0.8 - 0.4, tone = ['#b9b0bd', '#a59cae', '#c9b9a8'][i % 3];
+    wrapX(x, R * 2, (px) => {
+      g.save(); g.translate(px, y); g.rotate(a);
+      g.beginPath(); g.moveTo(-R, R * 0.35); g.quadraticCurveTo(-R * 1.05, -R * 0.45, -R * 0.3, -R * 0.62); g.quadraticCurveTo(R * 0.5, -R * 0.85, R * 0.95, -R * 0.1); g.quadraticCurveTo(R * 1.15, R * 0.55, R * 0.3, R * 0.62); g.quadraticCurveTo(-R * 0.5, R * 0.75, -R, R * 0.35); g.closePath();
+      g.fillStyle = tone; g.fill(); g.strokeStyle = ink; g.lineWidth = 4; g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-R * 0.45, -R * 0.32); g.quadraticCurveTo(0, -R * 0.55, R * 0.4, -R * 0.36); g.stroke();
+      g.restore();
+    });
+  }
+  // lost property: a bone, a hex nut and a spanner
+  const at = (x, y, a, draw) => { g.save(); g.translate(x * M, y * M); g.rotate(a); g.lineWidth = 4; g.strokeStyle = ink; g.lineJoin = 'round'; draw(); g.restore(); };
+  at(3.1, 1.35, -0.35, () => {
+    g.fillStyle = '#fff4dc'; g.beginPath();
+    for (const [x, y] of [[-34, -8], [-34, 8], [34, -8], [34, 8]]) { g.moveTo(x + 11, y); g.arc(x, y, 11, 0, Math.PI * 2); }
+    g.stroke(); g.fill(); g.beginPath(); g.rect(-34, -7, 68, 14); g.fill(); g.beginPath(); g.moveTo(-26, -8); g.lineTo(26, -8); g.moveTo(-26, 8); g.lineTo(26, 8); g.stroke();
+  });
+  at(7.4, 1.25, 0.3, () => {
+    g.fillStyle = '#c4c9d6'; g.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g[k ? 'lineTo' : 'moveTo'](Math.cos(a) * 24, Math.sin(a) * 24); } g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#8d5c3d'; g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill(); g.stroke();
+  });
+  at(10.4, 2.2, 0.5, () => {
+    g.fillStyle = '#ff9f1c'; g.beginPath(); g.rect(-46, -7, 78, 14); g.fill(); g.stroke();
+    g.fillStyle = '#c4c9d6'; g.beginPath(); g.arc(44, 0, 19, 0.5, Math.PI * 2 - 0.5); g.lineTo(42, 0); g.closePath(); g.fill(); g.stroke();
+  });
+  // the fringe: soft, uneven tongues hanging over the edge
+  const [top, shade2] = snowy ? ['#ffffff', '#cfe3f3'] : ['#74d45e', '#4fae48'];
+  const tongues = [];
+  for (let x = 0; x < W;) { const w = Math.min(W - x, 34 + r() * 46); tongues.push([x, w < 24 ? 24 : w, (0.20 + r() * 0.24) * M]); x += w; }
+  const fringe = (dy) => { g.beginPath(); g.moveTo(0, -10); for (const [x, w, h] of tongues) { g.lineTo(x, 0.13 * M + dy); g.quadraticCurveTo(x + w * 0.08, h + dy, x + w * 0.5, h + dy); g.quadraticCurveTo(x + w * 0.92, h + dy, x + w, 0.13 * M + dy); } g.lineTo(W, -10); g.closePath(); };
+  fringe(12); g.fillStyle = 'rgba(50,24,20,0.30)'; g.fill();
+  fringe(0); g.fillStyle = shade2; g.fill(); g.strokeStyle = ink; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke();
+  fringe(-10); g.fillStyle = top; g.fill();
+  g.fillStyle = top; g.fillRect(0, 0, W, 0.08 * M);
+  // the lowest rows are one plain colour, which carries on below the picture
+  const deep = g.createLinearGradient(0, H - 1.1 * M, 0, H - 6); deep.addColorStop(0, 'rgba(70,42,36,0)'); deep.addColorStop(1, '#462a24');
+  g.fillStyle = deep; g.fillRect(0, H - 1.1 * M, W, 1.1 * M);
+  const t = finish(c);
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 8;
+  cache.set(key, t);
+  return t;
+}
+
+// a bank of cumulus along the horizon, in three rows (paler at the back), on a transparent sky
+export function cloudBankTexture() {
+  if (cache.has('bank')) return cache.get('bank');
+  const W = 2048, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const r = rng(5150);
+  const row = (base, rise, size, light, dark, alpha) => {
+    const puffs = [];
+    for (let x = -40; x < W + 40; x += size * 0.55) {
+      // towers of cloud here and there, low between them
+      const k = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin((x / W) * Math.PI * 2 * 3 + base), 2);
+      puffs.push([x + (r() - 0.5) * size * 0.4, base - rise * k * (0.55 + r() * 0.45), size * (0.55 + r() * 0.5)]);
+    }
+    g.globalAlpha = alpha;
+    g.fillStyle = dark; for (const [x, y, R] of puffs) { g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fill(); g.fillRect(x - R, y, R * 2, H); }
+    g.fillStyle = light; for (const [x, y, R] of puffs) { g.beginPath(); g.arc(x - R * 0.12, y - R * 0.1, R * 0.86, 0, Math.PI * 2); g.fill(); }
+    // (faded out towards the bottom, where the hills are)
+  };
+  row(300, 190, 70, '#e9f4ff', '#d5e8fb', 0.75);
+  row(380, 150, 62, '#f6fbff', '#dcecfb', 0.9);
+  row(470, 120, 52, '#ffffff', '#e4effa', 1);
+  g.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  cache.set('bank', t);
   return t;
 }
 
@@ -326,25 +440,66 @@ export function letterTexture(letter) {
   return t;
 }
 
+// (6 m × 6 m)
 export function grassTexture() {
   if (cache.has('grass')) return cache.get('grass');
-  const [c, g] = canvas(256);
+  const S = 512;
+  const [c, g] = canvas(S);
   const r = rng(7);
-  g.fillStyle = '#6fd25a'; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 400; i++) { g.fillStyle = r() < 0.5 ? '#63c450' : '#7fde68'; g.fillRect(r() * 256, r() * 256, 3, 8); }
+  g.fillStyle = '#74d45e'; g.fillRect(0, 0, S, S);
+  g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(0, 0, S, S / 4); g.fillRect(0, S / 2, S, S / 4);
+  g.lineCap = 'round';
+  for (let i = 0; i < 260; i++) {
+    const x = 12 + r() * (S - 24), y = 14 + r() * (S - 20), h = 6 + r() * 9;
+    g.strokeStyle = r() < 0.6 ? '#5dbd4b' : '#97e97d'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(x - 5, y - h * 0.75); g.lineTo(x, y); g.lineTo(x + 1, y - h); g.moveTo(x, y); g.lineTo(x + 6, y - h * 0.65); g.stroke();
+  }
   const t = finish(c);
+  t.anisotropy = 8;
   cache.set('grass', t);
   return t;
 }
 
-export function dirtTexture() {
-  if (cache.has('dirt')) return cache.get('dirt');
-  const [c, g] = canvas(256);
-  const r = rng(11);
-  g.fillStyle = '#b07a4f'; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 120; i++) { g.fillStyle = r() < 0.5 ? '#9a6942' : '#c18a5c'; g.beginPath(); g.arc(r() * 256, r() * 256, 3 + r() * 7, 0, Math.PI * 2); g.fill(); }
+// lava, from the side (its bright skin at the top, darker and lumpier further down) and from above.
+// The side covers LAVA.w × LAVA.h metres, and stays its darkest below that
+export const LAVA = { w: 16, h: 8 };
+const lavaBlobs = (g, r, S, n, colors, y0, y1, size) => {
+  for (let i = 0; i < n; i++) {
+    const x = r() * S, y = y0 + r() * (y1 - y0), w = size * (0.6 + r()), h = w * (0.22 + r() * 0.16);
+    g.fillStyle = colors[Math.floor(r() * colors.length)];
+    for (const dx of [-S, 0, S]) { g.beginPath(); g.ellipse(x + dx, y, w, h, 0, 0, Math.PI * 2); g.fill(); }
+  }
+};
+export function lavaTexture(top = false) {
+  const key = top ? 'lava-top' : 'lava';
+  if (cache.has(key)) return cache.get(key);
+  const S = 512, [c, g] = canvas(S);
+  const r = rng(top ? 21 : 8);
+  if (top) {
+    g.fillStyle = '#ff8a1f'; g.fillRect(0, 0, S, S);
+    lavaBlobs(g, r, S, 26, ['#ff7414', '#ffa02e'], 20, S - 20, 46);
+    lavaBlobs(g, r, S, 12, ['#ffc23d'], 20, S - 20, 26);
+    lavaBlobs(g, r, S, 9, ['#8f2a12', '#a5331a'], 20, S - 20, 20);
+  } else {
+    const deep = g.createLinearGradient(0, 0, 0, S);
+    deep.addColorStop(0, '#ff7a18'); deep.addColorStop(0.35, '#f4520f'); deep.addColorStop(1, '#c62f0c');
+    g.fillStyle = deep; g.fillRect(0, 0, S, S);
+    lavaBlobs(g, r, S, 9, ['#ff8f26'], 60, 190, 34);
+    lavaBlobs(g, r, S, 10, ['#dd3f0c', '#e8490d'], 150, 440, 44);
+    lavaBlobs(g, r, S, 8, ['#ff6a14'], 230, 440, 26);
+    // the skin: a wavy yellow band with drips, and a pale line along its top
+    const wave = (x, k) => 30 * k + 9 * Math.sin((x / S) * Math.PI * 6) + 7 * Math.sin((x / S) * Math.PI * 14 + 1);
+    for (const [k, col] of [[1.45, '#ff9d2a'], [0.85, '#ffc93d']]) {
+      g.fillStyle = col; g.beginPath(); g.moveTo(0, 0);
+      for (let x = 0; x <= S; x += 4) g.lineTo(x, wave(x, k));
+      g.lineTo(S, 0); g.fill();
+    }
+    g.fillStyle = '#fff1a8'; g.fillRect(0, 0, S, 8);
+  }
   const t = finish(c);
-  cache.set('dirt', t);
+  if (!top) t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 8;
+  cache.set(key, t);
   return t;
 }
 
@@ -416,19 +571,17 @@ export function windowsTexture(color = '#c6dcf7') {
   return t;
 }
 
-// the night sky (Lights Out): deep blue with stars
-export function nightSkyTexture() {
-  if (cache.has('night')) return cache.get('night');
+// a plain sunny sky (behind the street of record builds; the field's own sky changes: see backdrop.js)
+export function skyTexture() {
+  if (cache.has('sky')) return cache.get('sky');
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 512;
+  c.width = 4; c.height = 256;
   const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#060818'); grad.addColorStop(0.6, '#141a3c'); grad.addColorStop(1, '#2a2350');
-  g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
-  const r = rng(77);
-  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.7})`; const s = r() < 0.1 ? 2 : 1; g.fillRect(r() * 512, r() * 400, s, s); }
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#2787ee'); grad.addColorStop(0.3, '#62b6fa'); grad.addColorStop(0.58, '#b4e1ff'); grad.addColorStop(0.9, '#fff1d8');
+  g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  cache.set('night', t);
+  cache.set('sky', t);
   return t;
 }

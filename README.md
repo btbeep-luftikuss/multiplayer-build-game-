@@ -17,7 +17,7 @@ The **TV** (any big screen with a web browser, such as a laptop plugged into the
 
 Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play** to **Levels**: twenty-one handcrafted challenges, each with its own time limit, height goal, pieces and mechanics. Beat a level to unlock the next. The level select shows which levels are done and the team's best time for each; progress is saved on the TV.
 
-**Record builds**: the TV keeps the tower that beat each level fastest, exactly as it stood at the end, with who built it. Open the gallery with **🏆 Record builds** under the level select (or from the leader's phone, in the ⚙ Levels list): it's one long street where every level has its own plot, with its record tower standing on it (or a board and barriers while it's still empty), in front of the game's hills and skyline. Scroll or drag along it, click a plot or a number in the map along the bottom, or step from plot to plot with ◀ ▶ (on the phone, or the arrow keys). A faster win replaces the tower kept. Like progress, the records are saved on the TV.
+**Record builds**: the TV keeps the tower that beat each level fastest, exactly as it stood at the end, with who built it. Open the gallery with **Record builds** on the title screen or under the level select (or from the leader's phone, in the ⚙ Levels list): it's one long street where every level has its own plot, with its record tower standing on it (or a board and barriers while it's still empty), in front of the game's hills and skyline. Scroll or drag along it, click a plot or a number in the map along the bottom, or step from plot to plot with ◀ ▶ (on the phone, or the arrow keys). A faster win replaces the tower kept. Like progress, the records are saved on the TV.
 
 | # | Level | What's new |
 |---|---|---|
@@ -64,9 +64,17 @@ Switch the TV lobby (or the leader's ⚙) to **VS** and the players split into t
 
 Round time, power-ups on or off, and cannons on or off are the VS settings.
 
+### The title screen and the menu
+
+The TV opens on the title screen: **Play** (Free Play), **Levels**, **VS**, **Record builds**, **How to play** and **Settings**. Phones can join from there straight away, and the first one that does takes everyone to the lobby.
+
+The **☰** button (or Esc) opens the menu. During a round the game is **paused** while it's open: phones show *Paused*, and the leader can carry on from theirs. The menu also has restart, back to the lobby, the settings and the main menu. Everything works with the mouse, by touch, or with the arrow keys and Enter.
+
 ### Playing from a computer
 
-A computer can be a controller too. In the TV lobby, **💻 Use this computer as a controller too** opens a controller in a new tab (the TV keeps running in the first one); the TV's ☰ menu can also switch the screen over to a controller. Any computer can open the game's address with `?join=CODE`, or with `?phone` to type the code in. On a computer: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, and 1–9 take a piece (the mouse works on the pad and buttons too).
+One player can play on the TV's own keyboard: **Play on this keyboard** in the lobby or the settings. Arrow keys or WASD move the claw and the rope, Space grabs and lets go, X drops, Q/E turn the piece on the shelf, and 1–9 take a piece; their pieces show along the bottom of the screen, where they can be clicked too.
+
+A computer can be a controller as well. **Controller in a new tab** (in the lobby or the settings) opens one while the TV keeps running in the first tab, and the settings can also switch the screen over to a controller. Any computer can open the game's address with `?join=CODE`, or with `?phone` to type the code in; the keys are the same, and the mouse works on the pad and buttons too.
 
 Touch-screen computers and tablets ask when the game opens: **Show the game on this screen** or **Use this screen as a controller**. The controller works by touch there just like on a phone (it's drawn bigger on a large touch screen), and the keyboard and mouse work too.
 
@@ -99,6 +107,8 @@ When time runs out, balloons go (and any rope still waiting for its second end):
 
 Round time (2–6 minutes), finish line height (low, medium, high; it also rises with more players), power-ups on or off. In VS: round time, power-ups on or off, and cannons on or off.
 
+The TV's own **Settings** (title screen or menu) have the volume of the sounds and the music, high or low graphics (low for a slow computer), and full screen.
+
 ## Putting it online (GitHub Pages)
 
 The game is a static website, so GitHub Pages can host it for free:
@@ -109,6 +119,12 @@ The game is a static website, so GitHub Pages can host it for free:
 
 Phones and the TV find each other through PeerJS's free public server, then talk directly (WebRTC), so they don't even have to be on the same Wi-Fi. If that route can't be set up (some networks, or that server misbehaving), a controller falls back after a few seconds to a backup route through free public MQTT brokers (EMQX, HiveMQ, Mosquitto), which the TV always listens on too. Everyone does need internet access.
 
+## Putting it on a game platform (itch.io)
+
+`npm run package` makes `dist/claw-inc-<version>-web.zip`, ready to upload as a browser game. [`store/`](store/) has the rest: the page's text and the upload steps ([store/PAGE.md](store/PAGE.md)), the cover, the icon and the screenshots.
+
+A platform shows the game inside a frame, at an address phones can't open. So the zip's QR code sends phones to the GitHub Pages copy (`homepage` in `package.json`), and **that copy has to be online**. The two talk to each other: when you upload a new zip, push the same version to GitHub Pages too.
+
 ## Development
 
 ```sh
@@ -116,8 +132,11 @@ npm install
 npm run dev      # rebuilds on change, serves http://localhost:8080
 npm test         # physics, game-rule and level checks in Node (every level is also played by random button-mashers, looking for glitches)
 node tests/browser.cjs   # optional: plays through the TV and two phones in Chromium, then every level with its hazards (needs Playwright and the dev server)
+node tests/embed.cjs     # optional: the packaged zip inside another site's frame, with a phone and a keyboard player (after npm run build and npm run package; needs Playwright)
 node tests/relay-server.mjs   # optional: a local MQTT broker for trying the backup route (?relay=ws://localhost:1884 on the TV)
 npm run build    # bundles into docs/ (commit docs/ so GitHub Pages serves it)
+npm run package  # makes the zip for a game platform in dist/
+node scripts/store-art.cjs    # retakes the store page's pictures (after npm run build; needs Playwright)
 ```
 
 To try it on one computer without phones, open `http://localhost:8080/?local` (the TV) and then `http://localhost:8080/?join=CODE&local` in other tabs or windows (each one is a phone; resize them narrow). `?local` connects tabs directly, without the internet. Add `?keys` to the TV's address for a keyboard player (arrows or WASD, Space grab, X drop, Q/E turn, 1–9 pieces).
@@ -127,6 +146,8 @@ To try it on one computer without phones, open `http://localhost:8080/?local` (t
 - `src/sim/sim.js`: the physics, on [planck.js](https://piqnt.com/planck.js/) (a JavaScript Box2D). Claws are dynamic bodies on rope joints from kinematic trolleys; a grip is a revolute joint with a torque-limited motor (so heavy, off-centre loads slip); a little gyro keeps claws upright.
 - `src/sim/game.js`: rounds, the clock, the final check, power-ups, refills, players coming and going, and VS (teams, the shared pile, the cannon round and the result).
 - `src/host/`: the TV: [three.js](https://threejs.org/) cartoon rendering of the 2D world (toon shading, outlines), the on-screen display, and synthesized sound (no audio files).
+- `src/host/backdrop.js`: everything behind the field (sky, mountains, city, meadow, and the cars, birds, balloons and sheep in it) and the light for each level: day, dusk, winter, lava, night and so on. `src/host/shapes.js` has the outlined cartoon shapes it's made of.
+- `src/host/screens.js` and `src/host/showpiece.js`: the title screen with its 3D scene, the pause menu, the settings and how to play. `src/host/hud.js` is the lobby and what's on screen during a round.
 - `src/host/gallery.js` and `src/host/records.js`: the record builds. A won level sends its tower (each piece's type, position and angle, and the outline of the ground it stood on) to the TV, which keeps the fastest one of each level in its browser storage and builds them again, side by side along one street, with the game's own 3D pieces and backdrop (the hills and trees come from `scenery.js`, shared with the field). The street has a WebGL renderer of its own that only draws when the view moves; the field isn't drawn while it's open.
 - `src/assets/` and `src/host/scenery.js`: the scenery behind the field (the city skyline, with its lit windows for Lights Out, and the trees, bushes and clouds), cartoon pictures made with AssetForge by the scripts in `tools/scenery/` (see the README there). `npm run build` copies them to `docs/assets/`.
 - `src/phone/`: the controller.

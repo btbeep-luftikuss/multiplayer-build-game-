@@ -1,12 +1,14 @@
 {
   "name": "claw-inc",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Claw Inc.: a couch co-op tower-building party game. The TV runs the game, phones are the controllers.",
+  "homepage": "https://btbeep-luftikuss.github.io/multiplayer-build-game-/",
   "type": "module",
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
+    "package": "node scripts/package.mjs",
     "test": "node tests/physics.test.mjs && node tests/game.test.mjs && node tests/vs.test.mjs && node tests/levels.test.mjs && node tests/levels-2.test.mjs && node tests/chaos.test.mjs && node tests/chaos-levels.test.mjs"
   },
   "devDependencies": {

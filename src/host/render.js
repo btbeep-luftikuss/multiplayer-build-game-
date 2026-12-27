@@ -1,16 +1,16 @@
 // The TV picture (three.js). The physics is flat (x, y); everything is drawn as chunky 3D toys
 // seen from the front, a little from above and to the side, with cartoon shading and outlines.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHAPES, MATERIALS, PIECES, outlineOf, extentsOf } from '../shared/pieces.js';
 import { LAYOUT, CLAW, CANNON, GRAVITY, ROPE } from '../sim/sim.js';
 import { teamInfo } from '../sim/game.js';
 import * as TX from './textures.js';
-import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
+import { Backdrop, groundSlab, tufts, moodFor } from './backdrop.js';
+import { Showpiece } from './showpiece.js';
+import { INK, outlineMaterial, hullOf, extrude, roundedRect } from './shapes.js';
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
 const ROPE_SEGS = 10, ROPE_COLOR = '#b07a3a'; // a rope (power-up) is drawn in this many straight bits
-const INK = '#1e1533';       // outline colour
 const HOLD_OPEN = 0.35;      // how far open the claw's prongs are while holding a piece (1 = wide open)
 const ROPE_SEGMENTS = 16;
 const MAX_CLAWS = 8;
@@ -18,41 +18,6 @@ const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THRE
 const UP = new THREE.Vector3(0, 1, 0);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-
-function outlineMaterial(color, thickness) {
-  return new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(color) }, thickness: { value: thickness } },
-    vertexShader: 'uniform float thickness; void main() { vec3 p = position + normal * thickness; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
-    fragmentShader: 'uniform vec3 color; void main() { gl_FragColor = vec4(color, 1.0); \n#include <colorspace_fragment>\n }',
-    side: THREE.BackSide,
-  });
-}
-
-// the outline shell: the same shape with its corners merged, so pushing out along the normals keeps it closed
-function hullOf(geo) {
-  const g = geo.clone();
-  for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
-  const m = mergeVertices(g, 1e-3);
-  m.computeVertexNormals();
-  g.dispose();
-  return m;
-}
-
-export function extrude(pts, bevel = 0.07, depth = DEPTH) {
-  const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10,
-  });
-  geo.translate(0, 0, -(depth - 2 * bevel) / 2);
-  return geo;
-}
-
-function roundedRect(w, h, r) {
-  const pts = [];
-  const corners = [[w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, Math.PI / 2], [-w / 2 + r, -h / 2 + r, Math.PI], [w / 2 - r, -h / 2 + r, Math.PI * 1.5]];
-  for (const [cx, cy, a0] of corners) for (let i = 0; i <= 4; i++) { const a = a0 + (i / 4) * Math.PI / 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
-  return pts;
-}
 
 export class Renderer {
   constructor(canvas, { quality = 'high' } = {}) {
@@ -81,8 +46,12 @@ export class Renderer {
     this.crossed = false;
     this.inset = 0;          // share of the screen on the left covered by a panel (the lobby)
     this.insetNow = 0;
-    this.buildSky();
+    this.insetB = 0;         // and along the bottom (the keyboard player's pieces)
+    this.insetBNow = 0;
+    this.title = false;      // the title screen is up: its own scene instead of the round's
+    this.showpiece = null;
     this.buildLights();
+    this.backdrop = new Backdrop(this.scene, { ramp: this.ramp, lights: { hemi: this.hemi, sun: this.sunLight }, low: quality === 'low' });
     this.buildRopes();
     this.buildParticles();
     this.resize();
@@ -148,154 +117,6 @@ export class Renderer {
     return entry;
   }
 
-  // ---------- the scenery that never changes ----------
-
-  buildSky() {
-    // the sky: a deep cartoon blue fading to a warm horizon
-    const c = document.createElement('canvas');
-    c.width = 4; c.height = 256;
-    const g = c.getContext('2d');
-    const grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#2f93f3'); grad.addColorStop(0.45, '#79c4ff'); grad.addColorStop(0.82, '#cdeeff'); grad.addColorStop(1, '#fff0d4');
-    g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
-    const sky = new THREE.CanvasTexture(c);
-    sky.colorSpace = THREE.SRGBColorSpace;
-    this.scene.background = sky;
-    this.daySky = sky;
-    // haze: far-off things fade a little towards the horizon colour (it follows the camera: see updateCamera,
-    // and starts behind the field, so the play area is never hazy)
-    this.scene.fog = new THREE.Fog('#d3ecfb', 80, 700);
-
-    const back = new THREE.Group();
-    const flat = (color, opts = {}) => new THREE.MeshBasicMaterial({ color, ...opts });
-    this.nightTint = [];     // [material, day colour, night colour]: what dims when the lights go out
-
-    // the far mountains, painted
-    const bd = new THREE.Mesh(new THREE.PlaneGeometry(900, 120), new THREE.MeshBasicMaterial({ map: TX.backdropTexture(), transparent: true, depthWrite: false }));
-    bd.position.set(0, 35, -240);
-    back.add(bd);
-
-    // the sun: a cartoon disc with a rim, a soft glow and slowly turning rays
-    const rays = this.sunRays = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), new THREE.MeshBasicMaterial({ map: TX.sunRaysTexture(), transparent: true, depthWrite: false, fog: false }));
-    rays.position.set(70, 62, -236);
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), new THREE.MeshBasicMaterial({ map: TX.glowTexture(), transparent: true, depthWrite: false, fog: false }));
-    glow.position.set(70, 62, -235.5);
-    const rim = new THREE.Mesh(new THREE.CircleGeometry(8.8, 48), flat('#ffb53b', { fog: false }));
-    rim.position.set(70, 62, -234.6);
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(8, 48), flat('#ffe766', { fog: false }));
-    sun.position.set(70, 62, -234.5);
-    back.add(rays, glow, rim, sun);
-
-    // the city: a picture (see scenery.js), and its lit windows, added on top after dark
-    const CS = 0.72;   // the picture is in metres; drawn a little smaller, so it reads as far away
-    const cityGeo = new THREE.PlaneGeometry(CITY.w * CS, CITY.h * CS);
-    const cityMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, visible: false });
-    cityMat.map = loadTexture(ASSETS.city, () => { cityMat.visible = true; });
-    const city = new THREE.Mesh(cityGeo, cityMat);
-    city.position.set(CITY.x * CS - 30, CITY.base * CS - 2 + CITY.h * CS / 2, -205);
-    const lightsMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, visible: false });
-    lightsMat.map = loadTexture(ASSETS.cityLights, () => { this.cityLightsReady = true; lightsMat.visible = !!this.isNight; });
-    this.cityLights = new THREE.Mesh(cityGeo, lightsMat);
-    this.cityLights.position.copy(city.position).add(new THREE.Vector3(0, 0, 0.3));
-    this.cityLights.renderOrder = 5;   // after the night veil, so the windows shine through it
-    back.add(city, this.cityLights);
-
-    // rolling hills in three layers (paler far away), lighter along the top, with an ink line on the crest
-    const farY = addHill(back, -150, hillCurve(3, 5, 1.3), '#bfe8d6', '#a3d6c2', '#7fb7a4', 0.55);
-    const midY = addHill(back, -95, hillCurve(0, 4, 2.1), '#a6e2a2', '#86cf8d', '#5aa873', 0.45);
-    const nearY = addHill(back, -55, hillCurve(1.2, 2.2, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32);
-
-    // trees on the hills and bushes along the fence: cartoon sprites (see scenery.js), one draw per layer
-    const spriteTex = loadTexture(ASSETS.sprites, () => { for (const m of spriteMats) m.visible = true; });
-    // cut-outs (not see-through blending), so they hide what is behind them, the city's night windows included
-    const spriteMat = new THREE.MeshBasicMaterial({ map: spriteTex, alphaTest: 0.5, alphaToCoverage: true, visible: false });
-    const bushMat = spriteMat.clone();
-    const spriteMats = [spriteMat, bushMat];
-    this.nightTint.push([bushMat, '#ffffff', '#33405e']);
-    const rnd = seeded(12345);
-    const forest = (...a) => addForest(back, rnd, ...a);
-    forest(-148.5, farY, -280, 160, 60, 7, 10, spriteMat, { kinds: ['pine', 'pine', 'oak', 'poplar'], minTop: 2.5, slope: 0.6 });
-    forest(-93.5, midY, -240, 150, 84, 6, 9, spriteMat, { minTop: 0, slope: 0.6 });
-    forest(-53.5, nearY, -190, 120, 74, 3.6, 5.6, spriteMat, { floor: 0, slope: 1.4 });
-    forest(-7.4, () => 0, -60, 64, 44, 1.3, 2.1, bushMat, { kinds: ['bush'] });
-    // distant cranes, for the building-site feel, with blinking tip lights
-    const craneMat = this.toon('#f2c14e');
-    this.blinkers = [];
-    for (const [x, s] of [[-85, 1], [75, 0.8]]) {
-      const crane = new THREE.Group();
-      const mast = new THREE.Mesh(new THREE.BoxGeometry(1.4, 46, 1.4), craneMat); mast.position.y = 23; crane.add(mast);
-      const jib = new THREE.Mesh(new THREE.BoxGeometry(40, 1.2, 1.2), craneMat); jib.position.set(10, 45, 0); crane.add(jib);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), this.toon('#e98b3a')); cab.position.set(0, 42, 0); crane.add(cab);
-      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.2, 14, 0.2), this.toon('#555555')); hook.position.set(24, 38, 0); crane.add(hook);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), flat('#ff3b3b')); lamp.position.set(30, 46.5, 0); crane.add(lamp);
-      this.blinkers.push(lamp);
-      crane.position.set(x, -2, -130); crane.scale.setScalar(s);
-      back.add(crane);
-    }
-
-    // a fence along the back of the field (the bushes behind it are sprites: above)
-    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.25, 1.4, 0.25), this.toon('#fff4e0'), 60);
-    for (let i = 0; i < 60; i++) { tmpM.compose(tmpP.set(-59 + i * 2, 0.7, -6.2), tmpQ.identity(), tmpS.set(1, 1, 1)); posts.setMatrixAt(i, tmpM); }
-    back.add(posts);
-    for (const y of [0.55, 1.1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(120, 0.14, 0.1), this.toon('#fff4e0'));
-      rail.position.set(0, y, -6.1);
-      back.add(rail);
-    }
-    // a meadow from the field back to the first hill, with mown stripes and a few flowers
-    const mt = TX.meadowTexture();
-    mt.repeat.set(700 / 24, 49 / 24);
-    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(700, 49), new THREE.MeshBasicMaterial({ map: mt }));
-    meadow.rotation.x = -Math.PI / 2;
-    meadow.position.set(0, -0.05, -30.5);
-    back.add(meadow);
-    this.nightTint.push([meadow.material, '#ffffff', '#2c4a52']);
-
-    // clouds: cartoon sprites drifting along (moved every frame in update)
-    this.clouds = [];
-    const cloudGeos = CLOUDS.map((k) => spriteGeometry(k, 1, true));
-    for (let i = 0; i < 12; i++) {
-      const cloud = new THREE.Mesh(cloudGeos[i % cloudGeos.length], spriteMat);
-      const s = 7 + ((i * 7) % 5);
-      cloud.scale.set(s, s, 1);
-      cloud.position.set(-120 + i * 21, 27 + (i * 17) % 22, -70 - (i % 3) * 18);
-      this.clouds.push(cloud);
-      back.add(cloud);
-    }
-
-    // a hot-air balloon drifting by
-    const hab = this.airBalloon = new THREE.Group();
-    const env = new THREE.Mesh(new THREE.SphereGeometry(3, 20, 14), new THREE.MeshToonMaterial({ map: TX.balloonStripes(), gradientMap: this.ramp }));
-    env.scale.y = 1.15;
-    const basket = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 1.4), this.toon('#a0612e'));
-    basket.position.y = -4.6;
-    for (const sx of [-0.6, 0.6]) {
-      const rope = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.6, 0.06), this.toon('#5a3a20'));
-      rope.position.set(sx, -3.6, 0);
-      hab.add(rope);
-    }
-    hab.add(env, basket);
-    hab.position.set(-60, 34, -80);
-    back.add(hab);
-
-    // a few birds
-    this.birds = [];
-    const birdMat = flat('#2a2140');
-    for (let i = 0; i < 5; i++) {
-      const bird = new THREE.Group();
-      for (const sx of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.1), birdMat);
-        wing.geometry.translate(sx * 0.45, 0, 0);
-        bird.add(wing);
-      }
-      bird.position.set(-40 + i * 3.2, 30 + (i % 2) * 1.6 - i * 0.4, -45);
-      bird.userData.phase = i * 1.3;
-      this.birds.push(bird);
-      back.add(bird);
-    }
-    this.scene.add(back);
-  }
-
   buildLights() {
     this.hemi = new THREE.HemisphereLight('#e4f4ff', '#ffe0b5', 1.25);
     this.scene.add(this.hemi);
@@ -316,16 +137,11 @@ export class Renderer {
     if (this.world) { this.scene.remove(this.world); this.world.traverse((o) => o.geometry && !o.userData.shared && o.geometry.dispose()); }
     const w = this.world = new THREE.Group();
     const gh = sim.layout.groundHalf;
-    // ground: a grassy slab with a dirt front (snowy on the ice; in two halves either side of a chasm)
-    const grassTop = sim.mods.ice ? this.toon('#eef8ff') : this.toon('#ffffff', { map: TX.grassTexture() });
-    const groundMats = [this.toon('#9a6942'), this.toon('#9a6942'), grassTop, this.toon('#9a6942'), this.toon('#ffffff', { map: TX.dirtTexture() }), this.toon('#9a6942')];
+    // ground: a grassy slab with the earth showing in front (snowy on the ice; in two halves either side of a
+    // chasm). It goes on past the ends of the field, out of sight of the claws.
     const g2 = sim.mods.bridge ? sim.split / 2 : 0;
-    for (const [x0, x1] of g2 ? [[-gh, -g2], [g2, gh]] : [[-gh, gh]]) {
-      const ground = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 3, 9), groundMats);
-      ground.position.set((x0 + x1) / 2, -1.5, -1.5);
-      ground.receiveShadow = true;
-      w.add(ground);
-    }
+    for (const [x0, x1] of g2 ? [[-gh - 46, -g2], [g2, gh + 46]] : [[-gh - 46, gh + 46]]) w.add(groundSlab((c, o) => this.toon(c, o), x0, x1, { snowy: !!sim.mods.ice }));
+    if (!sim.mods.ice && this.quality !== 'low') w.add(tufts(this.ramp, -gh - 20, gh + 20, g2));
     if (g2) {
       // the chasm: dark all the way down
       const pit = new THREE.Mesh(new THREE.BoxGeometry(g2 * 2, 30, 9), new THREE.MeshBasicMaterial({ color: '#120d18' }));
@@ -343,7 +159,6 @@ export class Renderer {
       }
     }
     // Lights Out: night falls, and every claw carries a lamp
-    this.setNight(!!sim.mods.dark);
     this.lamps = [];
     if (sim.mods.dark) {
       for (let i = 0; i < 8; i++) {
@@ -369,7 +184,12 @@ export class Renderer {
     // the lava (Levels): a glowing pool that rises up the sides
     this.lava = null;
     if (sim.mods.lava) {
-      this.lava = new THREE.Mesh(new THREE.BoxGeometry(gh * 2 + 30, 30, 14), new THREE.MeshToonMaterial({ color: '#ff5a14', emissive: new THREE.Color('#ff3c00'), emissiveIntensity: 0.7, gradientMap: this.ramp }));
+      const W = gh * 2 + 110, H = 30, D = 14, { w: tw, h: th } = TX.LAVA;
+      const side = TX.lavaTexture(), top = TX.lavaTexture(true), front = new THREE.MeshBasicMaterial({ map: side }), flat = new THREE.MeshBasicMaterial({ color: '#c62f0c' });
+      side.repeat.set(W / tw, H / th); side.offset.y = 1 - H / th; // (its skin along the top edge)
+      top.repeat.set(W / 9, D / 9);
+      this.lava = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), [flat, flat, new THREE.MeshBasicMaterial({ map: top }), flat, front, flat]);
+      this.lavaFlow = [side, top];
       this.lava.position.set(0, -20, -1);
       w.add(this.lava);
     }
@@ -563,27 +383,6 @@ export class Renderer {
   }
 
   // night (Lights Out): a starry sky, dim moonlight and a dark veil over the scenery
-  setNight(on) {
-    if (on && !this.night) {
-      const veil = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1200), new THREE.MeshBasicMaterial({ color: '#0b0f26', transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
-      veil.position.set(0, 0, -45);
-      const moon = new THREE.Mesh(new THREE.CircleGeometry(5, 40), new THREE.MeshBasicMaterial({ color: '#f4f1d0', fog: false }));
-      moon.position.set(-60, 55, -44);
-      this.night = new THREE.Group();
-      this.night.add(veil, moon);
-      this.scene.add(this.night);
-    }
-    if (this.night) this.night.visible = on;
-    this.isNight = on;
-    this.scene.background = on ? TX.nightSkyTexture() : this.daySky;
-    for (const [mat, day, night] of this.nightTint) mat.color.set(on ? night : day);
-    this.cityLights.material.visible = on && !!this.cityLightsReady;
-    this.scene.fog.color.set(on ? '#121733' : '#d3ecfb');
-    this.hemi.intensity = on ? 0.16 : 1.25;
-    this.sunLight.intensity = on ? 0.35 : 2.1;
-    this.sunLight.color.set(on ? '#9fb4ff' : '#fff3df');
-  }
-
   buildPad(sim, w) {
     this.padViews = [];
     const signMat = () => this.toon('#ffffff', { map: TX.signTexture('BUILD HERE       ·       BUILD HERE       ·       BUILD HERE', '#ffc21a', '#2a2a2a', 2048, 26) });
@@ -663,6 +462,14 @@ export class Renderer {
       neck.position.set(0, (sim.padTop - 0.45 + sim.pivot.h) / 2, 0);
       w.add(ped, hinge, neck);
     }
+  }
+
+  // the title screen's scene, instead of the field (or back to the field)
+  setTitle(on) {
+    if (on === this.title) return;
+    this.title = on;
+    if (on && !this.showpiece) this.showpiece = new Showpiece(this);
+    this.showpiece?.show(on);
   }
 
   // ---------- following the simulation ----------
@@ -962,7 +769,7 @@ export class Renderer {
   buildRopes() {
     const geo = new THREE.CylinderGeometry(0.05, 0.05, 1, 6);
     const mat = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: this.ramp });
-    this.ropes = new THREE.InstancedMesh(geo, mat, MAX_CLAWS * ROPE_SEGMENTS);
+    this.ropes = new THREE.InstancedMesh(geo, mat, MAX_CLAWS * ROPE_SEGMENTS + 3);
     this.ropes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.ropes.count = 0;
     this.ropes.frustumCulled = false;
@@ -1229,6 +1036,17 @@ export class Renderer {
         v.ring.scale.setScalar(0.8 + 0.15 * Math.sin(this.time * 8));
       }
     }
+    // the title screen's scene (its claws hang on ropes too)
+    const show = this.showpiece;
+    if (show?.visible) {
+      show.update(dt);
+      this.ropeColor.set('#f6f1e4');
+      if (show.visible) for (const c of show.claws) { this.ropeMatrix(...c.rope); this.ropes.setMatrixAt(ri, tmpM); this.ropes.setColorAt(ri, this.ropeColor); ri++; }
+    }
+    this.world.visible = !this.title;
+    for (const v of this.platformViews.values()) v.group.visible = !this.title;
+    for (const v of this.pieceViews.values()) v.group.visible = !this.title;
+    for (const v of this.clawViews.values()) { v.trolley.visible = v.head.visible = !this.title; if (this.title) v.aim.visible = v.ring.visible = false; }
     this.ropes.count = ri;
     this.ropes.instanceMatrix.needsUpdate = true;
     if (this.ropes.instanceColor) this.ropes.instanceColor.needsUpdate = true;
@@ -1256,18 +1074,8 @@ export class Renderer {
     }
     if (this.vsView) { this.topMarker.visible = false; this.updateVs(dt, sim, game); }
 
-    for (const c of this.clouds) { c.position.x += dt * 0.6; if (c.position.x > 140) c.position.x = -140; }
-    this.airBalloon.position.x += dt * 0.9;
-    this.airBalloon.position.y = 34 + Math.sin(this.time * 0.3) * 2;
-    if (this.airBalloon.position.x > 120) this.airBalloon.position.x = -120;
-    for (const b of this.birds) {
-      b.position.x += dt * 2.2;
-      if (b.position.x > 70) b.position.x = -70;
-      const f = Math.sin(this.time * 7 + b.userData.phase) * 0.5;
-      b.children[0].rotation.z = -f; b.children[1].rotation.z = f;
-    }
-    for (const l of this.blinkers) l.visible = Math.sin(this.time * 3) > 0;
-    this.sunRays.rotation.z = this.time * 0.05;
+    this.backdrop.setMood(this.title ? 'day' : moodFor(sim, game));
+    this.backdrop.update(dt, this.time, this.camera.aspect);
     this.updateParticles(dt);
     this.updateCamera(dt, game);
   }
@@ -1280,6 +1088,8 @@ export class Renderer {
     // lava: up it comes, bubbling
     if (this.lava) {
       this.lava.position.y = Math.max(-20, sim.lavaY - 15);
+      this.lavaFlow[0].offset.x = this.time * 0.012 + 0.006 * Math.sin(this.time * 0.7);
+      this.lavaFlow[1].offset.x = -this.time * 0.02;
       if (sim.lavaY > -0.5 && Math.random() < dt * 14) add({ x: rnd(view.x0, view.x1), y: sim.lavaY, vx: 0, vy: rnd(0.6, 1.4), life: 0.7, size: rnd(0.1, 0.22), color: Math.random() < 0.5 ? '#ffb020' : '#ff6a1a' });
     }
     // wind: streaks blowing across, more in a strong gust
@@ -1333,12 +1143,10 @@ export class Renderer {
       this.towerLamp.intensity = sim.tower.count ? 8 : 0;
       this.towerLamp.position.set(sim.tower.x, sim.padTop + sim.tower.height + 0.8, 1.6);
     }
-    if (this.isNight) {
+    if (sim.mods.dark) {
       this.flash = Math.max(0, this.flash - dt * 2.2);
-      const f = this.flash > 0.55 || (this.flash > 0.2 && this.flash < 0.35) ? 1 : 0; // a double flicker
-      this.hemi.intensity = 0.16 + f * 1.6;
-      if (this.night) this.night.children[0].material.opacity = 0.8 - f * 0.5;
-    }
+      this.backdrop.flash = this.flash > 0.55 || (this.flash > 0.2 && this.flash < 0.35) ? 1 : 0; // a double flicker
+    } else this.backdrop.flash = 0;
     // low gravity: slow purple sparkles drifting up on the right
     if (this.zone && Math.random() < dt * 8) add({ x: rnd(0.3, L.halfW), y: rnd(0, sim.topY - 2), vx: 0, vy: rnd(0.3, 0.8), life: 2.5, size: 0.07, color: '#c9a8ff' });
     // a Super Claw sparkles
@@ -1441,17 +1249,18 @@ export class Renderer {
   }
 
   // keep every claw, every platform in use and the whole tower in view, from the top bar to the ground
-  updateCamera(dt, game) {
+  // where the camera should be for the round: the middle of the view, and how far away
+  playTarget(game) {
     const sim = this.sim;
     const L = sim.layout;
-    this.insetNow = lerp(this.insetNow, this.inset, 1 - Math.exp(-dt * 4));
+    const tall = 1 - this.insetBNow; // the share of the height that's free
     const aspect = this.camera.aspect * (1 - this.insetNow);
     const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2);
     const share = LAYOUT.aspect / (16 / 9); // the rest of the width is the height meter's
     // at its closest the view runs from the top bar down to the grass, filling the screen…
     const y0 = LAYOUT.frameBottom, y1 = sim.topY + LAYOUT.frameTop;
     let h = y1 - y0;
-    const wMin = h * aspect * share;
+    const wMin = h / tall * aspect * share;
     // …and it zooms out to keep every claw and the whole tower in sight (the whole field in the lobby)
     let x0 = -6, x1 = 6;
     const cv = game.phase === 'cannon' && game.cannonView ? game.cannonView() : null;
@@ -1484,16 +1293,30 @@ export class Renderer {
       w = lerp(w, Math.max(14, (sim.tower.topY || 6) * 1.9), k);
       h = lerp(h, (sim.tower.topY || 6) + 4, k);
     }
-    const dist = Math.max(h / 2 / tan, w / 2 / (tan * aspect));
+    const dist = Math.max(h / 2 / (tan * tall), w / 2 / (tan * aspect));
     // zoomed out, the grass stays along the bottom and the extra room goes to the sky
-    const cy = y0 + dist * tan;
-    const target = { cx, cy, dist };
+    const cy = y0 + dist * tan * tall;
+    return { cx, cy, dist };
+  }
+
+  // and for the title screen: the whole showpiece tower, drifting a little
+  titleTarget() {
+    const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), aspect = this.camera.aspect * (1 - this.insetNow);
+    const y0 = -1.7, y1 = 13.4, h = Math.max(y1 - y0, 11 / aspect);
+    return { cx: 0.7 + 0.5 * Math.sin(this.time * 0.13), cy: y0 + h / 2, dist: h / 2 / tan };
+  }
+
+  updateCamera(dt, game) {
+    this.insetNow = lerp(this.insetNow, this.inset, 1 - Math.exp(-dt * 4));
+    this.insetBNow = lerp(this.insetBNow, this.insetB, 1 - Math.exp(-dt * 4));
+    const target = this.title ? this.titleTarget() : this.playTarget(game);
     if (!this.cam) this.cam = { ...target };
     const k = 1 - Math.exp(-dt * 2.2);
     this.cam.cx = lerp(this.cam.cx, target.cx, k);
     this.cam.cy = lerp(this.cam.cy, target.cy, k);
     this.cam.dist = lerp(this.cam.dist, target.dist, k);
-    const yaw = 0.14, pitch = 0.09;
+    this.yaw = lerp(this.yaw ?? 0.14, this.title ? 0.1 + 0.12 * Math.sin(this.time * 0.17) : 0.14, k);
+    const yaw = this.yaw, pitch = 0.09;
     const c = this.cam;
     this.shakeAmt *= Math.exp(-dt * 5);
     const sh = this.shakeAmt * 0.5;
@@ -1509,7 +1332,7 @@ export class Renderer {
     this.scene.fog.far = c.dist + 540;
     const el = this.renderer.domElement;
     const W = el.clientWidth || 1, H = el.clientHeight || 1;
-    if (this.insetNow > 0.002) this.camera.setViewOffset(W, H, -this.insetNow * W / 2, 0, W, H);
+    if (this.insetNow > 0.002 || this.insetBNow > 0.002) this.camera.setViewOffset(W, H, -this.insetNow * W / 2, this.insetBNow * H / 2, W, H);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }

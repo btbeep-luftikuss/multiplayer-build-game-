@@ -80,9 +80,9 @@ function hillStrip(f, rows, x0, x1) {
 }
 
 // a hill (lighter along the top, with an ink line on the crest) at depth z; returns its crest curve
-export function addHill(parent, z, f, top, low, ink, line, x0 = -330, x1 = 330) {
-  const m = new THREE.Mesh(hillStrip(f, [[0, top], [-9, low], [null, low]], x0, x1), new THREE.MeshBasicMaterial({ vertexColors: true }));
-  const crest = new THREE.Mesh(hillStrip(f, [[line * 0.5, ink], [-line * 0.5, ink]], x0, x1), new THREE.MeshBasicMaterial({ vertexColors: true }));
+export function addHill(parent, z, f, top, low, ink, line, x0 = -330, x1 = 330, mat = new THREE.MeshBasicMaterial({ vertexColors: true })) {
+  const m = new THREE.Mesh(hillStrip(f, [[0, top], [-9, low], [null, low]], x0, x1), mat);
+  const crest = new THREE.Mesh(hillStrip(f, [[line * 0.5, ink], [-line * 0.5, ink]], x0, x1), mat);
   m.position.z = z; crest.position.z = z + 0.05;
   parent.add(m, crest);
   return f;
@@ -102,6 +102,7 @@ export function addForest(parent, rnd, z, f, x0, x1, n, h0, h1, mat, { kinds = T
     list.push({ x, y: Math.max(f(x) - down, floor) - h * 0.04, z: (rnd() - 0.5) * 0.8, kind, h });
   }
   if (!list.length) return null;
+  list.sort((a, b) => a.z - b.z); // (their soft edges blend with what is already drawn: the far ones first)
   const geos = list.map((t) => spriteGeometry(t.kind, t.h).translate(t.x, t.y, t.z));
   const m = new THREE.Mesh(mergeGeometries(geos), mat);
   for (const gg of geos) gg.dispose();

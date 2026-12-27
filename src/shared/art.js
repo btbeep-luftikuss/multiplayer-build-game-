@@ -229,5 +229,58 @@ export function modIcon(key) {
 // a padlock, for levels not open yet
 export const lockIcon = () => icon(shape('M8 11 V8 a4 4 0 0 1 8 0 V11', 'none', 2.2) + rect(5, 11, 14, 10, '#ffc93c', 2) + dot(12, 15.5, 1.6, INK) + stroke('M12 16 V18.5', INK, 1.6), 'lockic');
 
+// ---------- the logo: four toy blocks (one still in the claw) and a name plate ----------
+
+const logoBlock = (ch, x, y, face, side, turn, i) => `<g class="lt" style="--i:${i}"><g transform="translate(${x} ${y}) rotate(${turn})">` +
+  `<rect x="-66" y="-50" width="132" height="132" rx="20" fill="${side}" ${ink(10)}/><rect x="-66" y="-66" width="132" height="132" rx="20" fill="${face}" ${ink(10)}/>` +
+  `<path d="M-46 -50 H20" stroke="rgba(255,255,255,0.65)" stroke-width="9" stroke-linecap="round"/>` +
+  `<text y="43" font-size="124" font-weight="800" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', Arial, sans-serif" fill="#fff" ${ink(15)} paint-order="stroke">${ch}</text></g></g>`;
+export const logoArt = () => `<svg class="logo-art" viewBox="0 0 640 326" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Claw Inc.">` +
+  logoBlock('C', 84, 176, '#ff5d6c', '#c93549', -5, 0) + logoBlock('L', 226, 182, '#ffc928', '#d99400', 3, 1) + logoBlock('A', 368, 176, '#4a9dff', '#2468c4', -2, 2) +
+  `<g class="lt" style="--i:3"><g class="swing"><path d="M524 0 V52" stroke="${INK}" stroke-width="9"/>` +
+  logoBlock('W', 524, 154, '#3fd07f', '#1f9155', 5, 0).replace('class="lt" ', '') +
+  `<path d="M482 62 C446 70 440 112 446 158 l17 9 M566 62 C602 70 608 112 602 158 l-17 9" fill="none" ${ink(24)}/><path d="M482 62 C446 70 440 112 446 158 l17 9 M566 62 C602 70 608 112 602 158 l-17 9" fill="none" stroke="#dfe5ef" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<rect x="474" y="38" width="100" height="36" rx="15" fill="#ff9d2e" ${ink(9)}/></g></g>` +
+  `<g class="lt" style="--i:5"><g transform="translate(318 285) rotate(-2)"><rect x="-112" y="-34" width="224" height="70" rx="18" fill="${INK}"/><rect x="-104" y="-34" width="208" height="58" rx="14" fill="#fffaf0" ${ink(8)}/>` +
+  `${dot(-86, -5, 6, INK)}${dot(86, -5, 6, INK)}<text y="14" font-size="54" font-weight="800" letter-spacing="10" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', Arial, sans-serif" fill="${INK}">INC.</text></g></g></svg>`;
+
+// ---------- the menus' icons ----------
+
+const UI_ART = {
+  play: () => shape('M7 4 L20 12 L7 20 Z', '#fff', 2.2),
+  pause: () => rect(5, 4, 5, 16, '#fff', 1.5) + rect(14, 4, 5, 16, '#fff', 1.5),
+  levels: () => rect(2.5, 15, 6.5, 6.5, '#ff8f6b', 1.2) + rect(8.8, 10, 6.5, 11.5, '#ffd34d', 1.2) + rect(15.2, 5, 6.5, 16.5, '#6fd58f', 1.2),
+  vs: () => rect(2.5, 6, 7, 15.5, '#ff5d6c', 1.2) + rect(14.5, 10, 7, 11.5, '#4a9dff', 1.2) + stroke('M12 3 V21.5', INK, 2.2),
+  trophy: () => stroke('M6 5 H3 a4 4 0 0 0 4 6 M18 5 H21 a4 4 0 0 1 -4 6', INK, 2) + shape('M6 3 H18 V9 a6 6 0 0 1 -12 0 Z', '#ffc928', 2) + rect(10.5, 14.5, 3, 3.5, '#ffc928', 0.5) + rect(7, 18, 10, 3.5, '#d99400', 1),
+  help: () => circle(12, 12, 9.5, '#8fd0ff', 2) + stroke('M9 9.5 a3 3 0 1 1 4.6 2.6 q-1.6 1 -1.6 2.4', INK, 2.4) + dot(12, 17.6, 1.5, INK),
+  gear: () => `<g ${ink(2)} fill="#c9ced9"><path d="${Array.from({ length: 32 }, (_, i) => { const a = (i / 32) * Math.PI * 2 - Math.PI / 32, R = Math.floor(i / 2) % 2 ? 7.6 : 10.4; return `${i ? 'L' : 'M'}${(12 + R * Math.cos(a)).toFixed(1)} ${(12 + R * Math.sin(a)).toFixed(1)}`; }).join(' ')} Z"/></g>` + circle(12, 12, 3.2, '#fff', 2),
+  keys: () => rect(1.8, 6, 20.4, 13, '#fff', 2.5) + stroke('M5.5 10 h1.5 M10 10 h1.5 M14.5 10 h1.5 M18.4 10 h0.4 M5.5 13 h1 M10 13 h1.5 M14.5 13 h1.5 M18.4 13 h0.4 M7.5 16 H16.5', INK, 1.8),
+  phone: () => rect(6.5, 2, 11, 20, '#5b5470', 2.6) + rect(8.6, 5, 6.8, 12, '#8fd0ff', 0.6) + dot(12, 19.5, 1, '#fff'),
+  restart: () => stroke('M19.5 12 a7.5 7.5 0 1 1 -2.6 -5.7', INK, 2.8) + shape('M13.5 6.8 L20.6 8 L20 1.6 Z', INK, 1),
+  home: () => shape('M3 11.5 L12 3.5 L21 11.5 H18.5 V20.5 H5.5 V11.5 Z', '#ffd34d', 2) + rect(10, 14, 4, 6.5, '#a0612e', 0.6),
+  screen: () => stroke('M3 9 V4 H8 M16 4 H21 V9 M21 15 V20 H16 M8 20 H3 V15', INK, 2.8),
+  sound: () => shape('M3 9 H7 L12.5 4.5 V19.5 L7 15 H3 Z', '#fff', 2) + stroke('M15.5 9 q2 3 0 6 M18.5 6.5 q4 5.5 0 11', INK, 2),
+  music: () => stroke('M9 17.5 V5 L19.5 3 V15.5', INK, 2.4) + `<ellipse cx="6.5" cy="17.7" rx="3.4" ry="2.7" fill="#ff8fc0" ${ink(2)}/><ellipse cx="17" cy="15.7" rx="3.4" ry="2.7" fill="#ff8fc0" ${ink(2)}/>`,
+  back: () => stroke('M14.5 4.5 L7 12 L14.5 19.5', INK, 3.2),
+  close: () => stroke('M5.5 5.5 L18.5 18.5 M18.5 5.5 L5.5 18.5', INK, 3.2),
+};
+export const uiIcon = (name) => icon(UI_ART[name](), 'uic');
+
+// ---------- how to play, in four pictures (160 × 104) ----------
+
+const G = '#8fd86b';
+const picture = (inner, sky = '#bfe6ff') => `<svg class="howart" viewBox="0 0 160 104" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="160" height="104" rx="12" fill="${sky}"/>${inner}<rect x="1.5" y="1.5" width="157" height="101" rx="11" fill="none" ${ink(3)}/></svg>`;
+const ground = fill('M0 84 H160 V92 A12 12 0 0 1 148 104 H12 A12 12 0 0 1 0 92 Z', G) + stroke('M0 84 H160', INK, 2.5);
+const handset = (x, y, inner, t = '') => `<g transform="translate(${x} ${y}) ${t}">${rect(0, 0, 40, 70, '#4a4660', 7)}${rect(4, 7, 32, 52, '#fffaf0', 2)}${dot(20, 64.5, 2.2, '#fff')}${inner}</g>`;
+const qr = (x, y, s) => { let d = ''; const bits = ['1110101', '1010011', '1110110', '0001010', '1101101', '0110010', '1011101']; bits.forEach((r, j) => [...r].forEach((b, i) => { if (b === '1') d += `M${x + i * s} ${y + j * s}h${s}v${s}h${-s}z`; })); return fill(d, INK); };
+const bigClaw = (x, y, open = 0, color = '#ff5d6c') => stroke(`M${x} 0 V${y}`, INK, 3) + stroke(`M${x - 9} ${y + 10} q${-9 - open} 8 ${-4 - open} 19 l5 3 M${x + 9} ${y + 10} q${9 + open} 8 ${4 + open} 19 l-5 3`, INK, 4) + rect(x - 13, y, 26, 12, color, 5);
+const HOW_ART = [
+  () => picture(rect(12, 18, 74, 52, '#4a4660', 6) + rect(17, 23, 64, 42, '#fffaf0', 2) + qr(28, 26, 5.1) + rect(40, 70, 18, 6, '#4a4660', 1) + rect(30, 76, 38, 5, '#4a4660', 2) + handset(104, 20, qr(8, 16, 3.4), 'rotate(8)') + stroke('M99 46 h-8 M99 38 l-7 -3 M99 54 l-7 3', '#ff9d2e', 3), '#ffe3a8'),
+  () => picture(ground + handset(14, 12, rect(8, 12, 24, 18, '#fff3c4', 3) + rect(13, 17, 14, 8, M('wood'), 1.5) + rect(8, 34, 24, 18, '#fff', 3) + rect(16, 37, 8, 12, M('stone'), 1.5)) + stroke('M64 40 H92', '#ff9d2e', 4) + arrowHead(93, 40, 0, 9, '#ff9d2e') + rect(100, 62, 48, 22, '#ff5d6c', 3) + rect(98, 56, 52, 8, '#fffaf0', 2) + rect(110, 36, 28, 20, M('wood'), 2.5) + stroke('M114 41 h16', 'rgba(255,255,255,0.6)', 2.5)),
+  () => picture(ground + stroke('M22 50 h-10 M46 50 h10', '#ff9d2e', 4) + arrowHead(11, 50, 180, 8, '#ff9d2e') + arrowHead(57, 50, 0, 8, '#ff9d2e') + stroke('M34 38 v-10 M34 62 v10', '#ff9d2e', 4) + arrowHead(34, 27, -90, 8, '#ff9d2e') + arrowHead(34, 73, 90, 8, '#ff9d2e') + circle(34, 50, 9, '#fffaf0', 3) + rect(88, 74, 52, 12, '#ff5d6c', 3) + rect(86, 68, 56, 7, '#fffaf0', 2) + rect(100, 46, 28, 22, M('wood'), 2.5) + bigClaw(114, 28, 2)),
+  () => picture(ground + rect(40, 78, 80, 7, PAD, 2) + stroke('M44 80 h72', '#ffc21a', 2) + rect(52, 62, 24, 16, M('stone'), 2) + rect(84, 62, 24, 16, M('stone'), 2) + rect(46, 52, 68, 10, M('metal'), 2) + rect(66, 32, 28, 20, M('wood'), 2) + rect(70, 14, 20, 18, M('rubber'), 2) + stroke('M8 24 H152', '#fff', 5) + stroke('M8 24 H152', INK, 2.5, ' stroke-dasharray="1 7"') + shape(star5(134, 46, 12, 5.2), '#ffc928', 2.2) + shape(star5(24, 48, 9, 4), '#ffc928', 2)),
+];
+export const howArt = (i) => HOW_ART[i]();
+
 // an SVG as an image address (to draw it on a canvas)
 export const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
