@@ -32,4 +32,7 @@ They are deterministic: the same scripts make the same pictures.
   origin is); `src/host/places.js` puts the pictures in the scene and moves what moves. To redo some only:
   `places.py … castle,moon`, or with `ART_CACHE=DIR` set, `places.py … castle:keep+well` (the rest comes from the cache).
 
+  Lava is painted rather than modelled: `pic(..., paint=fn)` hands `fn` the `Lava` brush (`dot`, `stream`), which lets
+  the streams run into each other, hot in the middle and dark at the edge, only over the parts added with `area=True`.
+
 If you change `city.py` or `sprites.py`, paste the printed numbers into `src/host/scenery.js`.

@@ -49,14 +49,14 @@ export const MOODS = {
     sun: [66, 56, '#fffbe0', '#ffe9b0', 0.8], hemi: ['#eef8ff', '#e2ecff', 1.35], light: ['#fffaf0', 1.95],
   },
   volcano: { ...DAY,
-    sky: ['#3b2140', '#8c3745', '#e46a3f', '#ffbe62'], stars: 0.15, fog: '#dc9470',
-    far: ['#c49a90', '#8c3a38', 0.22], ground: ['#cdb090', '#a8583c', 0.2], city: ['#a87e84', '#7a3440', 0.16], cloud: ['#a06a70', '#5c2f3e', 0.45],
+    sky: ['#3a2350', '#93395a', '#ee7048', '#ffc46a'], stars: 0.15, fog: '#d99a86',
+    far: ['#efdcdc', '#a8505a', 0.12], ground: ['#f0dede', '#a8586a', 0.1], city: ['#fff0ec', '#c8505a', 0.1], cloud: ['#d98a80', '#a04a5c', 0.4],
     sun: [54, 43, '#ffd890', '#ff7c44', 0.9], windows: 0.8, wind: 2, hemi: ['#ffdccb', '#ffa56c', 1.2], light: ['#ffd6b4', 1.95], soil: '#eccbb4',
   },
   // Level 10: darker still, with two volcanoes going off
   eruption: { ...DAY,
-    sky: ['#1f1230', '#5a2038', '#b83c34', '#ff8a45'], stars: 0.3, fog: '#a8584c',
-    far: ['#c08c88', '#6d2834', 0.24], ground: ['#d0a890', '#a04a3a', 0.16], props: ['#ddb8a4', '#a04a3a', 0.12], city: ['#8e666e', '#541e30', 0.14], cloud: ['#7a4c5c', '#3a1c2e', 0.5],
+    sky: ['#1d1236', '#5c1f44', '#c83c3a', '#ff9048'], stars: 0.3, fog: '#a4625e',
+    far: ['#e0c6cc', '#7a2c40', 0.14], ground: ['#e4ccd0', '#8a3c50', 0.1], props: ['#ecd8d8', '#a04a3a', 0.08], city: ['#f4dcdc', '#a03444', 0.1], cloud: ['#8c4c62', '#4a1f38', 0.45],
     sun: [54, 43, '#ffd890', '#ff6a3c', 0.6], windows: 0.8, wind: 3, hemi: ['#ffd0c0', '#ff9460', 1.1], light: ['#ffc8a4', 1.85], soil: '#d8b0a0',
   },
   // Level 16: the desert as the sun goes down and the first stars (and meteors) show
@@ -116,7 +116,7 @@ function flat(m) {
 export const GROUNDS = {
   grass: { top: '#74d45e', edge: '#4fae48' }, snow: { top: '#ffffff', edge: '#cfe3f3', flat: '#f2f9ff', earth: '#dfeaff' }, moss: { top: '#7ccf94', edge: '#4f9e72', earth: '#e4d4ff' },
   sand: { top: '#f9e0a0', edge: '#dcb468', earth: '#ffe6b8' }, dry: { top: '#d9d484', edge: '#a8a355', earth: '#ffeccb' }, red: { top: '#f2a86e', edge: '#c8713f', earth: '#ffb48c' }, gravel: { top: '#dcc7a2', edge: '#a88f6a', earth: '#eedcc4' },
-  ash: { top: '#a8797a', edge: '#6b4650', earth: '#b08a94' }, moon: { top: '#d6d1ec', edge: '#9d95c4', earth: '#c4bdec' }, paving: { top: '#c6c3d4', edge: '#8d8aa2', earth: '#c8c6da' }, candy: { top: '#ffd0ea', edge: '#f48cc4', earth: '#ffc8b0' }, mat: { top: '#ffe7a8', edge: '#ffb45c', earth: '#ffdfc0' },
+  ash: { top: '#8d778c', edge: '#594a62', earth: '#a08aa0' }, moon: { top: '#d6d1ec', edge: '#9d95c4', earth: '#c4bdec' }, paving: { top: '#c6c3d4', edge: '#8d8aa2', earth: '#c8c6da' }, candy: { top: '#ffd0ea', edge: '#f48cc4', earth: '#ffc8b0' }, mat: { top: '#ffe7a8', edge: '#ffb45c', earth: '#ffdfc0' },
 };
 
 // a slab from x0 to x1: grass (or another kind of ground) on top, and the cut through the earth in front. (mat:

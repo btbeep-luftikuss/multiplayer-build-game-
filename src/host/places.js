@@ -444,26 +444,34 @@ export const PLACES = {
 // lava country: basalt, spatter cones, lava falls, pools that bubble; `wild`: with two volcanoes going off
 function fire(p, wild) {
   p.far({ y: -1 });
-  for (const [x, y, s] of wild ? [[-58, 58, 6.4], [66, 66, 7]] : [[38, 62, 7], [-88, 32, 4]]) p.smoke(x, y, -206, s, { color: wild ? '#6a4a5e' : '#8d6a78', rise: 26, n: 6, speed: 0.07 });
-  const mid = p.hill(-108, 3, 3.4, 2.7, wild ? '#7a505a' : '#a57a7c', wild ? '#61404a' : '#8a6268', '#46303c', 0.45), near = p.hill(-55, 1.1, 1.8, 0.6, wild ? '#85575c' : '#b18380', wild ? '#6b4650' : '#966a6b', '#4e3440', 0.32);
-  p.floor(wild ? '#7d5458' : '#a8797a', wild ? '#8d6062' : '#b88886'); p.lay();
+  const craters = wild ? [[-50, 34, 7], [58, 38, 7.4]] : [[34, 34, 7.4], [-82, 21, 4.4]];
+  for (const [x, y, s] of craters) { p.smoke(x, y + 3, -208, s, { color: wild ? '#5b4560' : '#7d6478', rise: 34, n: 6, speed: 0.06, drift: 0.5 }); p.smoke(x + 1, y + 1, -207, s * 0.6, { color: wild ? '#b8564a' : '#d98a6c', rise: 12, n: 3, speed: 0.09 }); }
+  const mid = p.hill(-108, 3, 3.4, 2.7, wild ? '#62506a' : '#83708a', wild ? '#4e3f58' : '#6d5b76', '#3a2f46', 0.45), near = p.hill(-55, 1.1, 1.8, 0.6, wild ? '#6c5870' : '#8f7a90', wild ? '#57465f' : '#78647e', '#40334a', 0.32);
+  p.floor(wild ? '#66546a' : '#89748a', wild ? '#725e74' : '#958096'); p.lay();
   // pools of lava, crusted at the edges, with bubbles
   const pools = [[-15, -21, 4.6, 1.7], [18, -30, 7, 2.6], [-33, -30, 6, 2], [33, -16.6, 3.6, 1.2], [2, -45, 6, 1.7], [-26, -12, 2, 0.6]], crust = new Flats(), hot = new Flats();
-  pools.forEach(([x, z, w, d], i) => { crust.blob(x, z, w + 0.8, d + 0.45, i, '#4a3340', -0.03); hot.blob(x, z, w, d, i, '#ff6a2a', -0.02); hot.blob(x, z - 0.1, w * 0.78, d * 0.7, i, '#ff9d2e', -0.012); hot.blob(x + 0.4, z - 0.1, w * 0.4, d * 0.32, i + 1, '#ffd45a', -0.006); });
+  pools.forEach(([x, z, w, d], i) => { crust.blob(x, z, w + 0.8, d + 0.45, i, '#3d3048', -0.03); hot.blob(x, z, w, d, i, '#ff6a2a', -0.02); hot.blob(x, z - 0.1, w * 0.78, d * 0.7, i, '#ff9d2e', -0.012); hot.blob(x + 0.4, z - 0.1, w * 0.4, d * 0.32, i + 1, '#ffd45a', -0.006); });
+  // and a river of it, from the foot of the falls to the first pool
+  const m = wild ? -1 : 1, river = [[-28, -44], [-24, -39], [-29, -34], [-33, -30], [-26, -25], [-19, -23], [-15, -21]].map(([x, z]) => [x * m, z]);
+  if (wild) river.splice(3, 4, [30, -32], [24, -30.5], [18, -30]);
+  crust.ribbon(river, 2.1, '#3d3048', -0.029); hot.ribbon(river, 1.5, '#ff6a2a', -0.019); hot.ribbon(river, 0.95, '#ff9d2e', -0.011); hot.ribbon(river, 0.4, '#ffd45a', -0.005);
   p.g.add(crust.kit.build(p.b.groundMat), hot.kit.build(p.b.brightMat));
   const bubbles = pools.map(() => p.glow((k) => k.ball(0.5, '#ffb03a').ball(0.3, '#ffe08a', [0.1, 0.2, 0.25])));
   p.move((dt, t) => bubbles.forEach((b, i) => { const [x, z, w, d] = pools[i], n = Math.floor(t * 0.7 + i * 0.37), u = (t * 0.7 + i * 0.37) % 1; b.position.set(x + Math.sin(n * 7 + i) * w * 0.6, 0.05 + u * 0.2, z + Math.sin(n * 3 + i) * d * 0.5); b.scale.setScalar(u < 0.85 ? u * 1.3 : 0.001); }));
-  const N = ['spire1', 'basalt1', 'spire2', 'basalt2', 'hornito'];
-  p.put(range(17, (i) => { const x = -106 + i * 13 + Math.sin(i * 7) * 3; return [N[(i * 3) % 5], x, -106.6, { y: mid(x) - 1.2, s: 1.3 + ((i * 5) % 3) * 0.25, flip: i % 2 > 0 }]; }).concat(wild ? [['falls', -30, -106, { y: 1, s: 1.7 }], ['falls', 44, -106, { y: 1, s: 1.7, flip: true }]] : [['falls', -34, -106, { y: 1, s: 1.6 }]]), 'far');
+  const N = ['spire1', 'basalt1', 'spire2', 'basalt2', 'spire1'];
+  p.put(range(17, (i) => { const x = -106 + i * 13 + Math.sin(i * 7) * 3; return [N[(i * 3) % 5], x, -106.6, { y: mid(x) - 1.2, s: 1.3 + ((i * 5) % 3) * 0.25, flip: i % 2 > 0 }]; }), 'far');
   p.put(range(15, (i) => { const x = -78 + i * 11 + Math.sin(i * 5) * 2.6; return [N[(i * 3 + 1) % 4], x, -53.6, { y: near(x) - 0.7, s: 0.62 + (i % 3) * 0.12, shade: 0, flip: i % 2 > 0 }]; }));
   p.put([['falls', wild ? 28 : -28, -45, { s: 1.2, flip: wild }], ['arch', wild ? -28 : 28, -43, { s: 1.15 }], ['hornito', 26, -24, { s: 1.15 }], ['hornito', -40, -40, { s: 1.4 }], ['spire1', 42, -39], ['spire1', -42, -25, { flip: true }], ['spire2', 14.4, -40], ['basalt1', -16, -48, { s: 0.85 }], ['basalt1', 42, -26, { flip: true, s: 0.9 }], ['hut', wild ? 35 : -24, wild ? -22 : -24, { flip: wild }], ['hornito', -20, -29, { s: 0.7 }],
     ['spire2', -31, -19], ['basalt2', 26.4, -18.4], ['dead', -21.4, -14], ['dead', 21.4, -13.6, { flip: true }], ['dead', -38, -17, { s: 1.2 }], ['crust', 15, -11.4, { s: 0.8 }], ['crust', -33, -12, { flip: true }], ['bombs', -14.2, -11.8], ['vent', 39, -13.4], ['bombs', 28.4, -11.4, { flip: true }], ['vent', -13, -32]]);
   p.row('ridge', -7.4, 12);
-  for (const [x, y, z] of [[39, 0.8, -13.6], [-13, 0.8, -32.2]]) p.smoke(x, y, z, 0.5, { color: '#ffe9b8', rise: 5, speed: 0.2 });
+  for (const [x, y, z] of [[39, 0.8, -13.6], [-13, 0.8, -32.2]]) p.smoke(x, y, z, 0.55, { color: '#efe2e6', rise: 6, n: 4, speed: 0.16, layer: 'far' });
   if (!wild) return;
-  // and it's going off: glowing rocks thrown out of the craters
-  const bombs = range(14, (i) => p.glow((k) => k.ball(1.2, i % 2 ? '#ff8a3c' : '#ffd45a')));
-  p.move((dt, t) => bombs.forEach((b, i) => { const n = Math.floor(t * 0.34 + i / 14), u = (t * 0.34 + i / 14) % 1, [x, y] = i % 2 ? [66, 64] : [-58, 56], v = Math.sin(n * 13 + i * 5); b.position.set(x + v * 46 * u, y + 62 * u - 92 * u * u, -200); b.scale.setScalar(u > 0.93 ? 0.001 : 1.3); }));
+  // and it's going off: burning rocks thrown out of the craters, each with a tail of fire
+  const bombs = range(9, () => { const g = new THREE.Group(); g.add(p.glow((k) => k.ball(0.95, '#e8481f', [0, -1.5, -0.3], { scale: [0.8, 1.5, 0.8] }).ball(0.95, '#ff8a2e', [0, -0.75, 0], { scale: [0.95, 1.4, 0.9] }).ball(0.72, '#ffd45a', [0, -0.35, 0.5], { scale: [0.9, 1.2, 0.8] })), p.model((k) => k.ball(0.85, '#5c4658', [0, 0.25, 0.7]), { layer: 'far', ink: 0.12 })); p.g.add(g); return g; });
+  p.move((dt, t) => bombs.forEach((b, i) => {
+    const n = Math.floor(t * 0.3 + i / 9), u = (t * 0.3 + i / 9) % 1, [x, y] = craters[i % 2], v = Math.sin(n * 13 + i * 5) * 44, up = 62 - 184 * u;
+    b.position.set(x + v * u, y - 2 + 62 * u - 92 * u * u, -205 - (i % 3)); b.rotation.z = Math.atan2(up, v) - PI / 2; b.scale.setScalar(u > 0.93 ? 0.001 : 1.1 + (i % 3) * 0.3);
+  }));
 }
 
 // a street with traffic, under a skyline

@@ -4,32 +4,39 @@ from artkit import *
 LAVA, LAVA2 = "#ff6a2a", "#ffd45a"
 
 
-def crater(a, x, z, r, h, rock, seed, hot=True, top=.2, y=-2, streams=(-.75, -.1, .6), rows=10, n=30, squash=.7):
-    """a volcano: a ridged cone cut off at the top, its crater glowing, lava running down it"""
-    q = np.random.default_rng(seed); ridge = q.uniform(-.6, .6, n) + np.where(np.arange(n) % 2, .55, -.55); V, F = [], []
-    rad = lambda t, j=0: r * (top + (1 - top) * (1 - t) ** 1.75)
+def cone_r(r, top, t): return r * (top + (1 - top) * (1 - t) ** 1.75)
+
+
+def crater(a, x, z, r, h, rock, seed, top=.2, y=-2, rows=12, n=44, squash=.7):
+    """a volcano's cone, cut off at the top, with gullies down its sides, burnt darker near the crater (`flow` paints its lava)"""
+    q = np.random.default_rng(seed); ridge = q.uniform(-.5, .5, n) + np.where(np.arange(n) % 2, .5, -.5); V, G_ = [], {}
     for i in range(rows + 1):
         t = i / rows
-        for j in range(n): g = j / n * math.tau; k = rad(t) * (1 + .13 * ridge[j] * (1 - .6 * t)) * (1 + q.uniform(-.03, .03)); V.append((x + math.cos(g) * k, y + h * (t + (q.uniform(-.018, .03) if i == rows else 0)), z + math.sin(g) * k * squash))
-    c = len(V); V.append((x, y + h * .9, z)); G_ = {}
+        for j in range(n): g = j / n * math.tau; k = cone_r(r, top, t) * (1 + .1 * ridge[j] * (1 - .75 * t)) * (1 + q.uniform(-.02, .02)); V.append((x + math.cos(g) * k, y + h * (t + (q.uniform(-.03, .02) if i == rows else 0)), z + math.sin(g) * k * squash))
     for i in range(rows):
         for j in range(n):
-            A, B, C, D = i * n + j, i * n + (j + 1) % n, (i + 1) * n + j, (i + 1) * n + (j + 1) % n
-            [G_.setdefault(shade(rock, ((.9, 1.08)[j % 2] + (0, .05, -.05)[int(q.integers(3))]) * (1.04 - .2 * (i / rows > .74))), []).append(f) for f in ((A, C, B), (B, C, D))]
-    for c_, f in G_.items(): mesh(a, V, f, c_)
-    mesh(a, V, [(rows * n + j, c, rows * n + (j + 1) % n) for j in range(n)], "#4a2f3c" if not hot else LAVA, lit=hot, glow=LAVA) if False else None
-    if not hot: return
-    a.ball(r * top * .9, LAVA, x, y + h * .985, z, sy=.16, sz=squash, lit=True, glow=LAVA2)
-    for g0 in streams:                                                             # down the front, widening, with a bright middle
-        T = np.linspace(1.0, .05 + .2 * q.random(), 26); ph = q.uniform(0, 6)
-        for w, c_, up in ((1.35, "#4a2f3c", .008), (1, LAVA, .02), (.62, "#ff9d2e", .03), (.3, LAVA2, .04)):
-            V, F = [], []
-            for i, t in enumerate(T):
-                g = g0 * (1 + .3 * (1 - t)) + .08 * math.sin(i * .5 + ph); k = rad(t) * (1.05 + up) + r * up * .5
-                e = w * r * (.05 + .05 * (1 - t)) * (1 + .22 * math.sin(i * .9 + ph * 2)) * (1.25 if i > 22 else 1) * (.1 if i == 25 else 1) / k
-                V += [(x + math.sin(g + o * e) * k, y + h * t + r * up, z + math.cos(g + o * e) * k * squash + r * up) for o in (-1, 0, 1)]
-            for i in range(25): A = i * 3; F += [(A, A + 3, A + 1), (A + 1, A + 3, A + 4), (A + 1, A + 4, A + 2), (A + 2, A + 4, A + 5)]
-            mesh(a, V, F, c_, 60, lit=c_ != "#4a2f3c", glow=c_)
+            A, B, C, D = i * n + j, i * n + (j + 1) % n, (i + 1) * n + j, (i + 1) * n + (j + 1) % n; u = (i + ridge[j]) / rows
+            G_.setdefault(shade(rock, (.94, 1.05)[j % 2] * (1.1 if u < .3 else 1 if u < .62 else .84 if u < .86 else .7)), []).extend([(A, C, B), (B, C, D)])
+    G_.setdefault(shade(rock, .6), []).extend([(rows * n + j, rows * n + (j + 1) % n, len(V)) for j in range(n)]); V.append((x, y + h * .97, z))
+    for c_, f in G_.items(): mesh(a, V, f, c_, 30, area=True)
+
+
+def flow(L, x, r, h, seed, streams, top=.2, y=-2, size=1.0):
+    """the crater's fire, and the lava that runs over its lip. streams: (where across the front, -1..1, how wide, how far down 0..1, [forks])"""
+    q = np.random.default_rng(seed + 40); R = cone_r(r, top, 1); hh = R * .24; cy = y + h - hh * .98; lip = (cy - hh * .2 - y) / h
+    def run(s0, w, t0, t1, heat, forks=(), drift=0.0, thin=.55):
+        n = 34; ph, f = q.uniform(0, 6), q.uniform(.9, 1.5); P = []; t0 -= 0 if drift else (w * .8 - hh * .12) / h    # (from inside the pool, over its front lip)
+        for i in range(n + 1):
+            u = i / n; t = t0 + (t1 - t0) * u; s_ = s0 + drift * u ** .7 + .062 * (t0 - t1) * math.sin(u * math.tau * f + ph) * min(1, u * 3)
+            wd = w * (1 - thin * u ** .9) * (1 + .1 * math.sin(u * 11 + ph * 2)) * (1 + .3 * max(0, u - .9) / .1) * math.sqrt(max(.2, 1 - (s_ * .85) ** 2))
+            P.append((x + cone_r(r, top, t) * 1.03 * s_, y + h * t, wd, heat - .66 * u ** .85))
+        L.stream(P)
+        for k in range(int(9 * (t0 - t1) * size)): m = P[int(q.integers(6, n - 4))]; L.dot(m[0] + q.uniform(-.5, .5) * m[2], m[1], m[2] * .09, m[2] * .26, on=2)      # bits of crust, floating down
+        for u, d, w2, end in forks: m = P[int(u * n)]; t = t0 + (t1 - t0) * u; run((m[0] - x) / (cone_r(r, top, t) * 1.03), m[2] * w2, t, end, m[3], (), d, .5)
+    for k in range(5): s0 = -.72 + k * .36 + q.uniform(-.06, .06); run(s0, R * .07 * q.uniform(.8, 1.2), lip, lip - q.uniform(.08, .2), .8, (), 0, .3)     # drips over the lip
+    for s0, w, t1, forks in streams: run(s0 * .78, w, lip, t1, .92, forks)
+    for k in range(36): g = k / 36 * math.tau; L.dot(x + math.cos(g) * R * .84, cy + math.sin(g) * hh * .9, R * .08 * q.uniform(.7, 1.6), hh * .2, on=3)
+    L.dot(x, cy, R * .88, hh, on=3); L.dot(x, cy - hh * .3, R * .74, hh * .6, .52); L.dot(x, cy - hh * .34, R * .6, hh * .44, .76); L.dot(x - R * .04, cy - hh * .36, R * .4, hh * .26, .98)
 
 
 def spire(a, x, y, z, h, c, seed=0, tilt=0):
@@ -53,45 +60,59 @@ def columns(a, x, y, z, w, h, c, seed=0, rows=3):                               
             if H > .3: a.cyl(r * .99, H, shade(c, q.uniform(.86, 1.14)), x + u * w / 2, y, z + j * r * 1.5, n=6).cyl(r * .86, .06, shade(c, 1.3), x + u * w / 2, y + H, z + j * r * 1.5, n=6)
 
 
-def cracks(a, x, y, z, r, seed=0):                                                 # a crust with fire showing through it
-    q = np.random.default_rng(seed + 9)
-    for i in range(5):
-        g = q.uniform(-1.1, 1.1); e = q.uniform(.1, .9); pts = []
-        for _ in range(4): pts.append((x + math.sin(g) * math.cos(e) * r * 1.03, y + math.sin(e) * r * .74, z + math.cos(g) * math.cos(e) * r * .95)); g += q.uniform(-.34, .34); e = max(.05, e - q.uniform(.1, .26))
-        a.line(pts, .07 * r ** .5, "#ff9d2e", lit=True, glow="#ffb84a")
+def veins(L, x, y, r, seed=0, n=3, h=.7):                                            # fire showing through a crust: cracks that branch and taper
+    q = np.random.default_rng(seed + 9); L.melt = .05
+    def crack(x0, y0, g, len_, w, deep):
+        P = [(x0, y0, w, .95)]; m = 5
+        for i in range(1, m + 1): g += q.uniform(-.7, .7); P.append((P[-1][0] + math.cos(g) * len_ / m, P[-1][1] + math.sin(g) * len_ / m * h, w * (1 - .8 * i / m), .95 - .5 * i / m))
+        L.stream(P, .5)
+        if deep: crack(*P[2][:2], g + q.uniform(.7, 1.2), len_ * .6, w * .7, deep - 1); crack(*P[3][:2], g - q.uniform(.7, 1.2), len_ * .5, w * .6, deep - 1)
+    for i in range(n): g = i / n * math.tau + q.uniform(0, 1); crack(x + q.uniform(-.2, .2) * r, y + r * h * .55, g, r * 1.05, .075 * r ** .5, 1)
 
 
 def fire(wild):
-    R1, R2, R3 = ("#5c4456", "#4a3648", "#6f5262") if wild else ("#7a5c66", "#664c58", "#8f6d74")
-    H1, H2, H3 = ("#7a505c", "#6b4552", "#8a5a62") if wild else ("#a87c80", "#987072", "#b88a8a")
+    R1, R2, R3 = ("#51435f", "#40344d", "#665672") if wild else ("#64546f", "#51435c", "#7b6a84")             # slate and basalt, so that the fire stands out
+    H1, H2, H3 = ("#5f4c62", "#544258", "#6d5a70") if wild else ("#7d6a7e", "#6f5d72", "#8b788b")
+    CONES = ([(-50, 56, 38, 3, [(-.72, 1.9, .42, ()), (-.2, 3.4, .05, [(.4, -.1, .8, .16), (.55, .09, .75, .12)]), (.36, 2, .55, ()), (.8, 2.3, .12, [(.5, -.1, .85, .3)])], .24),
+              (58, 60, 42, 5, [(-.82, 2.3, .14, [(.45, .1, .85, .26)]), (-.34, 2, .56, ()), (.14, 3.6, .04, [(.36, -.1, .8, .2), (.55, .1, .75, .1)]), (.7, 2.2, .34, ())], .24), (146, 30, 24, 8, [(0, 1.8, .2, ())], .22), (-146, 32, 26, 9, [(.2, 1.8, .3, ())], .22)]
+             if wild else [(34, 62, 38, 4, [(-.78, 2, .36, ()), (-.26, 3.4, .05, [(.4, .1, .8, .18), (.55, -.09, .75, .12)]), (.32, 2, .58, ()), (.78, 2.4, .12, [(.48, -.1, .85, .3)])], .24), (-82, 40, 25, 7, [(-.35, 2, .1, [(.5, .12, .8, .3)]), (.5, 1.6, .42, ())], .22), (138, 30, 20, 12, [], .22)])
     def fn(s):
         def far(a):
             q = np.random.default_rng(6 + wild)
-            for i, x in enumerate(np.linspace(-150, 150, 11)): peak(a, x + q.uniform(-7, 7), -62, q.uniform(22, 34), q.uniform(16, 30), mix(R1, "#c9a0b0", .45), "", 2, i + 300, rough=.42, shades=(1, .9, 1.1))
-            if wild: crater(a, -58, -34, 62, 58, R1, 3); crater(a, 66, -34, 66, 66, R1, 5, streams=(-.95, -.35, .2, .8)); crater(a, 146, -44, 30, 26, R1, 8, streams=(0,)); crater(a, -146, -44, 32, 30, R1, 9, streams=(.2,))
-            else: crater(a, 38, -34, 74, 62, R1, 4); crater(a, -88, -42, 44, 32, R1, 7, streams=(.1, -.6)); crater(a, 142, -44, 30, 22, R1, 12, streams=())
-            f = lambda x: 7 + 3.6 * math.sin(x / 23 + 2) + 2 * math.sin(x / 8); slope(a, f, -154, 154, -6, -2, [H2, shade(H2, .93), shade(H2, 1.1)], seed=4)
-            for i in range(44): x = -150 + i * 7; spire(a, x + q.uniform(-2, 2), f(x) - 1.6, -5, q.uniform(4, 11), R2, i, q.uniform(-7, 7))
-            for x in (-112, -24, 18, 104):                                         # lava falls over the edge
-                y = f(x); [a.box(w, y + 1.4, .5, c, x + d, -1.4, -.2 + e, lit=True, glow=c) for w, c, d, e in ((3.6, LAVA, 0, 0), (1.7, LAVA2, .3, .3), (.6, "#fff0b0", -.4, .5))]; a.ball(4.6, LAVA, x, -1.4, 1.4, sy=.18, lit=True, glow=LAVA)
-            f2 = lambda x: 3.6 + 2 * math.sin(x / 15 + 1) + 1.2 * math.sin(x / 5.6); slope(a, f2, -154, 154, 5, -2, [H1, H3, shade(H1, .94)], seed=7)
-            for i in range(20): x = -148 + i * 15.4 + q.uniform(-3, 3); (columns(a, x, f2(x) - 1.8, 5, q.uniform(5, 8), q.uniform(3.4, 6.4), R3, i, 2) if i % 2 else spire(a, x, f2(x) - 1, 6, q.uniform(3, 6), R1, i + 60, q.uniform(-9, 9)))
-        s.pic("far", far, 13.6, 0, 3, crop=(-150, 150))
-        def falls(a):                                                              # a basalt cliff, lava pouring over it
-            columns(a, 0, 0, 0, 15, 10.4, R3, 3, 4)
-            for w, c, d, z in ((3.2, LAVA, .4, 2.62), (1.7, LAVA2, .6, 2.8), (.6, "#fff3c0", .3, 2.92)): a.box(w, 7.9, .5, c, d, .1, z, r=.2, lit=True, glow=c).ball(w * .56, c, d, 7.9, z - .2, sy=.6, lit=True, glow=c)
-            for r, c, y in ((5, LAVA, .02), (3.6, "#ff9d2e", .1), (1.9, LAVA2, .2)): a.ball(r, c, .6, y, 3.8, sy=.07, sz=.4, lit=True, glow=c)
-            for i, x in enumerate((-6.4, -4.6, 5.6, 7)): a.rock(1 + .3 * (i % 2), R1, x, 0, 3.4, seed=i); cracks(a, x, .4, 3.4, 1 + .3 * (i % 2), i)
-            [a.ball(.32, c, .4 + x, y, 3.2, lit=True, glow=LAVA2, n=8) for x, y, c in ((-2.4, 1.6, LAVA), (2.6, 2.2, LAVA2), (1.8, .9, LAVA))]
-        s.pic("falls", falls, 27, 0, 5)
-        def hornito(a):                                                            # a spatter cone
-            for i in range(8): t = i / 8; [a.rock(.62 - .22 * t, a.pick([R1, R2, R3]), math.cos(g) * (2 - 1.45 * t ** .8), t * 3.5, math.sin(g) * (1.8 - 1.3 * t ** .8), 1.25, .85, 1, i * 13 + j) for j, g in enumerate(np.linspace(0, math.tau, 13 - i)[:-1] + i * .4)]
-            a.ball(.66, LAVA2, 0, 3.9, 0, sy=.6, lit=True, glow=LAVA2); [a.line(p, .17, LAVA, lit=True, glow=LAVA) for p in ([(.2, 4, .5), (.3, 3, 1), (.7, 1.8, 1.6), (.8, .6, 2.1), (1.5, .1, 2.5)], [(-.3, 4, .4), (-.6, 3.1, .9), (-.9, 2.3, 1.4)])]; [a.ball(r, LAVA2, x, y, .2, lit=True, glow=LAVA2, n=8) for x, y, r in ((-.7, 5.1, .22), (.5, 5.6, .26), (1.2, 4.9, .16), (0, 6.3, .15))]
-        s.pic("hornito", hornito, 31, 0, 6)
+            for i, x in enumerate(np.linspace(-150, 150, 11)): peak(a, x + q.uniform(-7, 7), -78, q.uniform(22, 34), q.uniform(13, 24), mix(R1, "#d08a90", .42), "", 2, i + 300, rough=.42, shades=(1, .9, 1.1))
+            for x, r, h, sd, st, top in CONES: crater(a, x, -36, r, h, R1, sd, top)
+            f = lambda x: 5.4 + 2.6 * math.sin(x / 23 + 2) + 1.5 * math.sin(x / 8); slope(a, f, -154, 154, -6, -2, [H2, shade(H2, .93), shade(H2, 1.1)], seed=4)
+            for i in range(44): x = -150 + i * 7; spire(a, x + q.uniform(-2, 2), f(x) - 1.6, -5, q.uniform(3, 8), R2, i, q.uniform(-7, 7))
+            f2 = lambda x: 3 + 1.7 * math.sin(x / 15 + 1) + 1 * math.sin(x / 5.6); slope(a, f2, -154, 154, 5, -2, [H1, H3, shade(H1, .94)], seed=7)
+            for i in range(20): x = -148 + i * 15.4 + q.uniform(-3, 3); (columns(a, x, f2(x) - 1.8, 5, q.uniform(5, 8), q.uniform(3.4, 6), R3, i, 2) if i % 2 else spire(a, x, f2(x) - 1, 6, q.uniform(3, 5.4), R1, i + 60, q.uniform(-9, 9)))
+        def lava(L):
+            L.z = -36
+            for x, r, h, sd, st, top in CONES: flow(L, x, r, h, sd, st, top)
+        s.pic("far", far, 13.6, 0, 3, crop=(-150, 150), paint=lava)
+        def falls(a):                                                              # a basalt cliff with a gap in it, and a river of lava falling through
+            q = np.random.default_rng(3)
+            def col(x, z, h, c, **k): a.cyl(.5, h, shade(c, q.uniform(.86, 1.14)), x, 0, z, n=6, **k).cyl(.43, .06, shade(c, 1.3), x, h, z, n=6, **k)
+            for i in range(7): col(-2.6 + i * .87, -.2, q.uniform(8.5, 8.8), R2, area=True)
+            for row in range(3):
+                for q_ in (-1, 1):
+                    for i in range(7 - row): X = 2.45 + i * .87 + .43 * (row % 2) + row * .3; col(q_ * X, -.6 + row * .8, max(1, 10.4 - row * 2.1 - i * (.95 + .15 * row) - (1.3 if i == 0 and not row else 0) + q.uniform(-.7, .7)), (R3, R1, R3)[row])
+            a.ball(4.7, R2, 0, .05, 2.7, sy=.09, sz=.42, area=True)
+            for i, (x, r) in enumerate(((-5.4, 1), (-4, .7), (4.6, 1.1), (6.4, .8), (-6.9, .7))): a.rock(r, R1, x, 0, 3, seed=i, area=True)
+        def pour(L):
+            L.melt = .2; q = np.random.default_rng(5)
+            for i, x in enumerate(np.linspace(-1.75, 1.75, 9)):                         # strands, each its own length and heat
+                w = q.uniform(.36, .5); L.stream([(x * (1 + .1 * u) + .06 * math.sin(u * 8 + i), 8.55 - .5 * abs(x / 1.75) ** 3 - u * 8.3, w * (1 + .16 * math.sin(u * 7 + i * 2)), (.62 if i % 3 == 1 else .46 if i % 3 == 0 else .3) + .1 * u) for u in np.linspace(0, 1, 26)], .45)
+            for k in range(7): x, y = q.uniform(-1.6, 1.6), q.uniform(2, 7.4); L.dot(x, y, .07, q.uniform(.3, .6), on=2)
+            L.dot(0, -.12, 4.7, .6, .36); L.dot(.1, 0, 3.6, .42, .6); L.dot(0, .1, 2.7, .32, .8)
+            for x, y, w in ((-2.2, .34, .3), (-1.3, .5, .4), (-.3, .56, .44), (.8, .52, .4), (1.8, .42, .34), (2.5, .28, .22)): L.dot(x, y, w, w * .8, .98)      # where it splashes
+            [L.dot(x, y, w, w * .3, on=2) for x, y, w in ((-3.4, -.2, .4), (3.2, -.24, .5), (1.9, -.4, .3), (-1.6, -.44, .34))]
+        s.pic("falls", falls, 27, 0, 5, paint=pour)
+        def hornito(a): crater(a, 0, 0, 2.6, 3.8, R1, 21, .3, 0, 5, 16, .8); [a.rock(r, a.pick([R1, R2, R3]), x, 0, z, seed=i) for i, (x, z, r) in enumerate(((-2.5, .9, .5), (2.4, 1, .62), (1.5, 1.8, .4), (-1.4, 1.8, .36)))]     # a small vent
+        s.pic("hornito", hornito, 31, 0, 6, paint=lambda L: (setattr(L, "melt", .1), flow(L, 0, 2.6, 3.8, 21, [(-.5, .16, .5, ()), (.25, .28, .05, [(.45, .14, .8, .3)])], .3, 0, 0)))
         s.pic("basalt1", lambda a: (columns(a, 0, 0, 0, 9, 7, R3, 11, 4), a.rock(.7, R1, -4.6, 0, 2, seed=2), a.rock(.5, R2, 4.2, 0, 2.4, seed=5), a.grass(-3, 2.8, .6, "#c98a5a")), 29, -10)
-        s.pic("basalt2", lambda a: (columns(a, 0, 0, 0, 6, 4.4, R3, 23, 3), a.rock(.6, R1, 3.2, 0, 1.6, seed=7), cracks(a, 3.2, .2, 1.6, .6, 3)), 30, 10)
+        s.pic("basalt2", lambda a: (columns(a, 0, 0, 0, 6, 4.4, R3, 23, 3), a.rock(.6, R1, 3.2, 0, 1.6, seed=7), a.rock(.4, R2, 2.3, 0, 2.2, seed=8)), 30, 10)
         s.pic("spire1", lambda a: (spire(a, 0, 0, 0, 9, R1, 2, 3), spire(a, 2.8, 0, .8, 5, R2, 5, -6), spire(a, -2.4, 0, .9, 4, R2, 9, 8), a.rock(.7, R3, 1, 0, 2, seed=4)), 28)
-        s.pic("spire2", lambda a: (spire(a, 0, 0, 0, 6.4, R2, 14, -5), spire(a, -2, 0, .6, 3.6, R1, 17, 7), a.rock(.8, R3, 1.4, 0, 1.2, seed=8), cracks(a, 1.4, .2, 1.2, .8, 6)), 29)
+        s.pic("spire2", lambda a: (spire(a, 0, 0, 0, 6.4, R2, 14, -5), spire(a, -2, 0, .6, 3.6, R1, 17, 7), a.rock(.8, R3, 1.4, 0, 1.2, seed=8)), 29)
         def arch(a):                                                               # what's left of a lava tube
             for i, g in enumerate(np.linspace(-.12, math.pi + .12, 17)): a.rock(1.15 + .25 * (i % 2), a.pick([R1, R2, R3]), math.cos(g) * 4, math.sin(g) * 4 - .3, 0, 1, .95, 1.1, i)
             a.ball(3.2, LAVA, 0, .05, .8, sy=.08, sz=.5, lit=True, glow=LAVA).ball(2, LAVA2, .3, .16, .9, sy=.08, sz=.5, lit=True, glow=LAVA2); [a.cone(.22, -.9, R2, x, 3.1 - abs(x) * .22, .6, 6) if False else a.pole((x, 3.3 - abs(x) * .26, .6), (x, 2.4 - abs(x) * .3, .6), .1, R2) for x in (-1.6, -.5, .7, 1.8)]
@@ -103,10 +124,11 @@ def fire(wild):
             a.box(1.2, .9, .8, "#ffc928", 3, 0, .8, r=.05).cyl(.26, .1, "#fffaf0", 3, .6, 1.22, rx=90).line([(2.4, .5, .8), (1.6, .2, 1), (1.2, 1.6, .8)], .05, "#3a3a52"); a.rock(.5, R1, -2.6, 0, 1.4, seed=3)
         s.pic("hut", hut, 32, -14)
         def dead(a):
-            B = "#3f2a38"; a.turned([(0, 0), (.5, 0), (.28, .5), (.22, 2.4), (0, 2.5)], B); a.line([(0, 2.2, 0), (-.5, 3.2, 0), (-.5, 4.4, 0), (-1, 5.2, 0)], .14, B).line([(0, 2.1, 0), (.6, 3, .1), (1.4, 3.6, .1), (1.6, 4.6, .1)], .13, B).line([(-.5, 3.4, 0), (-1.3, 3.9, 0), (-1.7, 3.8, 0)], .08, B).line([(.8, 3.2, .1), (1.7, 3.1, .1), (2.1, 3.5, .1)], .07, B).line([(-.5, 4.3, 0), (0, 5, 0), (0, 5.5, 0)], .07, B); [a.ball(.09, LAVA2, x, y, .1, lit=True, glow=LAVA2, n=6) for x, y in ((-1, 5.2), (1.6, 4.6), (2.1, 3.5), (-1.7, 3.8), (0, 5.5))]; a.rock(.4, R1, .7, 0, .5, seed=1)
+            B = "#3f2a38"; a.turned([(0, 0), (.5, 0), (.28, .5), (.22, 2.4), (0, 2.5)], B); a.line([(0, 2.2, 0), (-.5, 3.2, 0), (-.5, 4.4, 0), (-1, 5.2, 0)], .14, B).line([(0, 2.1, 0), (.6, 3, .1), (1.4, 3.6, .1), (1.6, 4.6, .1)], .13, B).line([(-.5, 3.4, 0), (-1.3, 3.9, 0), (-1.7, 3.8, 0)], .08, B).line([(.8, 3.2, .1), (1.7, 3.1, .1), (2.1, 3.5, .1)], .07, B).line([(-.5, 4.3, 0), (0, 5, 0), (0, 5.5, 0)], .07, B); a.rock(.4, R1, .7, 0, .5, seed=1)
         s.pic("dead", dead, 31)
-        s.pic("crust", lambda a: [(a.rock(r, a.pick([R1, R2]), x, 0, z, 1.2, .74, 1, i), cracks(a, x, r * .3, z, r * 1.1, i + 20)) for i, (x, z, r) in enumerate(((-2.4, 0, 1.2), (0, .4, 1.6), (2.6, 0, 1.3), (1.3, 1.4, .7), (-1.3, 1.5, .8)))], 32)
-        s.pic("bombs", lambda a: ([(a.rock(r, R2, x, 0, z, 1.1, .8, 1, i + 40), cracks(a, x, .1, z, r, i)) for i, (x, z, r) in enumerate(((-1.8, 0, .7), (0, .6, .5), (1.6, .1, .9), (3, .8, .4)))], a.grass(-.8, .8, .5, "#d98a5a"), a.grass(2.4, 1, .6, "#c97a52")), 33)
+        CR = ((-2.4, 0, 1.2), (0, .4, 1.6), (2.6, 0, 1.3), (1.3, 1.4, .7), (-1.3, 1.5, .8)); BO = ((-1.8, 0, .7), (0, .6, .5), (1.6, .1, .9), (3, .8, .4))
+        s.pic("crust", lambda a: [a.rock(r, a.pick([R1, R2]), x, 0, z, 1.2, .74, 1, i, area=True) for i, (x, z, r) in enumerate(CR)], 32, paint=lambda L: [veins(L, x, -z * .09, r, i + 20, 3) for i, (x, z, r) in enumerate(CR[:3])])
+        s.pic("bombs", lambda a: ([a.rock(r, R2, x, 0, z, 1.1, .8, 1, i + 40, area=True) for i, (x, z, r) in enumerate(BO)], a.grass(-.8, .8, .5, "#d98a5a"), a.grass(2.4, 1, .6, "#c97a52")), 33, paint=lambda L: [veins(L, x, -z * .09, r, i, 2) for i, (x, z, r) in enumerate(BO[:3])])
         def vent(a): [a.rock(.6, a.pick([R1, R3]), math.cos(g) * 1.5, 0, math.sin(g) * .9, seed=i) for i, g in enumerate(np.linspace(0, math.tau, 9)[:-1])]; a.ball(1.2, "#ffe06a", 0, .12, 0, sy=.18, sz=.6).ball(.8, "#5a3a48", 0, .2, 0, sy=.18, sz=.6); [a.ball(.2, "#ffe06a", x, .34, z, n=8) for x, z in ((-1.3, .9), (.9, 1), (1.7, .5), (0, 1.1))]
         s.pic("vent", vent, 33, 0, 12)
         s.pic("ridge", lambda a: [a.rock(.62 + .3 * ((i * 7) % 5) / 4, a.pick([R1, R2, R3]), -4.6 + i * .78, 0, .2 * (i % 2), 1.05, .9, 1, i + 90) for i in range(13)], 30)

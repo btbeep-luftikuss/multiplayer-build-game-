@@ -177,7 +177,7 @@ export class Cutscenes {
     f.mood = s.kind === 'end' && s.t < 0.5 ? 'ride' : s.mood;
     f.talking = s.t - s.spoke < 0.2 && n < s.line.length;
     if (this.full) {
-      this.r.shot = s.kind === 'open' ? { dx: -1.7, dy: 1.55, h: 6.6, cut: true } : { dx: 0.3, dy: 1.6, h: 9 };
+      this.r.shot = s.kind === 'open' ? { dx: -1.9, dy: 1.55, h: 6.6, cut: true } : { dx: 0.3, dy: 1.6, h: 9 };
       if (s.kind === 'open') this.r.flight = s.lines.slice(s.i + 1).reduce((a, [l]) => a + NEXT + l.length / SPEED + TAIL, Math.max(0, s.len - s.t));
     }
     this.show();
@@ -189,8 +189,8 @@ export class Cutscenes {
   // (after the picture's been worked out) the bubble goes next to their head, on the side with room
   place() {
     if (!this.scene) return;
-    const f = this.r.founder, b = this.bubble, W = innerWidth, H = innerHeight, w = b.offsetWidth, h = b.offsetHeight, edge = H * 0.02;
-    const left = this.r.project(f.p.x - 1.0, f.p.y + 2.0, f.p.z), right = this.r.project(f.p.x + 1.0, f.p.y + 2.0, f.p.z);
+    const f = this.r.founder, b = this.bubble, W = innerWidth, H = innerHeight, w = b.offsetWidth, h = b.offsetHeight, edge = H * 0.02, reach = 1.42; // (reach: how far their hair, and a hand that's waving, stand out)
+    const left = this.r.project(f.p.x - reach, f.p.y + 2.0, f.p.z), right = this.r.project(f.p.x + reach, f.p.y + 2.0, f.p.z);
     const flip = this.scene.right ? right.x + w + H * 0.04 < W - edge : left.x - w - H * 0.04 < edge; // (right: the tower, or the timer, is on their other side)
     const x = flip ? right.x + H * 0.03 : left.x - w - H * 0.03;
     b.classList.toggle('flip', flip);

@@ -3,7 +3,7 @@
 # sheet that renders the models and packs them into one picture. See places.py and README.md.
 import math, zlib
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 import forge as F
 import forge3d as G
 from forge3d import Model, box, rounded_box, cylinder, cone, sphere, extrude, torus, tube, lathe, icosphere
@@ -40,19 +40,20 @@ class Art:
     def rnd(s, a=0.0, b=1.0): return float(s.r.uniform(a, b))
     def pick(s, seq): return seq[int(s.r.integers(len(seq)))]
 
-    def mat(s, color, lit, glow, tex):
-        key = (color, lit, glow, str(tex))
+    def mat(s, color, lit, glow, tex, area=False):
+        key = (color, lit, glow, str(tex), area)
         if key not in s.mats:
             n = f"m{len(s.mats)}"
-            if s.lights: s.m.mat(n, glow or "#ffd56b", emissive=(glow or "#ffd56b", 1.0), rough=1.0) if lit else s.m.mat(n, "#000000", rough=1.0)
+            if s.lights == "area": s.m.mat(n, "#ffffff", emissive=("#ffffff", 1.0), rough=1.0) if area else s.m.mat(n, "#000000", rough=1.0)
+            elif s.lights: s.m.mat(n, glow or "#ffd56b", emissive=(glow or "#ffd56b", 1.0), rough=1.0) if lit else s.m.mat(n, "#000000", rough=1.0)
             elif tex is not None: s.m.mat(n, "#ffffff", tex=tex, rough=None)
             else: s.m.mat(n, color, rough=0.95, metal=0.0)
             s.mats[key] = n
         return s.mats[key]
 
-    def add(s, part, color, lit=False, glow=None, tex=None):
+    def add(s, part, color, lit=False, glow=None, tex=None, area=False):                # area: a picture's paint goes on this (see Lava)
         if lit: s.has_light = True
-        s.m.add(part, s.mat(color, lit, glow, tex))
+        s.m.add(part, s.mat(color, lit, glow, tex, area))
         return s
 
     # everything added until pop() is one group, which is then turned, scaled and moved into place
@@ -271,13 +272,13 @@ class Sheet:
     W = 4096
 
     def __init__(s, name, only=None): s.name, s.jobs = name, []
-    def pic(s, name, fn, ppm=30, turn=0, pitch=5, ow=3, seed=None, lines=True, crop=None): s.jobs.append((name, fn, ppm, turn, pitch, ow, seed, lines, crop)); return s    # crop: (x0, x1), cut straight there
+    def pic(s, name, fn, ppm=30, turn=0, pitch=5, ow=3, seed=None, lines=True, crop=None, paint=None): s.jobs.append((name, fn, ppm, turn, pitch, ow, seed, lines, crop, paint)); return s    # crop: (x0, x1), cut straight there; paint(Lava): lava on the model's `area`s
 
     def draw(s, job, lights=False):
-        name, fn, ppm, turn, pitch, ow, seed, lines, crop = job
+        name, fn, ppm, turn, pitch, ow, seed, lines, crop, paint = job
         a = Art(lights, zlib.crc32((seed or name).encode()) % 9999)
         fn(a)
-        if lights and not a.has_light: return None
+        if lights is True and not a.has_light: return None
         m = a.m.merge_parts()
         if turn: m = m.rotate(y=turn)
         lo, hi = m.bounds(); wide = crop[1] - crop[0] if crop else hi[0] - lo[0]
@@ -304,6 +305,10 @@ class Sheet:
         job = next(j for j in s.jobs if j[0] == name)
         im, bb, ox, oy, k, lit = s.draw(job)
         li = s.draw(job, True)[0].crop(bb) if lit else None
+        if job[9]:
+            paint = Lava(im, s.draw(job, "area")[0], ox, oy, k, job[4]); job[9](paint)
+            im, glow = paint.done(); glow = glow.crop(bb)
+            li = glow if li is None else Image.merge("RGBA", [*ImageChops.lighter(li.convert("RGB"), glow.convert("RGB")).split(), glow.getchannel("A")])
         return dict(name=name, im=im.crop(bb), li=li, x0=(bb[0] - ox) / k, y0=(oy - bb[3]) / k, k=k)
 
     def make(s, out, done, quality=86):
@@ -327,6 +332,76 @@ class Sheet:
         if has: night.resize((W // 2, H // 2), Image.LANCZOS).save(f"{out}/{s.name}-lights.webp", quality=76, method=6)
         # [x, y, w, h (pixels), left edge and bottom edge from the model's origin (metres), pixels per metre]
         return {"size": [W, H], "lights": has, "pics": {d["name"]: [*d["at"], *d["im"].size, round(d["x0"], 3), round(d["y0"], 3), round(d["k"], 2)] for d in done}}
+
+
+# ---------- lava ----------
+
+class Lava:
+    """Lava painted on a picture, where its model's `area`s show: streams that run into each other and end in round drops,
+    from yellow-hot to dark red, with an inked edge and a glow on the rock around them. In metres, like the model."""
+    HEAT = [(0, "#a8281e"), (.22, "#d93a1c"), (.45, "#f5641e"), (.66, "#ff9626"), (.84, "#ffc23c"), (1, "#ffe884")]
+    S = 2
+
+    def __init__(s, im, area, ox, oy, k, pitch):
+        s.im, s.ox, s.oy, s.k = im, ox, oy, k; s.c, s.q = math.cos(math.radians(pitch)), math.sin(math.radians(pitch)); s.z, s.melt = 0, .35
+        size = (im.width * s.S, im.height * s.S)
+        s.area = area.convert("RGB").getchannel("G").resize(size, Image.BILINEAR)
+        s.body, s.heat, s.dark, s.pit = (Image.new("L", size, 0) for _ in range(4))
+        s.d = [ImageDraw.Draw(i) for i in (s.body, s.heat, s.dark, s.pit)]
+
+    def at(s, x, y): return (s.ox + x * s.k) * s.S, (s.oy - (y * s.c - s.z * s.q) * s.k) * s.S
+
+    def dot(s, x, y, w, h=None, heat=.6, on=0):
+        (X, Y), W, H = s.at(x, y), w * s.k * s.S, (h or w) * s.k * s.S; box_ = (X - W, Y - H, X + W, Y + H)
+        s.d[on].ellipse(box_, fill=255)
+        if on == 0: s.hotter([(box_, heat)])
+
+    def hotter(s, spots):
+        """the heat of these ellipses, where it's hotter than what's there already"""
+        x0, y0 = (int(max(0, min(b[i] for b, _ in spots) - 2)) for i in (0, 1)); x1, y1 = (int(min(s.heat.size[i - 2], max(b[i] for b, _ in spots) + 2)) for i in (2, 3))
+        if x1 <= x0 or y1 <= y0: return
+        im = Image.new("L", (x1 - x0, y1 - y0), 0); d = ImageDraw.Draw(im)
+        for b, e in spots: d.ellipse((b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0), fill=int(max(0, min(1, e)) * 255))
+        s.heat.paste(ImageChops.lighter(im, s.heat.crop((x0, y0, x1, y1))), (x0, y0))
+
+    # a stream through these points (x, y, half its width, heat); a hotter core runs down the middle of it
+    def stream(s, pts, core=.5):
+        P = np.asarray(pts, float); spots = []
+        for f, up in ((1, 0), (core, .2), (core * .45, .36)):
+            for A, B in zip(P[:-1], P[1:]):
+                n = max(1, int(np.hypot(*(B - A)[:2]) * s.k * s.S / 2))
+                for u in np.linspace(0, 1, n, endpoint=False):
+                    x, y, w, e = A + (B - A) * u
+                    if f < 1 and e + up < .5: continue                                 # (cooled down: no core any more)
+                    X, Y = s.at(x, y); W = w * f * s.k * s.S; spots.append(((X - W, Y - W, X + W, Y + W), e + up))
+                    if f == 1: s.d[0].ellipse(spots[-1][0], fill=255)
+        s.hotter(spots)
+
+    def done(s, ink="#4a1a22", line=1.6, glow=2.2):
+        S = s.S; A = np.asarray(s.area, float) / 255
+        blur = lambda im, px: np.asarray(im.filter(ImageFilter.GaussianBlur(float(px * S))), float) / 255
+        soft = blur(s.body, s.melt * s.k * .5); step = lambda v, t, w=.06: np.clip((v - t) / w + .5, 0, 1)
+        body = step(soft, .46) * A                                                      # (blurred and cut off again: that melts streams together)
+        edge = step(blur(Image.fromarray((body * 255).astype("uint8")), line), .08, .1) * A
+        # the heat, in clear steps like the rest of the cartoon
+        w = blur(s.body, 1.2) + 1e-3; e = np.clip(blur(s.heat, 1.2) / w, 0, 1)
+        lv = np.array([a for a, _ in s.HEAT]); co = np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for _, c in s.HEAT], float)
+        hot = np.stack([np.interp(e, lv, co[:, i]) for i in range(3)], -1); band = np.zeros_like(hot) + co[0]
+        for i in range(1, len(lv)): band += (co[i] - co[i - 1]) * step(e, (lv[i] + lv[i - 1]) / 2, .05)[..., None]
+        col = band * .72 + hot * .28
+        base = np.asarray(s.im.convert("RGBA").resize(s.area.size, Image.BICUBIC), float); rgb, al = base[..., :3], base[..., 3:]
+        pit = blur(s.pit, .6) * A; dark = blur(s.dark, .7) * A
+        rgb = rgb * (1 - pit[..., None]) + np.array([58, 22, 34.]) * pit[..., None]
+        halo = np.clip(blur(Image.fromarray((body * 255).astype("uint8")), glow * s.k / 2) * 1.5, 0, 1)[..., None] * A[..., None]
+        rgb = rgb + (np.array([255, 92, 40.]) - rgb) * halo * .42                        # its light on the rock
+        I = np.array([int(ink[i:i + 2], 16) for i in (1, 3, 5)], float)
+        rgb = rgb * (1 - edge[..., None]) + I * edge[..., None]
+        col = col * (1 - .8 * dark[..., None]) + np.array([120, 30, 30.]) * .8 * dark[..., None]
+        rgb = rgb * (1 - body[..., None]) + col * body[..., None]
+        out = Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), al], -1).astype("uint8"), "RGBA").resize(s.im.size, Image.LANCZOS)
+        shine = col * body[..., None] * (.35 + .65 * e[..., None]) + np.array([255, 84, 30.]) * halo * .3 * (1 - body[..., None])
+        li = Image.fromarray(np.concatenate([np.clip(shine, 0, 255), np.full_like(al, 255)], -1).astype("uint8"), "RGBA").resize(s.im.size, Image.LANCZOS)
+        return out, li
 
 
 # ---------- land ----------
