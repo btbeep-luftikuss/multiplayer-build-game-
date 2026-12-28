@@ -266,7 +266,19 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await tv.screenshot({ path: path.join(out, 'tv-vs-cannon.png') });
   ok(true, 'FIRE fires');
   await tv.evaluate(() => { const g = window.__claw.game; for (let i = 0; i < 60 * 80 && g.phase !== 'result'; i++) { if (g.cannon && g.cannon.stage === 'aim') g.fire(g.shooterId()); g.step(); } });
-  ok(await tv.waitForSelector('#results.vs', { state: 'visible', timeout: 8000 }).then(() => true, () => false), 'the VS results on the TV');
+  // (after the boss's line, about 4 seconds of the game's own time: a frame counts for 0.1 s at most, so a test computer
+  // that draws only a few frames a second takes longer. So what's measured is the game's time)
+  const shown = await tv.evaluate(() => new Promise((done) => {
+    const t0 = performance.now(), R = document.getElementById('results');
+    let last = t0, frames = 0, own = 0;
+    const tick = (now) => {
+      own += Math.min(0.1, Math.max(0, now - last) / 1000); last = now; frames++;
+      const up = R.matches('.vs') && R.getClientRects().length > 0 && getComputedStyle(R).visibility !== 'hidden';
+      if (up || own > 8 || now - t0 > 60000) done({ up, own: +own.toFixed(1), real: +((now - t0) / 1000).toFixed(1), frames }); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  ok(shown.up, `the VS results on the TV (${shown.own} s of the game's time, ${shown.real} s on the clock, ${shown.frames} frames)`);
   ok(await ana.waitForSelector('#overlay .team-line', { state: 'visible', timeout: 5000 }).then(() => true, () => false), 'and on the phones');
   await sleep(1000);
   await tv.screenshot({ path: path.join(out, 'tv-vs-result.png') });
