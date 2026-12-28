@@ -5,7 +5,8 @@ import { SHAPES, MATERIALS, PIECES, outlineOf, extentsOf } from '../shared/piece
 import { LAYOUT, CLAW, CANNON, GRAVITY, ROPE } from '../sim/sim.js';
 import { teamInfo } from '../sim/game.js';
 import * as TX from './textures.js';
-import { Backdrop, groundSlab, tufts, moodFor } from './backdrop.js';
+import { Backdrop, GROUNDS, groundSlab, tufts, moodFor } from './backdrop.js';
+import { PLACES, placeFor } from './places.js';
 import { Showpiece } from './showpiece.js';
 import { INK, outlineMaterial, hullOf, extrude, roundedRect } from './shapes.js';
 import { Airlift, makeTruck, easeOut } from './delivery.js';
@@ -140,15 +141,15 @@ export class Renderer {
   }
 
   // the parts of the play area that depend on the round (bar height, finish line)
-  buildWorld(sim) {
+  buildWorld(sim, game) {
     if (this.world) { this.scene.remove(this.world); this.world.traverse((o) => o.geometry && !o.userData.shared && o.geometry.dispose()); }
     const w = this.world = new THREE.Group();
     const gh = sim.layout.groundHalf;
-    // ground: a grassy slab with the earth showing in front (snowy on the ice; in two halves either side of a
-    // chasm). It goes on past the ends of the field, out of sight of the claws.
-    const g2 = sim.mods.bridge ? sim.split / 2 : 0;
-    for (const [x0, x1] of g2 ? [[-gh - 46, -g2], [g2, gh + 46]] : [[-gh - 46, gh + 46]]) w.add(groundSlab((c, o) => this.toon(c, o), x0, x1, { snowy: !!sim.mods.ice }));
-    if (!sim.mods.ice && this.quality !== 'low') w.add(tufts(this.ramp, -gh - 20, gh + 20, g2));
+    // ground: a slab with the earth showing in front (grass, snow, sand…: see places.js; in two halves either side
+    // of a chasm). It goes on past the ends of the field, out of sight of the claws.
+    const g2 = sim.mods.bridge ? sim.split / 2 : 0, kind = PLACES[placeFor(sim, game)].ground;
+    for (const [x0, x1] of g2 ? [[-gh - 46, -g2], [g2, gh + 46]] : [[-gh - 46, gh + 46]]) w.add(groundSlab((c, o) => this.toon(c, o), x0, x1, { kind }));
+    if (kind === 'grass' && this.quality !== 'low') w.add(tufts(this.ramp, -gh - 20, gh + 20, g2));
     if (g2) {
       // the chasm: dark all the way down
       const pit = new THREE.Mesh(new THREE.BoxGeometry(g2 * 2, 30, 9), new THREE.MeshBasicMaterial({ color: '#120d18' }));
@@ -211,7 +212,7 @@ export class Renderer {
     }
     // the top bar with the claws, carried by two helicopters
     const half = sim.layout.barHalf + 1;
-    this.airlift = new Airlift(this, { half, top: sim.topY, at: [-0.6 * half, 0.6 * half] });
+    this.airlift = new Airlift(this, { half, top: sim.topY, at: [-0.84 * half, 0.84 * half] });
     w.add(this.airlift.group);
     // the finish line: one dotted band and a glowing sheet across the build (in a group of its own, which
     // follows the line when it moves)
@@ -421,8 +422,8 @@ export class Renderer {
         rim.position.y = pb.hh - 0.06;
         mesh.add(rim);
       } else if (pb.kind === 'cliff') {
-        // Bridge the Gap: rocky cliffs with grass on top
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(pb.hw * 2, pb.hh * 2, 2.2), [rock, rock, this.toon('#ffffff', { map: TX.grassTexture() }), rock, rock, rock]);
+        // Bridge the Gap: rocky cliffs, sandy on top
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(pb.hw * 2, pb.hh * 2, 2.2), [rock, rock, this.toon(GROUNDS.red.top), rock, rock, rock]);
       } else if (sim.mods.ice) {
         // the frozen lake: a slab of ice with snow on its edges
         const ice = this.toon('#ffffff', { map: TX.materialTexture('ice', '#cdf3ff') });
@@ -471,7 +472,7 @@ export class Renderer {
 
   // ---------- following the simulation ----------
 
-  setSim(sim) {
+  setSim(sim, game) {
     for (const v of this.pieceViews.values()) this.scene.remove(v.group);
     this.pieceViews.clear();
     for (const v of this.clawViews.values()) this.disposeClaw(v);
@@ -483,7 +484,7 @@ export class Renderer {
     this.sim = sim;
     this.crossed = false;
     this.parts = this.parts.filter((p) => !p.keep); // (no snow or sparks left over from another level)
-    this.buildWorld(sim);
+    this.buildWorld(sim, game);
     this.cam = null;
   }
 
@@ -883,7 +884,7 @@ export class Renderer {
   update(dt, game) {
     this.time += dt;
     const sim = game.sim;
-    if (sim !== this.sim) this.setSim(sim);
+    if (sim !== this.sim) this.setSim(sim, game);
     const playerBySlot = new Map([...game.players.values()].map((p) => [p.slot, p]));
 
     // platforms
@@ -1032,6 +1033,7 @@ export class Renderer {
     if (this.vsView) { this.topMarker.visible = false; this.updateVs(dt, sim, game); }
 
     this.backdrop.setMood(this.title ? 'day' : moodFor(sim, game));
+    this.backdrop.setPlace(this.title ? 'meadow' : placeFor(sim, game));
     this.backdrop.update(dt, this.time, this.camera.aspect);
     this.updateParticles(dt);
     this.founder.update(dt, this.title ? this.showpiece.airlift : this.airlift);
@@ -1057,6 +1059,7 @@ export class Renderer {
       this.floorViews = { key, sim, list };
     }
     for (const v of this.floorViews.list) {
+      v.mesh.visible = !this.shot; // (not across the founder's face in a cut scene)
       const t = sim.tower.sides ? sim.tower.sides[v.k] : sim.tower, m = v.mesh.material;
       const state = t.stuck === v.i + 1 ? 'stuck' : v.i < t.tied ? 'tied' : v.i === t.tied ? 'next' : 'later';
       m.color.set({ stuck: '#ff4d5e', tied: '#4be27f', next: '#ffd23d', later: '#ffffff' }[state]);

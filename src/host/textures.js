@@ -296,8 +296,8 @@ export function meadowTexture() {
 // the cut through the ground in front of the field, 12 m wide and 6 m deep: a fringe of grass (or snow)
 // hanging over the edge, then earth in layers with stones, roots and lost property in it
 export const SOIL = { w: 12, h: 6 };
-export function soilTexture(snowy = false) {
-  const key = 'soil' + (snowy ? '-snow' : '');
+export function soilTexture(kind = 'grass', top = '#74d45e', shade2 = '#4fae48') {
+  const key = 'soil-' + kind;
   if (cache.has(key)) return cache.get(key);
   const W = 1536, H = 768, M = W / SOIL.w; // (M: pixels per metre)
   const c = document.createElement('canvas');
@@ -341,7 +341,6 @@ export function soilTexture(snowy = false) {
     g.fillStyle = '#c4c9d6'; g.beginPath(); g.arc(44, 0, 19, 0.5, Math.PI * 2 - 0.5); g.lineTo(42, 0); g.closePath(); g.fill(); g.stroke();
   });
   // the fringe: soft, uneven tongues hanging over the edge
-  const [top, shade2] = snowy ? ['#ffffff', '#cfe3f3'] : ['#74d45e', '#4fae48'];
   const tongues = [];
   for (let x = 0; x < W;) { const w = Math.min(W - x, 34 + r() * 46); tongues.push([x, w < 24 ? 24 : w, (0.20 + r() * 0.24) * M]); x += w; }
   const fringe = (dy) => { g.beginPath(); g.moveTo(0, -10); for (const [x, w, h] of tongues) { g.lineTo(x, 0.13 * M + dy); g.quadraticCurveTo(x + w * 0.08, h + dy, x + w * 0.5, h + dy); g.quadraticCurveTo(x + w * 0.92, h + dy, x + w, 0.13 * M + dy); } g.lineTo(W, -10); g.closePath(); };

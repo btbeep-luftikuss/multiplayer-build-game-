@@ -1,14 +1,16 @@
 // The mad scientist builder who founded Claw Inc.: the model (built of the same chunky blocks as everything else in
-// the game, with a hat like the claws' and claws for hands), how they hold themselves in each mood, and how they come
+// the game, with a hat like the claws' and claws for hands; its parts never
+// run into each other, whatever the mood: tests/boss.test.mjs), how they hold themselves in each mood, and how they come
 // and go. Pictures only, like the rest of the delivery. When they're there, and what they say: cutscene.js.
 import * as THREE from 'three';
 import { Kit, extrude, roundedRect } from './shapes.js';
-import { build } from './delivery.js';
+import { build, shade } from './delivery.js';
 
 const SKIN = '#ffc99a', COAT = '#ffffff', HAIR = '#ffffff', HAIR2 = '#dfe6f5', BLACK = '#1e1533', DARK = '#3d3a5c', YELLOW = '#ffc928', ORANGE = '#ff9f1c', STEEL = '#aab2c4', BOOT = '#b06a35', RED = '#ff4d5e';
 const SHIRT = '#7a52d6', TIE = '#4be27f';
-const HEAD = { w: 1.16, h: 0.94, d: 0.84, y: 0.49 };
+const HEAD = { w: 1.16, h: 1.14, d: 0.84, y: 0.67 }; // (y: its middle, above the top of the neck's joint)
 const ball = (r, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const damp = (k, dt) => 1 - Math.exp(-dt * k);
 
 // a block with rounded corners and edges, like the game's pieces (top: how wide it is up there, 1 = as at the bottom)
@@ -104,54 +106,60 @@ export class FounderFigure {
     torso.add(coat);
     body.add(torso);
 
-    // arms: a sleeve to the elbow, then the cuff and a claw
+    // arms: a sleeve to the elbow, then the cuff and a claw (its fingers can turn, to close round something)
     this.arms = [-1, 1].map((s) => {
       const arm = new THREE.Group(), fore = new THREE.Group();
-      arm.add(build(r, new Kit().add(block(0.25, 0.38, 0.26, { r: 0.1 }), COAT, [0, -0.13, 0]), { ink }));
-      const k = new Kit().add(block(0.27, 0.27, 0.28, { r: 0.08 }), COAT, [0, -0.11, 0]);
-      k.tube(0.13, 0.19, 0.17, ORANGE, [0, -0.3, 0], { sides: 14 });
-      for (const q of [-1, 1]) { // the fingers, open
-        k.add(new THREE.TorusGeometry(0.15, 0.046, 7, 10, Math.PI * 0.86), STEEL, [q * 0.02, -0.5, 0], { turn: [0, 0, q > 0 ? -Math.PI * 0.42 : Math.PI * 0.56] });
-        k.add(ball(0.066, 10, 8), ORANGE, [q * 0.075, -0.645, 0]);
+      arm.add(build(r, new Kit().add(block(0.25, 0.3, 0.26, { r: 0.1 }), COAT, [0, -0.09, 0]), { ink }));
+      const k = new Kit().add(block(0.25, 0.24, 0.26, { r: 0.08 }), COAT, [0, -0.16, 0]);
+      k.tube(0.12, 0.18, 0.15, ORANGE, [0, -0.36, 0], { sides: 14 });
+      const fingers = new Kit();
+      for (const q of [-1, 1]) {
+        fingers.add(new THREE.TorusGeometry(0.15, 0.046, 7, 10, Math.PI * 0.86), STEEL, [q * 0.02, -0.12, 0], { turn: [0, 0, q > 0 ? -Math.PI * 0.42 : Math.PI * 0.56] });
+        fingers.add(ball(0.06, 10, 8), ORANGE, [q * 0.085, -0.27, 0]);
       }
-      fore.add(build(r, k, { ink: 0.034 }));
-      fore.position.y = -0.28;
+      const hand = build(r, fingers, { ink: 0.034 });
+      hand.position.y = -0.44;
+      fore.add(build(r, k, { ink: 0.034 }), hand);
+      fore.position.y = -0.25;
       arm.add(fore);
-      arm.position.set(s * 0.52, 1.04, 0);
-      arm.userData.fore = fore;
+      arm.position.set(s * 0.64, 1.03, 0.04);
+      arm.userData = { fore, hand };
       body.add(arm);
       return arm;
     });
     // the big spanner, for the moments that call for one
-    const wrench = new Kit().add(block(0.15, 0.8, 0.12, { r: 0.05, bevel: 0.03 }), STEEL, [0, 0, 0]);
-    for (const e of [-1, 1]) wrench.add(new THREE.TorusGeometry(0.15, 0.07, 6, 12, Math.PI * 1.5), STEEL, [0, e * 0.5, 0], { turn: [0, 0, e > 0 ? Math.PI * 0.75 : -Math.PI * 0.25] });
-    this.wrench = build(r, wrench, { ink: 0.036 });
-    this.wrench.position.set(0, -0.52, 0.02);
+    const wrench = new Kit().add(block(0.13, 0.62, 0.11, { r: 0.05, bevel: 0.03 }), STEEL, [0, 0, 0]);
+    for (const e of [-1, 1]) wrench.add(new THREE.TorusGeometry(0.14, 0.065, 6, 12, Math.PI * 1.5), STEEL, [0, e * 0.42, 0], { turn: [0, 0, e > 0 ? Math.PI * 0.75 : -Math.PI * 0.25] });
+    this.wrench = build(r, wrench, { ink: 0.034 });
+    this.wrench.position.set(0, -0.57, 0);
     this.wrench.rotation.z = Math.PI / 2;
     this.arms[1].userData.fore.add(this.wrench);
 
-    // the head: a block too, with hair stacked up on both sides
-    const head = this.head = new THREE.Group(), cy = HEAD.y, z = HEAD.d / 2, k = new Kit();
+    // the head, on a short neck: a block too, with hair stacked up beside it like more of them
+    const head = this.head = new THREE.Group(), cy = HEAD.y, z = HEAD.d / 2, side = HEAD.w / 2, k = new Kit();
     head.position.set(0, 1.18, 0);
     body.add(head);
+    k.tube(0.17, 0.17, 0.14, shade(SKIN, 0.86), [0, 0.05, 0], { sides: 14 });
     k.add(block(HEAD.w, HEAD.h, HEAD.d, { r: 0.2, bevel: 0.07 }), SKIN, [0, cy, 0]);
-    k.add(block(HEAD.w + 0.1, 0.72, 0.3, { r: 0.18 }), HAIR2, [0, cy + 0.1, -0.36]);
+    k.add(block(0.92, 0.86, 0.22, { r: 0.18 }), HAIR2, [0, cy + 0.06, -z - 0.17]);
     for (const s of [-1, 1]) {
-      for (const [x, y, zz, w, a, c] of [[0.78, 0.2, -0.06, 0.4, 0.2, HAIR], [0.86, 0.53, -0.08, 0.46, -0.16, HAIR], [0.76, 0.87, -0.12, 0.36, 0.3, HAIR], [1.13, 0.72, -0.2, 0.32, 0.5, HAIR2]]) k.add(block(w, w, w * 0.95, { r: 0.1, bevel: 0.06 }), c, [s * x, y, zz], { turn: [0, 0, s * a] });
+      // [from the head's side, bottom, size, colour, how crooked]
+      for (const [x, y, w, c, a] of [[0.06, 0.16, 0.36, HAIR, 0.03], [0.06, 0.58, 0.46, HAIR, -0.03], [0.12, 1.1, 0.36, HAIR, 0.04], [0.58, 0.7, 0.3, HAIR2, 0.05]]) {
+        k.add(block(w, w, 0.38, { r: 0.1, bevel: 0.06 }), c, [s * (side + x + w / 2), y + w / 2, -0.21], { turn: [0, 0, s * a] });
+      }
     }
-    // a big nose, and goggles on a strap
-    k.add(block(0.24, 0.22, 0.24, { r: 0.09, bevel: 0.06 }), '#ff8f6b', [0, cy - 0.13, z + 0.07]);
-    const ey = cy + 0.07, ex = 0.25;
+    // the goggles, on a strap
+    const ey = cy + 0.01, ex = 0.25;
     k.add(block(HEAD.w + 0.05, 0.15, HEAD.d + 0.05, { r: 0.05, bevel: 0.03 }), DARK, [0, ey, 0], { ink: false });
     for (const s of [-1, 1]) {
-      k.add(new THREE.CylinderGeometry(0.235, 0.25, 0.17, 22), ORANGE, [s * ex, ey, z + 0.05], { turn: [Math.PI / 2, 0, 0] });
-      k.add(new THREE.CylinderGeometry(0.178, 0.178, 0.02, 22), '#ffffff', [s * ex, ey, z + 0.135], { turn: [Math.PI / 2, 0, 0], ink: false });
+      k.add(new THREE.CylinderGeometry(0.215, 0.228, 0.17, 22), ORANGE, [s * ex, ey, z + 0.05], { turn: [Math.PI / 2, 0, 0] });
+      k.add(new THREE.CylinderGeometry(0.168, 0.168, 0.02, 22), '#ffffff', [s * ex, ey, z + 0.135], { turn: [Math.PI / 2, 0, 0], ink: false });
     }
     head.add(build(r, k, { ink }));
     // eyes that look about (one always a bit wilder than the other), each with a glint
     const black = once('black', () => new THREE.MeshBasicMaterial({ color: BLACK })), white = once('white', () => new THREE.MeshBasicMaterial({ color: '#ffffff' }));
     this.eyes = [-1, 1].map((s) => {
-      const g = new THREE.Group(), size = s < 0 ? 0.096 : 0.076;
+      const g = new THREE.Group(), size = s < 0 ? 0.09 : 0.072;
       const pupil = new THREE.Mesh(new THREE.CircleGeometry(size, 22), black), glint = new THREE.Mesh(new THREE.CircleGeometry(size * 0.36, 12), white);
       glint.position.set(size * 0.35, size * 0.38, 0.004);
       g.add(pupil, glint);
@@ -160,26 +168,26 @@ export class FounderFigure {
       head.add(g);
       return g;
     });
+    // the eyebrows have the forehead to themselves: between the goggles and the hat, however they move
     this.brows = [-1, 1].map((s) => {
-      const g = build(r, new Kit().add(block(0.4, 0.13, 0.14, { r: 0.055, bevel: 0.035 }), HAIR, [0, 0, 0]), { ink: 0.034 });
-      g.userData = { x: s * 0.27, y: ey + 0.3 };
-      g.position.set(s * 0.27, ey + 0.3, z + 0.07);
+      const g = build(r, new Kit().add(block(0.33, 0.1, 0.12, { r: 0.045, bevel: 0.03 }), HAIR, [0, 0, 0]), { ink: 0.028 });
+      g.userData = { x: s * 0.26, y: cy + 0.4 };
+      g.position.set(s * 0.26, cy + 0.4, z + 0.06);
       head.add(g);
       return g;
     });
     // the mouth: a patch on the front of the face, with a picture for each mood
-    this.mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.396), black);
-    this.mouth.position.set(0, cy - 0.29, z + 0.004);
+    this.mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.348), black);
+    this.mouth.position.set(0, cy - 0.385, z + 0.004);
     head.add(this.mouth);
     this.flat = flat;
     this.face('grin');
 
     // the hard hat: the shape of the game's claws, stripe, lamp and all, with a propeller on top
     const hat = this.hat = new THREE.Group();
-    hat.position.set(0, cy + HEAD.h / 2, 0);
-    hat.rotation.set(-0.06, 0, 0.09);
+    hat.position.set(0, cy + HEAD.h / 2 + 0.02, 0);
     const dome = [[0, 0], [0.49, 0], [0.45, 0.2], [0.36, 0.35], [0.2, 0.44], [0, 0.46]].map((p) => new THREE.Vector2(...p));
-    const h = new Kit().add(new THREE.LatheGeometry(dome, 26), YELLOW, [0, 0.05, 0]).add(new THREE.CylinderGeometry(0.6, 0.62, 0.09, 26), YELLOW, [0, 0.03, 0.03]);
+    const h = new Kit().add(new THREE.LatheGeometry(dome, 26), YELLOW, [0, 0.05, 0]).add(new THREE.CylinderGeometry(0.58, 0.6, 0.09, 26), YELLOW, [0, 0.045, 0]);
     h.add(new THREE.CylinderGeometry(0.462, 0.488, 0.085, 26, 1, true), '#ffffff', [0, 0.18, 0], { ink: false });
     h.add(ball(0.075, 12, 8), '#4be27f', [0, 0.32, 0.36], { scale: [1, 1, 0.7] });
     h.tube(0.05, 0.06, 0.16, DARK, [0, 0.56, 0], { sides: 10 });
@@ -218,8 +226,8 @@ export class FounderFigure {
     } else if (mood === 'sad') {
       L = [0.16, 0.3, -0.12, 0]; R = [0.16, 0.3, -0.12, 0];
       mouth = 'sad'; lift = -0.01; brow = [0.52, 0.52]; eye = [0, -0.03, 0.9]; nod = 0.2; turn = 0.3 * Math.sin(t * 2.6); lean = 0.12;
-    } else if (mood === 'ride') { // one hand on the hip, a big wave with the other
-      L = [2.0, -0.6, 0.55 + 0.45 * wave, 0]; R = [0.98, -0.1, -1.5, 0.25];
+    } else if (mood === 'ride') { // one hand by the hip, a big wave with the other
+      L = [2.0, -0.6, 0.55 + 0.45 * wave, 0]; R = [0.95, 0.05, -1.05, 0.1];
       mouth = 'joy'; lift = 0.045; brow = [0.08, -0.12]; eye = [0.03 * Math.sin(t * 0.9), 0.01, 1.05]; tilt = 0.07 * Math.sin(t * 2.2); nod = -0.06;
     } else if (mood === 'pitch') { // telling it with one hand, the spanner in the other
       const beat = Math.sin(t * 5.2), slow = Math.sin(t * 2.3);
@@ -227,7 +235,7 @@ export class FounderFigure {
       lift = 0.03 + 0.02 * beat; brow = [-0.05, 0.14]; tilt = 0.08 * slow; nod = -0.04 + 0.05 * beat; tool = 1; lean = 0.03;
     } else { // scheming: rubbing the hands together, up to something
       const rub = 0.14 * Math.sin(t * 10);
-      L = [0.3, 0.55, -1.62 + rub, 0.55]; R = [0.3, 0.55, -1.62 - rub, 0.55];
+      L = [0.34, 1.15, -1.12 + rub, 0.1]; R = [0.34, 1.15, -1.12 - rub, 0.1];
       brow = [-0.2, 0.1]; lift = 0.01; tilt = 0.09 * Math.sin(t * 1.7); lean = 0.05;
     }
     if (flying && (mood === 'ride' || mood === 'pitch')) { L = [1.25 + 0.12 * wave, 0, 0.35, 0]; R = [1.25 - 0.12 * wave, 0, 0.35, 0]; mouth = 'joy'; }
@@ -255,17 +263,21 @@ export class FounderFigure {
       e.position.y = e.userData.y + y;
       e.scale.set(size, size * shut, 1);
     });
-    const up = ease('lift', lift);
-    this.brows.forEach((b, i) => { const side = i ? 1 : -1, a = ease('b' + i, brow[i]); b.rotation.z = -side * a; b.position.y = b.userData.y + up + (i && mood === 'scheme' ? 0.03 : 0); });
+    const up = clamp(ease('lift', lift) * 0.5, -0.015, 0.02);
+    this.brows.forEach((b, i) => { const side = i ? 1 : -1, a = clamp(ease('b' + i, brow[i]) * 0.5, -0.24, 0.24); b.rotation.z = -side * a; b.position.y = b.userData.y + up; });
     this.held += (tool - this.held) * s;
     this.wrench.visible = this.held > 0.03;
     this.wrench.scale.setScalar(Math.max(0.01, this.held));
+    this.arms[1].userData.hand.rotation.y = this.held * Math.PI / 2; // (its fingers go round it, front and back)
     this.spin += dt * (flying || mood === 'happy' ? 27 : mood === 'fret' ? 13 : 3.5);
     this.propeller.rotation.y = this.spin;
   }
 }
 
 // ---------- coming and going ----------
+
+// how far from the middle of a helicopter (its nose to the right) they stand on the bar, to its left: clear of its tail
+export const BESIDE = 6.1;
 
 export class Founder {
   constructor(r) {
@@ -289,7 +301,7 @@ export class Founder {
   }
 
   // and away
-  leave() { if (this.act) { this.act = 'leave'; this.v = 0; this.talking = false; this.mood = 'ride'; } }
+  leave() { if (this.act) { this.drift = this.act === 'ride' ? -0.12 : 0.4; this.act = 'leave'; this.v = 0; this.talking = false; this.mood = 'ride'; } }
 
   update(dt, air) {
     if (!this.act) return;
@@ -306,14 +318,14 @@ export class Founder {
     } else {
       this.v += dt * 22;
       p.y += this.v * dt;
-      p.x += this.v * 0.4 * dt;
+      p.x += this.v * this.drift * dt; // (clear of the helicopters)
       flying = true;
       if (this.v > 34) { this.off(); return; }
     }
     root.visible = true;
     root.position.set(p.x, p.y + up, p.z);
     root.scale.setScalar(1.12);
-    this.figure.body.rotation.y = this.act === 'leave' ? 0.5 : -0.12; // (towards what's on their left: the tower, and what they say)
+    this.figure.body.rotation.y = this.act === 'leave' && this.drift > 0 ? 0.5 : -0.12; // (towards what's on their left: the tower, and what they say)
     this.figure.pose(this.mood, dt, t, { flying, talk: this.talking && Math.sin(t * 24) > -0.2, look: this.mood === 'fret' ? 0.6 * Math.sin(t * 3) : -0.15 });
   }
 }

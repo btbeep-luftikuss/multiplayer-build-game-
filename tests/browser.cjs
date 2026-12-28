@@ -110,6 +110,7 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
     Object.assign(g.progress, { unlocked: 21, levels });
     return [...Array(21).keys()].map((i) => i + 1).concat(['remix']);
   });
+  const places = {};
   for (const id of ids) {
     await tv.evaluate((id) => {
       const g = window.__claw.game;
@@ -123,9 +124,19 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
       if (s.mods.dark) s.boltNext = s.time + 0.5;
     }, id);
     await sleep(id === 'remix' ? 3000 : 2200);
+    places[id] = await tv.waitForFunction(() => { const b = window.__claw.renderer.backdrop; return !b.next && (b.rise ?? 1) >= 1 && b.place; }, null, { timeout: 10000 }).then((h) => h.jsonValue(), () => 'none');
   }
   await tv.screenshot({ path: path.join(out, 'tv-levels.png') });
   ok(await tv.evaluate(() => window.__claw.game.level.name === 'Endless Remix'), 'every level loads and plays on the TV, hazards and all');
+  ok(new Set(ids.slice(0, 21).map((id) => places[id])).size === 21 && !Object.values(places).includes('none'), `every level is somewhere else (${Object.values(places).join(', ')})`);
+  // the level select: a helicopter hovers over the current level, flies to the next one picked, and the scenery follows
+  const marked = [];
+  for (const id of [14, 3, 21]) {
+    await tv.evaluate((id) => { const g = window.__claw.game; g.toLobby(); g.setLevel(id); }, id);
+    await sleep(2500);
+    marked.push(await tv.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), h = r('#lobby .heli svg'), t = r('#lobby .lv.sel'); return Math.abs(h.left + h.width / 2 - t.left - t.width / 2) < t.width * 0.3 && h.top < t.top && h.bottom > t.top - 4 && h.bottom < t.bottom && window.__claw.renderer.backdrop.place; }));
+  }
+  ok(marked.join() === [14, 3, 21].map((id) => places[id]).join(), `a helicopter marks the current level, with its place behind (${marked.join(', ')})`);
 
   // the gallery of record builds: a won level keeps its tower; the leader shows it on the TV from their phone
   const won = await tv.evaluate(() => {

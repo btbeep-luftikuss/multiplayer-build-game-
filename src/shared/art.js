@@ -268,6 +268,18 @@ export const sceneArt = () => {
     fill('M0 596 H800 V660 H0 Z', '#7fce5f') + stroke('M0 597 H800', INK, 4) + '</svg>';
 };
 
+// ---------- a Claw Inc. helicopter, its nose to the right: it marks the current level in the level select ----------
+
+// (ropes: with two of them hanging down, to hold on to the level's picture)
+export const heliArt = (ropes = false) => `<svg class="heli-art" viewBox="0 0 100 ${ropes ? 66 : 54}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
+  (ropes ? `<path d="M42 46 L30 64 M66 46 L78 64" fill="none" ${ink(3)}/>${dot(30, 63, 2.6, '#ff9d2e')}${dot(78, 63, 2.6, '#ff9d2e')}` : '') +
+  `<path d="M40 48 H72 M46 40 V48 M64 40 V48" fill="none" ${ink(3)}/>` +
+  shape('M42 22 L10 20 L9 25 L42 35 Z', '#ffc928', 2.6) + shape('M5 9 L12 9 L16 24 L8 25 Z', '#ff9d2e', 2.6) + rect(43, 10, 22, 9, '#5a5470', 2) + rect(52, 5, 4, 7, '#5a5470', 0.5) +
+  `<ellipse cx="55" cy="28" rx="24" ry="14.5" fill="#ffc928" ${ink(3)}/>` + shape('M61 15.4 C72 17 78.6 23 78.4 29.4 C73 33.6 65 34 60 32.4 Z', '#bfe8ff', 2.4) + stroke('M65 19 q6 2 8 6', 'rgba(255,255,255,0.9)', 2.4) +
+  `<rect x="35" y="24.5" width="22" height="10" rx="2" fill="${INK}"/><text x="46" y="32.2" font-size="8" font-weight="800" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', Arial, sans-serif" fill="#fff">CLAW</text>` +
+  `<g class="tail-rotor"><circle cx="9" cy="17" r="7" fill="rgba(255,255,255,0.45)"/><path d="M9 10.5 V23.5" fill="none" ${ink(2.4)}/></g>` +
+  `<g class="rotor"><ellipse cx="54" cy="5" rx="38" ry="3.4" fill="rgba(255,255,255,0.5)"/><path d="M17 5 H91" fill="none" ${ink(3.4)}/></g>${dot(54, 4.6, 3, '#ff9d2e')}</svg>`;
+
 // ---------- the menus' icons ----------
 
 const UI_ART = {

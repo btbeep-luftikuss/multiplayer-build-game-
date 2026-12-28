@@ -217,7 +217,18 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #lobby.mode-levels .levels-box { display: block; }
 #lobby.mode-levels .settings-box { display: none; }
 /* the level select: each level's picture, its number in a corner, a tick (and best time) once beaten */
-#lobby .level-grid { padding: 0.5vh 0.4vh; display: grid; grid-template-columns: repeat(9, 1fr); gap: 0.7vh 0.6vh; }
+#lobby .level-map { position: relative; }
+#lobby .level-grid { padding: 3.3vh 0.4vh 0.4vh; display: grid; grid-template-columns: repeat(9, 1fr); gap: 2.1vh 1.1vh; }
+/* the helicopter that marks the current level: it hovers over it, and flies to the next one picked */
+#lobby .level-map .heli { --c: 0; --r: 0; --rows: 3; position: absolute; z-index: 2; width: 7.6vh; margin: -4.3vh 0 0 -3.85vh; pointer-events: none; transition: left 0.75s cubic-bezier(0.4, 0, 0.2, 1), top 0.75s cubic-bezier(0.4, 0, 0.2, 1);
+  left: calc(0.4vh + (100% + 0.3vh) * var(--c) / 9 + (100% - 9.6vh) / 18); top: calc(3.3vh + (100% - 1.6vh) * var(--r) / var(--rows)); animation: hover 2.2s ease-in-out infinite; }
+#lobby .level-map .heli.still { transition: none; }
+.heli-art { display: block; width: 100%; overflow: visible; }
+.heli-art .rotor { transform-origin: 54px 5px; animation: rotor 0.18s linear infinite alternate; }
+.heli-art .tail-rotor { transform-origin: 9px 17px; animation: tail-rotor 0.3s linear infinite; }
+@keyframes hover { 50% { transform: translateY(-0.35vh); } }
+@keyframes rotor { from { transform: scaleX(1); } to { transform: scaleX(0.28); } }
+@keyframes tail-rotor { to { transform: rotate(180deg); } }
 #lobby .level-grid .lv { position: relative; padding: 0; aspect-ratio: 1; border: none; background: none; box-shadow: none; border-radius: 1.4vh; line-height: 1; }
 #lobby .level-grid .lv .lvart { display: block; width: 100%; height: 100%; }
 #lobby .level-grid .lv .num { position: absolute; left: -0.3vh; top: -0.4vh; min-width: 2.2vh; padding: 0.15vh 0.4vh; background: var(--ink); color: #fff; border-radius: 0.9vh; font-size: 1.5vh; font-weight: 800; text-align: center; }

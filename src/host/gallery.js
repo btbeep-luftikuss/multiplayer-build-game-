@@ -505,7 +505,7 @@ export class Gallery {
 
   // a plot's ground: grass (snow on the ice), in two halves either side of a chasm
   ground(group, a, b, snowy, g2) {
-    for (const [x0, x1] of g2 ? [[a, -g2], [g2, b]] : [[a, b]]) group.add(groundSlab((c, o) => this.r.toon(c, o), x0, x1, { snowy, z0: -6.2, z1: 3.2, deep: 3 }));
+    for (const [x0, x1] of g2 ? [[a, -g2], [g2, b]] : [[a, b]]) group.add(groundSlab((c, o) => this.r.toon(c, o), x0, x1, { kind: snowy ? 'snow' : 'grass', z0: -6.2, z1: 3.2, deep: 3 }));
     if (g2) {
       const pit = new THREE.Mesh(new THREE.BoxGeometry(g2 * 2, 30, 9.4), new THREE.MeshBasicMaterial({ color: '#120d18' }));
       pit.position.set(0, -15.02, -1.6);

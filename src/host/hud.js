@@ -3,7 +3,7 @@
 import { PIECES } from '../shared/pieces.js';
 import { SETTING_CHOICES, vsPlayable, teamInfo } from '../sim/game.js';
 import { LEVELS, REMIX, MOD_INFO } from '../shared/levels.js';
-import { levelArt, modIcon, lockIcon, logoArt, uiIcon } from '../shared/art.js';
+import { levelArt, modIcon, lockIcon, logoArt, uiIcon, heliArt } from '../shared/art.js';
 import { drawQR } from './qr.js';
 import { pieceIcon } from '../shared/icon.js';
 import { LAYOUT } from '../sim/sim.js';
@@ -75,7 +75,7 @@ export class Hud {
             <div class="teams"></div>
           </div>
           <div class="levels-box">
-            <div class="level-grid"></div>
+            <div class="level-map"><div class="level-grid"></div><div class="heli">${heliArt(true)}</div></div>
             <div class="level-info"></div>
             <button class="gallery-btn"></button>
           </div>
@@ -448,6 +448,7 @@ export class Hud {
       card(l.id, l, l.id > game.progress.unlocked, !!pr?.done, pr?.best ?? null);
     }
     card('remix', REMIX, !game.remixUnlocked, game.progress.remix.wins > 0, game.progress.remix.best);
+    this.flyTo(game.levelId === 'remix' ? LEVELS.length : LEVELS.findIndex((l) => l.id === game.levelId), LEVELS.length + 1);
     const kept = this.gallery ? this.gallery.count : 0;
     $('.gallery-btn', this.lobby).innerHTML = `${uiIcon('trophy')}<span>Record builds${kept ? ` (${kept})` : ''}</span>`;
     const lv = game.level;
@@ -456,6 +457,18 @@ export class Hud {
       `<div class="small">${esc(lv.blurb)}</div>` +
       `<div class="goal">Reach <b>${lv.height.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b> · ${uiIcon('tie')} tie <b>${floorsText(lv.floors.length)}</b>${pr?.best != null ? ` · best ${fmtTime(pr.best)}` : ''}</div>` +
       `<div class="mods">${Object.keys(lv.mods).map((k) => `<span>${modIcon(k)} ${esc(MOD_INFO[k].label)}</span>`).join('') || `<span>${modIcon('build')} Just building</span>`}</div>`;
+  }
+
+  // the helicopter hovers over the current level, and flies across to another when that's picked, leaning into it
+  flyTo(i, count) {
+    if (i < 0) return;
+    const heli = $('.level-map .heli', this.lobby), COLS = 9, c = i % COLS, r = Math.floor(i / COLS);
+    if (this.heliAt === i) return;
+    const dx = this.heliAt === undefined ? 0 : c - (this.heliAt % COLS);
+    heli.classList.toggle('still', this.heliAt === undefined);
+    this.heliAt = i;
+    heli.style.setProperty('--c', c); heli.style.setProperty('--r', r); heli.style.setProperty('--rows', Math.ceil(count / COLS));
+    if (dx && heli.animate) $('svg', heli).animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${Math.sign(dx) * Math.min(20, 9 + Math.abs(dx) * 2)}deg)`, offset: 0.3 }, { transform: `rotate(${-Math.sign(dx) * 5}deg)`, offset: 0.8 }, { transform: 'rotate(0deg)' }], { duration: 760, easing: 'ease-in-out' });
   }
 
   showResult(res) {

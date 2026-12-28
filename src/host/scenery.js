@@ -3,6 +3,7 @@
 // background: until they arrive (or if they can't), the rest of the scenery still shows.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Kit } from './shapes.js';
 
 export const ASSETS = {
   city: 'assets/city-day.webp',        // the skyline, with a transparent sky
@@ -109,4 +110,28 @@ export function addForest(parent, rnd, z, f, x0, x1, n, h0, h1, mat, { kinds = T
   m.position.z = z;
   parent.add(m);
   return m;
+}
+
+// ---------- flat shapes lying on the ground (paths, ponds, stripes) ----------
+
+// they are gathered in a kit, each a touch above the last (y): [x, z] points and a colour
+export class Flats {
+  constructor() { this.kit = new Kit(); }
+  patch(pts, color, y) { this.kit.add(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), 6), color, [0, y, 0], { turn: [-Math.PI / 2, 0, 0], ink: false }); return this; }
+  strip(z0, z1, color, y, half = 190) { return this.patch([[-half, z0], [half, z0], [half, z1], [-half, z1]], color, y); }
+  // a wobbly oval (wobble 0: a plain one)
+  blob(cx, cz, rx, rz, k, color, y, wobble = 1) { return this.patch(Array.from({ length: 40 }, (_, i) => { const t = (i / 40) * Math.PI * 2, w = 1 + wobble * (0.09 * Math.sin(t * 3 + k) + 0.05 * Math.sin(t * 5 + k * 2)); return [cx + Math.cos(t) * rx * w, cz + Math.sin(t) * rz * w]; }), color, y); }
+  // a path or a river through these points
+  ribbon(points, half, color, y) {
+    const pts = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z))).getPoints(48), a = [], b = [];
+    pts.forEach((p, i) => {
+      const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)], dx = q.x - o.x, dz = q.z - o.z, d = Math.hypot(dx, dz) || 1, w = half * (0.92 + 0.12 * Math.sin(i * 1.7));
+      a.push([p.x - (dz / d) * w, p.z + (dx / d) * w]); b.unshift([p.x + (dz / d) * w, p.z - (dx / d) * w]);
+    });
+    return this.patch([...a, ...b], color, y);
+  }
+  // a wavy line from side to side (a shore)
+  wavy(z, half, amp, color, y, phase) { const xs = Array.from({ length: 121 }, (_, i) => -120 + i * 2), f = (x) => z + Math.sin(x * 0.31 + phase) * half * 0.6 + Math.sin(x * 0.13 + phase * 2) * half * amp * 5; return this.patch([...xs.map((x) => [x, f(x) - half * 0.5]), ...xs.reverse().map((x) => [x, f(x + 1.5) + half * 0.5])], color, y); }
+  // a crack: sharp corners, pointed at both ends
+  crack(points, half, color, y) { const w = (i) => half * Math.sin((i / (points.length - 1)) * Math.PI) + 0.02; return this.patch([...points.map(([x, z], i) => [x - w(i), z]), ...points.map(([x, z], i) => [x + w(i), z + 0.12]).reverse()], color, y); }
 }

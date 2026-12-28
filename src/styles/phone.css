@@ -188,7 +188,12 @@ body.has-keys .keys-hint { display: block; }
 .sheet .levels .lv .lvart { width: 42px; height: 42px; flex: none; }
 .sheet .levels .lv:disabled .lvart { filter: grayscale(1); }
 .sheet .levels .lv.done { background: #e4f8e9; }
-.sheet .levels .lv.sel { background: #ffc928; }
+.sheet .levels .lv.sel { background: #ffc928; position: relative; }
+.sheet .levels .lv .heli-art { position: absolute; left: -3px; top: -15px; width: 54px; animation: hover 2.2s ease-in-out infinite; }
+.heli-art { overflow: visible; }
+.heli-art .rotor { transform-origin: 54px 5px; animation: rotor 0.18s linear infinite alternate; }
+@keyframes hover { 50% { transform: translateY(-2px); } }
+@keyframes rotor { from { transform: scaleX(1); } to { transform: scaleX(0.28); } }
 .sheet .levels .lv:disabled { opacity: 0.45; }
 .sheet .levels .lv .best { margin-left: auto; font-size: 13px; color: #14713f; white-space: nowrap; }
 .sheet .lvbig .lvart { width: 96px; height: 96px; }

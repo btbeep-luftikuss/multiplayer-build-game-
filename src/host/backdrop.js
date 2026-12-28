@@ -1,11 +1,13 @@
 // Everything behind (and under) the field: the sky, the skyline, the hills and their trees, the meadow with
 // its pond, windmill and sheep, the building site by the fence, clouds, birds and balloons. Its colours and
 // light follow a mood: a sunny day, a golden evening, snow, lava glow, night… Each level has one, and the
-// scene fades from one to the next. Nothing here takes part in the game.
+// scene fades from one to the next. A level also has a place of its own (places.js), which pops up instead of
+// the meadow. Nothing here takes part in the game.
 import * as THREE from 'three';
 import * as TX from './textures.js';
-import { ASSETS, CITY, CLOUDS, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
+import { ASSETS, CITY, CLOUDS, Flats, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
 import { Kit } from './shapes.js';
+import { PLACES, buildPlace, placeFor } from './places.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -43,13 +45,31 @@ export const MOODS = {
   },
   winter: { ...DAY,
     sky: ['#5ea4e2', '#a3d2f4', '#dcf0fb', '#ffffff'], fog: '#e8f4fc',
-    far: ['#e4f2fa', '#ffffff', 0.45], ground: ['#e8f4fc', '#f4faff', 0.8], props: ['#eef6fd', '#ffffff', 0.34], city: ['#f0f7ff', '#e6f2fb', 0.4], cloud: ['#ffffff', '#ffffff', 0.2],
+    far: ['#eef6ff', '#ffffff', 0.2], ground: ['#f4faff', '#f4faff', 0.12], props: ['#f6faff', '#ffffff', 0.1], city: ['#f0f7ff', '#e6f2fb', 0.4], cloud: ['#ffffff', '#ffffff', 0.2],
     sun: [66, 56, '#fffbe0', '#ffe9b0', 0.8], hemi: ['#eef8ff', '#e2ecff', 1.35], light: ['#fffaf0', 1.95],
   },
   volcano: { ...DAY,
     sky: ['#3b2140', '#8c3745', '#e46a3f', '#ffbe62'], stars: 0.15, fog: '#dc9470',
     far: ['#c49a90', '#8c3a38', 0.22], ground: ['#cdb090', '#a8583c', 0.2], city: ['#c89a94', '#a8564e', 0.36], cloud: ['#a06a70', '#5c2f3e', 0.45],
     sun: [54, 43, '#ffd890', '#ff7c44', 0.9], windows: 0.8, wind: 2, hemi: ['#ffdccb', '#ffa56c', 1.2], light: ['#ffd6b4', 1.95], soil: '#eccbb4',
+  },
+  // Level 10: darker still, with two volcanoes going off
+  eruption: { ...DAY,
+    sky: ['#1f1230', '#5a2038', '#b83c34', '#ff8a45'], stars: 0.3, fog: '#a8584c',
+    far: ['#c08c88', '#6d2834', 0.24], ground: ['#d0a890', '#a04a3a', 0.16], props: ['#ddb8a4', '#a04a3a', 0.12], city: ['#b88a8c', '#8a3c44', 0.34], cloud: ['#7a4c5c', '#3a1c2e', 0.5],
+    sun: [54, 43, '#ffd890', '#ff6a3c', 0.6], windows: 0.8, wind: 3, hemi: ['#ffd0c0', '#ff9460', 1.1], light: ['#ffc8a4', 1.85], soil: '#d8b0a0',
+  },
+  // Level 16: the desert as the sun goes down and the first stars (and meteors) show
+  ember: { ...DAY,
+    sky: ['#2b2a74', '#7d4ba8', '#f0845f', '#ffd592'], stars: 0.6, fog: '#f0b48c',
+    far: ['#ffe2c4', '#e08c66', 0.14], ground: ['#ffe9cc', '#f0a878', 0.1], props: ['#ffeed8', '#e08c66', 0.06], city: ['#ffd8b8', '#d98a78', 0.24], cloud: ['#f6b8b4', '#a86aa8', 0.3],
+    sun: [52, 38, '#fff0b0', '#ff9a58', 0.95], windows: 0.8, hemi: ['#ffe4d6', '#ffc490', 1.2], light: ['#ffdcb4', 2.05],
+  },
+  // Level 7: the moon
+  space: { ...DAY,
+    sky: ['#0d0a2c', '#241a5c', '#4a358c', '#8a6cc4'], stars: 1, fog: '#7d6cba',
+    far: ['#d8d0f6', '#5a4a9c', 0.2], ground: ['#e6e0fb', '#8f80cc', 0.1], props: ['#f2edff', '#8f80cc', 0.08], city: ['#c9bff0', '#5a4a9c', 0.3], cloud: ['#d8d0f6', '#5a4a9c', 0.2],
+    sun: [4, 92, '#fff6d0', '#ffe27a', 0.5], windows: 0.8, hemi: ['#ddd4ff', '#b8a8f0', 1.15], light: ['#fff6ea', 1.95], soil: '#ffffff',
   },
   candy: { ...DAY,
     sky: ['#7a72f2', '#bb8ff6', '#ffb9e0', '#ffe6c0'], fog: '#f3cdf0',
@@ -63,17 +83,19 @@ export const MOODS = {
   },
 };
 const LEVEL_MOODS = {
-  1: 'day', 2: 'breezy', 3: 'morning', 4: 'day', 5: 'golden', 6: 'volcano', 7: 'dusk', 8: 'golden', 9: 'breezy', 10: 'volcano', 11: 'winter',
-  12: 'morning', 13: 'golden', 14: 'breezy', 15: 'dusk', 16: 'dusk', 17: 'day', 18: 'dusk', 19: 'candy', 20: 'dusk', 21: 'morning',
+  1: 'day', 2: 'breezy', 3: 'morning', 4: 'day', 5: 'golden', 6: 'volcano', 7: 'space', 8: 'day', 9: 'breezy', 10: 'eruption', 11: 'winter',
+  12: 'day', 13: 'morning', 14: 'golden', 15: 'dusk', 16: 'ember', 17: 'day', 18: 'dusk', 19: 'candy', 20: 'dusk', 21: 'morning',
 };
 const ROUNDS = ['day', 'golden', 'morning', 'breezy', 'candy']; // Free Play and VS: another one each round
 
 // the mood for what's being played (in the dark levels, night only falls once the round starts)
 export function moodFor(sim, game) {
   if (sim.mods.dark) return 'night';
+  const level = game?.mode === 'levels' && LEVEL_MOODS[game.levelId];
+  if (level) return level;
   if (sim.mods.lava) return 'volcano';
   if (sim.mods.ice) return 'winter';
-  if (game?.mode === 'levels') return LEVEL_MOODS[game.levelId] || ROUNDS[(game.round || 0) % ROUNDS.length];
+  if (game?.mode === 'levels') { const place = placeFor(sim, game); return place === 'moon' ? 'space' : place === 'candy' ? 'candy' : ROUNDS[(game.round || 0) % ROUNDS.length]; }
   return ROUNDS[Math.max(0, (game?.round || 0) - (game?.phase === 'lobby' ? 0 : 1)) % ROUNDS.length];
 }
 
@@ -89,18 +111,26 @@ function flat(m) {
 
 // ---------- the ground under the field ----------
 
-// a slab from x0 to x1: grass (or snow) on top, and the cut through the earth in front. (mat: makes the shaded
-// materials; the textures are laid out in metres, so they look the same on a slab of any size.)
+// what the field can stand on: the colour on top, its shade where it hangs over the edge, and what the earth
+// below is tinted with (grass has a texture of its own)
+export const GROUNDS = {
+  grass: { top: '#74d45e', edge: '#4fae48' }, snow: { top: '#ffffff', edge: '#cfe3f3', flat: '#f2f9ff', earth: '#dfeaff' }, moss: { top: '#7ccf94', edge: '#4f9e72', earth: '#e4d4ff' },
+  sand: { top: '#f9e0a0', edge: '#dcb468', earth: '#ffe6b8' }, dry: { top: '#d9d484', edge: '#a8a355', earth: '#ffeccb' }, red: { top: '#f2a86e', edge: '#c8713f', earth: '#ffb48c' }, gravel: { top: '#dcc7a2', edge: '#a88f6a', earth: '#eedcc4' },
+  ash: { top: '#a8797a', edge: '#6b4650', earth: '#b08a94' }, moon: { top: '#d6d1ec', edge: '#9d95c4', earth: '#c4bdec' }, paving: { top: '#c6c3d4', edge: '#8d8aa2', earth: '#c8c6da' }, candy: { top: '#ffd0ea', edge: '#f48cc4', earth: '#ffc8b0' }, mat: { top: '#ffe7a8', edge: '#ffb45c', earth: '#ffdfc0' },
+};
+
+// a slab from x0 to x1: grass (or another kind of ground) on top, and the cut through the earth in front. (mat:
+// makes the shaded materials; the textures are laid out in metres, so they look the same on a slab of any size.)
 const soil = new Map();
-const soilMat = (snowy) => { if (!soil.has(snowy)) soil.set(snowy, new THREE.MeshBasicMaterial({ map: TX.soilTexture(snowy) })); return soil.get(snowy); };
-export function groundSlab(mat, x0, x1, { snowy = false, z0 = -6, z1 = 3, deep = 14 } = {}) {
+const soilMat = (kind) => { if (!soil.has(kind)) { const g = GROUNDS[kind], m = new THREE.MeshBasicMaterial({ map: TX.soilTexture(kind, g.top, g.edge) }); m.userData.earth = new THREE.Color(g.earth || '#ffffff'); m.color.copy(m.userData.earth); soil.set(kind, m); } return soil.get(kind); };
+export function groundSlab(mat, x0, x1, { kind = 'grass', z0 = -6, z1 = 3, deep = 14 } = {}) {
   const g = new THREE.Group(), w = x1 - x0, mid = (x0 + x1) / 2;
   const metres = (geo, u0, v0, su, sv) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * su, v0 + uv.getY(i) * sv); return geo; };
-  const top = new THREE.Mesh(metres(new THREE.PlaneGeometry(w, z1 - z0), x0 / 6, -z1 / 6, w / 6, (z1 - z0) / 6), snowy ? mat('#f2f9ff') : mat('#ffffff', { map: TX.grassTexture() }));
+  const top = new THREE.Mesh(metres(new THREE.PlaneGeometry(w, z1 - z0), x0 / 6, -z1 / 6, w / 6, (z1 - z0) / 6), kind === 'grass' ? mat('#ffffff', { map: TX.grassTexture() }) : mat(GROUNDS[kind].flat || GROUNDS[kind].top));
   top.rotation.x = -Math.PI / 2;
   top.position.set(mid, 0, (z0 + z1) / 2);
   top.receiveShadow = true;
-  const front = new THREE.Mesh(metres(new THREE.PlaneGeometry(w, deep), x0 / TX.SOIL.w, 1 - deep / TX.SOIL.h, w / TX.SOIL.w, deep / TX.SOIL.h), soilMat(snowy));
+  const front = new THREE.Mesh(metres(new THREE.PlaneGeometry(w, deep), x0 / TX.SOIL.w, 1 - deep / TX.SOIL.h, w / TX.SOIL.w, deep / TX.SOIL.h), soilMat(kind));
   front.position.set(mid, -deep / 2, z1);
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, deep, z1 - z0 - 0.02), mat('#8d5c3d'));
   body.position.set(mid, -deep / 2 - 0.01, (z0 + z1) / 2 - 0.02);
@@ -162,11 +192,28 @@ export class Backdrop {
     // haze: far-off things fade a little towards the horizon colour (it follows the camera: see updateCamera
     // in render.js, and starts behind the field, so the play area is never hazy)
     scene.fog = new THREE.Fog('#d3ecfb', 80, 700);
+    // what places are made of besides the kits: hills, the ground, what glows (always, or after dark), light beams
+    const plain = (o) => new THREE.MeshBasicMaterial({ vertexColors: true, ...o });
+    this.hillMat = this.basic('far', { vertexColors: true });
+    this.groundMat = this.basic('ground', { vertexColors: true });
+    this.brightMat = plain({ fog: false });
+    this.lampMat = plain({ fog: false, transparent: true, depthWrite: false });
+    this.beamMat = new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.16, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    this.kits = new Map();
+    // the meadow is the place the game opens with; the others are built when they're first needed. What several
+    // places share: { mountains, city, balloons } (see `with` in places.js); clouds and birds are in most of them
+    this.meadow = new THREE.Group();
+    this.shared = { mountains: new THREE.Group(), city: new THREE.Group(), balloons: new THREE.Group() };
+    this.air = new THREE.Group();
     this.buildSky();
     this.buildFar();
     this.buildMeadow();
     this.buildSite();
     this.buildLife();
+    this.group.add(this.meadow, this.air, ...Object.values(this.shared));
+    this.places = new Map([['meadow', { group: this.meadow, update: (dt, t, blow) => this.updateMeadow(dt, t, blow) }]]);
+    this.place = 'meadow';
+    this.showPlace();
     scene.add(this.group);
     this.now = flat(DAY);
     this.goal = this.now;
@@ -192,7 +239,14 @@ export class Backdrop {
   // models made with a Kit: cartoon shading, colours from the corners, and an outline softer than the game's own
   // pieces have (so those stand out)
   kitMaterials(layer) {
-    return [this.mood(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.ramp }), layer), this.low ? null : this.basic(layer, { color: '#5a5480', side: THREE.BackSide })];
+    if (!this.kits.has(layer)) this.kits.set(layer, [this.mood(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.ramp }), layer), this.low ? null : this.basic(layer, { color: '#5a5480', side: THREE.BackSide })]);
+    return this.kits.get(layer);
+  }
+
+  // a sign with this on it, 1 m wide
+  sign(text) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.25), this.basic('props', { map: TX.signTexture(text, '#ff5d6c') }));
+    return m;
   }
 
   buildSky() {
@@ -229,13 +283,14 @@ export class Backdrop {
   }
 
   buildFar() {
-    const back = this.group;
+    const back = this.meadow;
     // cloud banks along the horizon, and the painted mountains
     const bank = new THREE.Mesh(new THREE.PlaneGeometry(760, 118), this.basic('cloud', { map: TX.cloudBankTexture(), transparent: true, depthWrite: false }));
     bank.position.set(-20, 20, -244);
     const mountains = new THREE.Mesh(new THREE.PlaneGeometry(900, 120), this.basic('city', { map: TX.backdropTexture(), transparent: true, depthWrite: false }));
     mountains.position.set(0, 35, -240);
-    back.add(bank, mountains);
+    this.air.add(bank);
+    this.shared.mountains.add(mountains);
     this.bank = bank;
 
     // the city: a picture (see scenery.js), and its lit windows, added on top after dark
@@ -249,10 +304,10 @@ export class Backdrop {
     lightsMat.map = loadTexture(ASSETS.cityLights, () => { this.windowsReady = true; this.apply(); });
     const windows = new THREE.Mesh(cityGeo, lightsMat);
     windows.position.copy(city.position).add(new THREE.Vector3(0, 0, 0.3));
-    back.add(city, windows);
+    this.shared.city.add(city, windows);
 
     // rolling hills in three layers (paler far away), lighter along the top, with an ink line on the crest
-    const hillMat = this.basic('far', { vertexColors: true });
+    const hillMat = this.hillMat;
     const farY = addHill(back, -150, hillCurve(3, 5, 1.3), '#bfe8d6', '#a3d6c2', '#7fb7a4', 0.55, -330, 330, hillMat);
     const midY = addHill(back, -95, hillCurve(0, 4, 2.1), '#a6e2a2', '#86cf8d', '#5aa873', 0.45, -330, 330, hillMat);
     const nearY = addHill(back, -55, hillCurve(1.2, 2.2, 0.4), '#98de8e', '#7acb78', '#4f9c5e', 0.32, -330, 330, hillMat);
@@ -261,7 +316,7 @@ export class Backdrop {
     // are cut out just inside their soft edges, and write depth, so they hide the lit windows behind them
     const sprites = loadTexture(ASSETS.sprites, () => { for (const m of mats) m.visible = true; });
     const cut = { map: sprites, transparent: true, alphaTest: 0.3, visible: false };
-    const treeMat = this.basic('far', cut), bushMat = this.basic('props', cut), cloudMat = this.cloudMat = this.basic('cloud', { ...cut, depthWrite: false, alphaTest: 0.02 });
+    const treeMat = this.treeMat = this.basic('far', cut), bushMat = this.bushMat = this.basic('props', cut), cloudMat = this.cloudMat = this.basic('cloud', { ...cut, depthWrite: false, alphaTest: 0.02 });
     const mats = [treeMat, bushMat, cloudMat];
     const rnd = seeded(12345);
     const forest = (...a) => addForest(back, rnd, ...a);
@@ -284,37 +339,16 @@ export class Backdrop {
     const meadow = new THREE.Mesh(new THREE.PlaneGeometry(W, D), this.basic('ground', { map: mt }));
     meadow.rotation.x = -Math.PI / 2;
     meadow.position.set(0, -0.05, -30.5);
-    this.group.add(meadow);
+    this.meadow.add(meadow);
 
-    // flat shapes on the grass, each a touch above the last: [outline in x and z, colour]
-    const decals = new Kit();
-    const patch = (pts, color, y) => {
-      const s = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-      decals.add(new THREE.ShapeGeometry(s, 6), color, [0, y, 0], { turn: [-Math.PI / 2, 0, 0], ink: false });
-    };
-    const ribbon = (curve, half, color, y) => {
-      const pts = curve.getPoints(48), a = [], b = [];
-      pts.forEach((p, i) => {
-        const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)], dx = q.x - o.x, dz = q.z - o.z, d = Math.hypot(dx, dz) || 1, w = half * (0.92 + 0.12 * Math.sin(i * 1.7));
-        a.push([p.x - (dz / d) * w, p.z + (dx / d) * w]); b.unshift([p.x + (dz / d) * w, p.z - (dx / d) * w]);
-      });
-      patch([...a, ...b], color, y);
-    };
-    const path = new THREE.CatmullRomCurve3([[9, -6], [10.5, -10], [5, -16], [-6, -22], [-9, -29], [2, -36], [9, -42], [7, -47]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
-    ribbon(path, 1.55, '#c9b077', -0.03);
-    ribbon(path, 1.25, '#eedcae', -0.02);
-    const blob = (cx, cz, rx, rz, k) => Array.from({ length: 40 }, (_, i) => { const t = (i / 40) * Math.PI * 2, w = 1 + 0.09 * Math.sin(t * 3 + k) + 0.05 * Math.sin(t * 5 + k * 2); return [cx + Math.cos(t) * rx * w, cz + Math.sin(t) * rz * w]; });
-    patch(blob(-19, -24, 9.4, 4.8, 1), '#cdb87c', -0.028);
-    patch(blob(-19, -24, 8.7, 4.2, 1), '#4fb2e2', -0.018);
-    patch(blob(-19, -24.2, 7.9, 3.6, 1), '#74ccf2', -0.012);
-    for (const [x, z, w] of [[-23, -25, 1.6], [-17, -23, 2.1], [-14.5, -25.2, 1.2], [-20.5, -22.2, 1.1]]) patch(blob(x, z, w, 0.14, 0), '#d6f3ff', -0.006);
-    // the road along the foot of the hill
-    const strip = (z0, z1, color, y) => patch([[-190, z0], [190, z0], [190, z1], [-190, z1]], color, y);
-    strip(-51.6, -47.0, '#d8cfc0', -0.03);
-    strip(-51.2, -47.4, '#8d8aa2', -0.02);
-    for (let x = -188; x < 188; x += 5) patch([[x, -49.45], [x + 2.4, -49.45], [x + 2.4, -49.15], [x, -49.15]], '#fff3c4', -0.01);
-    const flatMat = this.basic('ground', { vertexColors: true });
-    this.group.add(decals.build(flatMat));
+    // flat shapes on the grass: a path, the pond, and the road along the foot of the hill
+    const f = new Flats(), path = [[9, -6], [10.5, -10], [5, -16], [-6, -22], [-9, -29], [2, -36], [9, -42], [7, -47]];
+    f.ribbon(path, 1.55, '#c9b077', -0.03).ribbon(path, 1.25, '#eedcae', -0.02);
+    f.blob(-19, -24, 9.4, 4.8, 1, '#cdb87c', -0.028).blob(-19, -24, 8.7, 4.2, 1, '#4fb2e2', -0.018).blob(-19, -24.2, 7.9, 3.6, 1, '#74ccf2', -0.012);
+    for (const [x, z, w] of [[-23, -25, 1.6], [-17, -23, 2.1], [-14.5, -25.2, 1.2], [-20.5, -22.2, 1.1]]) f.blob(x, z, w, 0.14, 0, '#d6f3ff', -0.006);
+    f.strip(-51.6, -47.0, '#d8cfc0', -0.03).strip(-51.2, -47.4, '#8d8aa2', -0.02);
+    for (let x = -188; x < 188; x += 5) f.patch([[x, -49.45], [x + 2.4, -49.45], [x + 2.4, -49.15], [x, -49.15]], '#fff3c4', -0.01);
+    this.meadow.add(f.kit.build(this.groundMat));
 
     const [mat, ink] = this.kitMaterials('props');
     this.farmMats = [mat, ink];
@@ -341,7 +375,7 @@ export class Backdrop {
       farm.tube(0.05, 0.07, 1.5 + k * 0.3, '#5aa04e', [x + k * 0.3, 0.75 + k * 0.15, z], { ink: false });
       farm.tube(0.13, 0.13, 0.5, '#9a5a32', [x + k * 0.3, 1.5 + k * 0.3, z], { sides: 8 });
     }
-    this.group.add(farm.build(mat, ink, 0.07));
+    this.meadow.add(farm.build(mat, ink, 0.07));
     const sails = new Kit();
     for (let k = 0; k < 4; k++) {
       const a = k * Math.PI / 2, dir = (r, off) => [Math.cos(a) * r - Math.sin(a) * off, Math.sin(a) * r + Math.cos(a) * off, 0];
@@ -351,7 +385,7 @@ export class Backdrop {
     sails.ball(0.38, '#a0612e', [0, 0, 0.1]);
     this.sails = sails.build(mat, ink, 0.07);
     this.sails.position.set(-33, 6.9, -39.8);
-    this.group.add(this.sails);
+    this.meadow.add(this.sails);
   }
 
   // a building site just behind the fence, at both ends: where all those pieces come from
@@ -392,13 +426,13 @@ export class Backdrop {
       k.tube(0.05, 0.22, 0.8, '#ff7a1a', [x, 0.48, z]);
       k.tube(0.125, 0.165, 0.2, '#ffffff', [x, 0.5, z], { ink: false });
     }
-    this.group.add(k.build(mat, ink, 0.04));
+    this.meadow.add(k.build(mat, ink, 0.04));
 
     // the fence along the back of the field (the bushes behind it are sprites: above)
     const fence = new Kit();
     for (let i = 0; i < 76; i++) fence.box(0.25, 1.4, 0.25, '#fff4e0', [-75 + i * 2, 0.7, -6.2], { ink: false });
     for (const y of [0.55, 1.1]) fence.box(152, 0.14, 0.1, '#fff4e0', [0, y, -6.1], { ink: false });
-    this.group.add(fence.build(mat));
+    this.meadow.add(fence.build(mat));
 
     // distant cranes, for the building-site feel, with blinking tip lights
     this.blinkers = [];
@@ -413,13 +447,13 @@ export class Backdrop {
       this.blinkers.push(lamp);
       crane.position.set(x, -2, -130);
       crane.scale.setScalar(s);
-      this.group.add(crane);
+      this.meadow.add(crane);
     }
   }
 
   // what moves: clouds, balloons, birds, cars and a bus, sheep and ducks
   buildLife() {
-    const back = this.group;
+    const back = this.meadow;
     const geos = CLOUDS.map((k) => spriteGeometry(k, 1, true));
     this.clouds = [];
     const cloud = (x, y, z, s, speed) => {
@@ -428,7 +462,7 @@ export class Backdrop {
       c.position.set(x, y, z);
       c.userData.speed = speed;
       this.clouds.push(c);
-      back.add(c);
+      this.air.add(c);
     };
     for (let i = 0; i < 8; i++) cloud(-150 + i * 41, 66 + (i * 13) % 26, -200, 13 + (i * 5) % 8, 0.35);      // high and far
     for (let i = 0; i < 9; i++) cloud(-125 + i * 29, 31 + (i * 17) % 22, -72 - (i % 3) * 14, 6.5 + ((i * 7) % 5), 0.6 + (i % 3) * 0.12);
@@ -446,7 +480,7 @@ export class Backdrop {
       hab.scale.setScalar(s);
       hab.userData = { y, speed };
       this.balloons.push(hab);
-      back.add(hab);
+      this.shared.balloons.add(hab);
     }
 
     this.birds = [];
@@ -458,7 +492,7 @@ export class Backdrop {
       bird.position.set((flock ? 22 : -40) + n * 3.2, (flock ? 38 : 29) + (n % 2) * 1.6 - n * 0.4, flock ? -75 : -45);
       bird.userData.phase = i * 1.3;
       this.birds.push(bird);
-      back.add(bird);
+      this.air.add(bird);
     }
 
     const [mat, ink] = this.farmMats;
@@ -511,6 +545,34 @@ export class Backdrop {
     this.fading = !jump;
   }
 
+  // ---------- place ----------
+
+  // the scenery of another place: this one folds flat into the ground, and the new one pops up out of it
+  setPlace(name, jump = false) {
+    if (!PLACES[name]) name = 'meadow';
+    if (name === (this.next || this.place)) return;
+    if (jump) { this.next = null; this.place = name; this.rise = 1; this.showPlace(); return; }
+    if (name === this.place) { this.next = null; return; } // (changed its mind before it had folded)
+    this.next = name;
+  }
+
+  // show only the place we're at (and what it shares with others), at its full height or partly folded
+  showPlace() {
+    if (!this.places.has(this.place)) this.places.set(this.place, buildPlace(this, this.place));
+    const here = this.places.get(this.place), def = PLACES[this.place];
+    if (!here.group.parent) this.group.add(here.group);
+    for (const p of this.places.values()) p.group.visible = p === here;
+    this.sharing = [here.group];
+    for (const [k, g] of Object.entries(this.shared)) { g.visible = this.place === 'meadow' || !!def.with?.includes(k); if (g.visible && k !== 'balloons') this.sharing.push(g); }
+    this.air.visible = !def.still;
+    this.fold();
+  }
+
+  fold() {
+    const u = this.rise ?? 1, up = u >= 1 ? 1 : Math.max(0.001, 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2); // (it overshoots a little)
+    for (const g of this.sharing) g.scale.y = up;
+  }
+
   get isNight() { return this.name === 'night'; }
 
   apply() {
@@ -528,10 +590,12 @@ export class Backdrop {
     this.moon.visible = n.moon > 0.5;
     this.windowsMat.visible = !!this.windowsReady && n.windows > 0.02;
     this.windowsMat.opacity = n.windows;
+    this.lampMat.opacity = n.windows; this.lampMat.visible = n.windows > 0.02;
+    this.beamMat.opacity = 0.05 + 0.06 * Math.max(n.windows, n.moon);
     const { hemi, sun } = this.lights;
     hemi.color.copy(n.hemiSky); hemi.groundColor.copy(n.hemiGround); hemi.intensity = n.hemi + f * 1.6;
     sun.color.copy(n.lightC); sun.intensity = n.light;
-    for (const m of soil.values()) { m.color.copy(n.soil); if (f) m.color.lerp(new THREE.Color('#ffffff'), f * 0.5); }
+    for (const m of soil.values()) { m.color.copy(n.soil).multiply(m.userData.earth); if (f) m.color.lerp(new THREE.Color('#ffffff'), f * 0.5); }
   }
 
   // ---------- each frame ----------
@@ -553,6 +617,11 @@ export class Backdrop {
     const su = this.sky.material.uniforms;
     su.time.value = time; su.aspect.value = aspect;
     const blow = this.now.wind;
+    if (this.next) { // folding away, then up with the new one
+      this.rise = (this.rise ?? 1) - dt * 4.5;
+      if (this.rise <= 0) { this.place = this.next; this.next = null; this.rise = 0; this.showPlace(); } else this.fold();
+    } else if (this.rise < 1) { this.rise = Math.min(1, this.rise + dt * 1.9); this.fold(); }
+    this.places.get(this.place).update(dt, time, blow);
     for (const c of this.clouds) { c.position.x += dt * c.userData.speed * blow; if (c.position.x > 165) c.position.x -= 330; }
     this.bank.position.x = -20 + 14 * Math.sin(time * 0.012);
     this.balloons.forEach((b, i) => {
@@ -566,8 +635,11 @@ export class Backdrop {
       const f = Math.sin(time * 7 + b.userData.phase) * 0.5;
       b.children[0].rotation.z = -f; b.children[1].rotation.z = f;
     }
-    for (const l of this.blinkers) l.visible = Math.sin(time * 3) > 0;
     this.rays.rotation.z = time * 0.05;
+  }
+
+  updateMeadow(dt, time, blow) {
+    for (const l of this.blinkers) l.visible = Math.sin(time * 3) > 0;
     this.sails.rotation.z = -(this.sailAngle = (this.sailAngle || 0) + dt * (0.35 + 0.25 * blow));
     for (const c of this.cars) {
       c.position.x += dt * c.userData.speed;

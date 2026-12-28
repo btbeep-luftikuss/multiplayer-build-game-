@@ -1,6 +1,7 @@
 // The cut scenes: the company's founder rides in with the bar and says what the job is, and after a round flies in
 // to see how it went. It's the only time they're there. Pictures, words and sounds: the round's clock waits for the
 // opening one (3-2-1 comes after it), and any button skips it.
+import { BESIDE } from './founder.js';
 
 const LINES = {
   // the company's motto, on the title screen (or before the first round, if nobody waited for it there)
@@ -98,7 +99,7 @@ export class Cutscenes {
 
   // the title screen, the first time it's up
   hello() {
-    this.r.founder.ride(0.9);
+    this.r.founder.ride(0.45);
     this.start('hello', LINES.story, { lead: 1.6 });
   }
 
@@ -109,7 +110,7 @@ export class Cutscenes {
     if (e.phase === 'countdown' && game.phase === 'countdown') {
       const key = game.mode === 'levels' ? game.levelId : game.mode, first = !this.met.has(key);
       this.met.add(key);
-      f.ride(6.4); // (clear of the level's name and the big numbers)
+      f.ride(Math.min(6.4, this.r.airlift.helis[1].x - BESIDE)); // (clear of the level's name and the big numbers, and of the helicopter)
       this.sound.ring();
       if (!first) { this.start('again', [this.pick(LINES.again)], { right: true }); return false; }
       const [line, mood] = game.mode === 'levels' ? LINES.levels[key] || LINES.free : LINES[key] || LINES.free;
