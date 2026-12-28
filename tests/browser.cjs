@@ -271,6 +271,36 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await sleep(1000);
   await tv.screenshot({ path: path.join(out, 'tv-vs-result.png') });
 
+  // the home screen on a phone that shows the game itself, both ways up: every button is on the screen, big enough for a
+  // thumb, and nothing lies over it
+  for (const [w, h] of [[390, 760], [360, 560], [760, 360]]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true }), p = await c.newPage();
+    watch(p, `${w}x${h}`);
+    await p.goto(base + '?local&tv');
+    await p.waitForFunction(() => window.__claw && document.querySelector('#scene .speech.show s'), null, { timeout: 25000 });
+    await sleep(1500);
+    const bad = await p.evaluate(() => {
+      const bad = [], out = (r) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
+      for (const b of document.querySelectorAll('#title .go')) {
+        const r = b.getBoundingClientRect(), name = b.innerText.trim().split('\n')[0];
+        if (out(r) || r.height < 34) bad.push(`${name}: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+        for (const s of ['#scene .speech', '#sound-hint.show', '#title .joincard']) {
+          const q = document.querySelector(s)?.getBoundingClientRect();
+          if (q && q.width && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top) bad.push(`${s} over ${name}`);
+        }
+      }
+      if (out(document.querySelector('#title .joincard').getBoundingClientRect())) bad.push('the join card is cut off');
+      document.querySelector('#title [data-go=settings]').click();
+      return bad;
+    });
+    await sleep(500);
+    if (await p.evaluate(() => { const r = document.querySelector('#settings').getBoundingClientRect(); return !r.width || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight; })) bad.push('the settings are cut off');
+    await p.keyboard.press('Escape');
+    await p.screenshot({ path: path.join(out, `phone-home-${w}x${h}.png`) });
+    ok(!bad.length, `the home screen fits a ${w}x${h} phone${bad.length ? ': ' + bad.join(' | ') : ''}`);
+    await c.close();
+  }
+
   // the developer's menu: only with ?dev, and nothing done there is kept
   ok(await tv.evaluate(() => !document.querySelector('#dev') && !window.__claw.dev), 'no dev menu for players');
   for (const p of phones) await p.close();

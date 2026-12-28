@@ -92,7 +92,7 @@ export class Hud {
         <div class="buttons"></div>
         <p class="hint small">Or the first player uses the buttons on their phone.</p>
       </div>
-      <div id="sound-hint">${uiIcon('sound')} Click anywhere to turn on the sound</div>`;
+      <div id="sound-hint">${uiIcon('sound')} <span class="click">Click</span><span class="tap">Tap</span> anywhere to turn on the sound</div>`;
     this.hud = $('#hud', root);
     this.lobby = $('#lobby', root);
     this.results = $('#results', root);
@@ -127,6 +127,12 @@ export class Hud {
     n.textContent = state === 'ready' ? '' : state === 'offline' ? 'No internet: phones can\'t join yet. Retrying…' : 'Connecting to the internet…';
   }
 
+  // upright: the shares of the screen that the title's logo and its sheet of buttons take
+  titleRoom() {
+    const logo = $('#title .biglogo', this.root), nav = $('#title nav', this.root);
+    return { top: (logo.offsetTop + logo.offsetHeight) / innerHeight, bottom: nav.offsetHeight / innerHeight };
+  }
+
   setSoundHint(show) { $('#sound-hint', this.root).classList.toggle('show', show); }
 
   // ---------- each frame ----------
@@ -154,7 +160,10 @@ export class Hud {
       add(lvl ? 'Retry' : r.vs ? 'Rematch' : 'Play again', () => this.actions.start(), lvl && r.success && r.next ? '' : 'go');
       add('Results', () => this.actions.smash(false));
     }
-    r.inset = this.titled ? 0.4 : inLobby ? 0.36 : 0;
+    // (on a phone held upright, the title's buttons and the lobby are along the bottom, not at the side)
+    const upright = innerHeight > innerWidth, small = !upright && innerHeight <= 500;
+    r.inset = upright ? 0 : this.titled ? (small ? 0.47 : 0.4) : inLobby ? (small ? 0.5 : 0.36) : 0;
+    r.sheet = this.titled && upright ? this.titleRoom() : null;
 
     // timer
     const timer = $('#timer', this.root);
@@ -290,7 +299,7 @@ export class Hud {
     }
     const show = on && game.phase !== 'result' && !this.scene;
     bar.classList.toggle('show', show);
-    r.insetB = show && !this.titled ? 0.15 : 0;
+    r.insetB = r.sheet ? r.sheet.bottom : show && !this.titled ? 0.15 : 0;
     if (this.keyMsgT > 0) { this.keyMsgT -= dt; if (this.keyMsgT <= 0) $('.msg', bar).classList.remove('show'); }
     if (!show) return;
     const s = game.statusFor('keyboard');

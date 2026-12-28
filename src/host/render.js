@@ -54,6 +54,7 @@ export class Renderer {
     this.insetNow = 0;
     this.insetB = 0;         // and along the bottom (the keyboard player's pieces)
     this.insetBNow = 0;
+    this.sheet = null;       // the title on an upright phone: { top, bottom }, the shares its logo and buttons take
     this.title = false;      // the title screen is up: its own scene instead of the round's
     this.showpiece = null;
     this.shot = null;        // a cut scene's camera: { dx, dy, h, cut }, from where the founder is
@@ -1278,7 +1279,13 @@ export class Renderer {
   titleTarget() {
     const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), aspect = this.camera.aspect * (1 - this.insetNow);
     const y0 = -1.6, y1 = 17.3, h = Math.max(y1 - y0, 15 / aspect);
-    return { cx: 0.7 + 0.5 * Math.sin(this.time * 0.13), cy: y0 + h / 2, dist: h / 2 / tan };
+    const cx = 0.7 + 0.5 * Math.sin(this.time * 0.13);
+    if (this.sheet) {
+      // between the logo and the buttons
+      const free = 1 - this.sheet.bottom, H = Math.max((y1 - y0) / Math.max(0.12, free - this.sheet.top - 0.02), 19 / aspect);
+      return { cx: cx + 0.3, cy: y0 + H * free / 2, dist: H / 2 / tan };
+    }
+    return { cx, cy: y0 + h / 2, dist: h / 2 / tan };
   }
 
   // the delivery: at the start of a round the helicopters fly the bar in and the trucks back up to the pad (and
@@ -1315,7 +1322,11 @@ export class Renderer {
     this.insetBNow = lerp(this.insetBNow, this.insetB, 1 - Math.exp(-dt * 4));
     const shot = !this.title && this.shot;
     const target = this.title ? this.titleTarget() : shot ? this.shotTarget(shot) : this.playTarget(game);
-    if (!this.cam || shot?.cut) this.cam = { ...target };
+    // (turned upright, or back: straight there)
+    const turned = !this.sheet !== !this.hadSheet;
+    this.hadSheet = this.sheet;
+    if (turned) { this.insetNow = this.inset; this.insetBNow = this.insetB; }
+    if (!this.cam || shot?.cut || turned) this.cam = { ...target };
     const k = 1 - Math.exp(-dt * (shot ? 3.4 : 2.2));
     this.cam.cx = lerp(this.cam.cx, target.cx, k);
     this.cam.cy = lerp(this.cam.cy, target.cy, k);

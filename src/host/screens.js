@@ -59,7 +59,7 @@ export class Screens {
         <label class="row">${uiIcon('music')}<span class="t">Music</span><input type="range" min="0" max="10" step="1" data-vol="music"><b></b></label>
         <div class="row gfx">${uiIcon('gear')}<span class="t">Graphics</span><span class="seg"><button data-q="high">High</button><button data-q="low">Low</button></span></div>
         <div class="row full">${uiIcon('screen')}<span class="t">Full screen</span><span class="seg"><button data-act="fullscreen"></button></span></div>
-        <h3>On this computer</h3>
+        <h3>On this device</h3>
         <button class="wide" data-act="keys">${uiIcon('keys')}<span></span></button>
         <button class="wide" data-act="controller">${uiIcon('phone')}<span>Open a controller in a new tab</span></button>
         <button class="wide" data-act="become">${uiIcon('phone')}<span>Switch this screen to a controller</span></button>

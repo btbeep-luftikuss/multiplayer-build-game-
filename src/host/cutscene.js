@@ -188,11 +188,18 @@ export class Cutscenes {
   // (after the picture's been worked out) the bubble goes next to their head, on the side with room
   place() {
     if (!this.scene) return;
-    const f = this.r.founder, b = this.bubble, W = innerWidth, H = innerHeight, w = b.offsetWidth, h = b.offsetHeight, edge = H * 0.02, reach = 1.42; // (reach: how far their hair, and a hand that's waving, stand out)
-    const left = this.r.project(f.p.x - reach, f.p.y + 2.0, f.p.z), right = this.r.project(f.p.x + reach, f.p.y + 2.0, f.p.z);
-    const flip = this.scene.right ? right.x + w + H * 0.04 < W - edge : left.x - w - H * 0.04 < edge; // (right: the tower, or the timer, is on their other side)
-    const x = flip ? right.x + H * 0.03 : left.x - w - H * 0.03;
+    const f = this.r.founder, b = this.bubble, W = innerWidth, H = innerHeight, edge = H * 0.02, reach = 1.42; // (reach: how far their hair, and a hand that's waving, stand out)
+    const left = this.r.project(f.p.x - reach, f.p.y + 2.0, f.p.z), right = this.r.project(f.p.x + reach, f.p.y + 2.0, f.p.z), gap = H * 0.03;
+    const room = this.r.sheet; // (on an upright phone's title: below the logo, above the buttons, and as wide as fits beside them)
+    const fits = room ? Math.max(W - right.x, left.x) - gap - W * 0.02 : 0;
+    b.style.maxWidth = room ? `${Math.round(Math.min(W * 0.56, Math.max(W * 0.3, fits)))}px` : '';
+    const w = b.offsetWidth, h = b.offsetHeight;
+    const flip = room ? W - right.x > left.x : this.scene.right ? right.x + w + H * 0.04 < W - edge : left.x - w - H * 0.04 < edge; // (right: the tower, or the timer, is on their other side)
+    const x = flip ? right.x + gap : left.x - w - gap, side = room ? W * 0.015 : edge;
     b.classList.toggle('flip', flip);
-    b.style.transform = `translate(${Math.round(Math.min(W - w - edge, Math.max(edge, x)))}px, ${Math.round(Math.max(edge, Math.min(H - h - edge, left.y - h * 0.6)))}px)`;
+    const y0 = room ? room.top * H + 4 : edge, y1 = room ? (1 - room.bottom) * H - 6 : H - edge;
+    const y = Math.max(y0, Math.min(y1 - h, left.y - h * 0.6));
+    b.style.setProperty('--tail', `${Math.round(100 * Math.min(0.66, Math.max(0.2, (left.y - y) / (h || 1))))}%`); // (it points at their head, even so)
+    b.style.transform = `translate(${Math.round(Math.min(W - w - side, Math.max(side, x)))}px, ${Math.round(y)}px)`;
   }
 }
