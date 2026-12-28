@@ -3,3 +3,4 @@ node_modules/
 *.log
 tests/screenshots/
 dist/
+__pycache__/

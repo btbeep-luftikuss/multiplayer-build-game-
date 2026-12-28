@@ -293,6 +293,70 @@ export function meadowTexture() {
   return t;
 }
 
+// what lies on each kind of ground, painted nearly white, to be multiplied by its colour: tufts, ripples, cracks,
+// sprinkles… (one tile is 12 m or so)
+const MARKS = {
+  grass: { blots: 14, draw: 'tuft', n: 120, flowers: 26 }, moss: { blots: 16, draw: 'tuft', n: 90, dots: 60, dot: ['#ffffff', '#d9c4f4', '#b7dcc4'], R: 5 },
+  snow: { blots: 12, draw: 'drift', n: 26, dots: 60, dot: ['#ffffff'], R: 2.2 }, sand: { blots: 10, draw: 'ripple', n: 40, dots: 70, dot: ['#d9b27a', '#fff6de', '#c79f68'], R: 2.4 },
+  dry: { blots: 14, draw: 'tuft', n: 80, dots: 40, dot: ['#b9aa7a', '#fff6de'], R: 3.4, cracks: 5 }, red: { blots: 12, draw: 'ripple', n: 14, dots: 60, dot: ['#c98a66', '#ffe2c8', '#b87858'], R: 4, cracks: 9 },
+  gravel: { blots: 14, dots: 230, dot: ['#c4b49a', '#fff8ea', '#ab9a80', '#e6d8c0'], R: 5 }, ash: { blots: 16, dots: 90, dot: ['#a98a8c', '#f4e2e0', '#8c6a70'], R: 4.5, cracks: 14 },
+  moon: { blots: 12, craters: 15, dots: 60, dot: ['#bdb4dc', '#ffffff'], R: 3 }, paving: { blots: 8, dots: 40, dot: ['#cfccda', '#ffffff'], R: 2, cracks: 4 },
+  candy: { blots: 12, draw: 'sprinkle', n: 120, dots: 40, dot: ['#ffffff'], R: 3 }, mat: { blots: 6, draw: 'stitch', n: 0 },
+};
+export function groundMarks(kind) {
+  const key = 'marks-' + kind, m = MARKS[kind] || MARKS.grass;
+  if (cache.has(key)) return cache.get(key);
+  const S = 512, [c, g] = canvas(S), r = rng(77);
+  g.fillStyle = '#eeeeee'; g.fillRect(0, 0, S, S);
+  const wrap = (x, y, R, draw) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (x + dx > -R && x + dx < S + R && y + dy > -R && y + dy < S + R) draw(x + dx, y + dy); };
+  for (let i = 0; i < m.blots; i++) {
+    const x = r() * S, y = r() * S, R = 50 + r() * 80, col = i % 2 ? '255,255,255' : '196,190,206';
+    wrap(x, y, R, (px, py) => { const q = g.createRadialGradient(px, py, 0, px, py, R); q.addColorStop(0, `rgba(${col},0.55)`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.beginPath(); g.arc(px, py, R, 0, 7); g.fill(); });
+  }
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (let i = 0; i < (m.n || 0); i++) {
+    const x = r() * S, y = r() * S, h = 5 + r() * 7, w = 18 + r() * 44, light = r() < 0.42, k = r();
+    wrap(x, y, 70, (px, py) => {
+      g.strokeStyle = light ? '#ffffff' : 'rgba(150,146,160,0.6)'; g.lineWidth = 2.2; g.beginPath();
+      if (m.draw === 'tuft') { g.moveTo(px - 4, py - h * 0.8); g.lineTo(px, py); g.lineTo(px + 1, py - h); g.moveTo(px, py); g.lineTo(px + 5, py - h * 0.7); }
+      else if (m.draw === 'drift') { g.strokeStyle = light ? '#ffffff' : 'rgba(176,200,232,0.8)'; g.lineWidth = 3; g.moveTo(px - w, py); g.quadraticCurveTo(px, py - 9, px + w, py + 2); }
+      else if (m.draw === 'ripple') { g.lineWidth = 2.4; g.moveTo(px - w, py); g.quadraticCurveTo(px - w / 2, py - 5, px, py); g.quadraticCurveTo(px + w / 2, py + 5, px + w, py); }
+      else if (m.draw === 'sprinkle') { const a = k * 6.3; g.strokeStyle = ['#ff9fbf', '#9fd8ff', '#ffe08a', '#c2f0b0', '#d9b8ff', '#ffffff'][i % 6]; g.lineWidth = 4.4; g.moveTo(px, py); g.lineTo(px + Math.cos(a) * 9, py + Math.sin(a) * 9); }
+      g.stroke();
+    });
+  }
+  for (let i = 0; i < (m.cracks || 0); i++) {
+    let x = r() * S, y = r() * S, a = r() * 6.3; const pts = [[x, y]];
+    for (let j = 0; j < 6; j++) { a += (r() - 0.5) * 1.7; x += Math.cos(a) * (10 + r() * 14); y += Math.sin(a) * (7 + r() * 9); pts.push([x, y]); }
+    wrap(pts[0][0], pts[0][1], 150, (px, py) => { g.strokeStyle = 'rgba(120,100,116,0.55)'; g.lineWidth = 2.2; g.beginPath(); pts.forEach(([u, v], j) => g[j ? 'lineTo' : 'moveTo'](px + u - pts[0][0], py + v - pts[0][1])); g.stroke(); });
+  }
+  for (let i = 0; i < (m.craters || 0); i++) {
+    const x = r() * S, y = r() * S, R = 7 + r() * r() * 34;
+    wrap(x, y, R * 1.4, (px, py) => { const e = (q, col, dy) => { g.fillStyle = col; g.beginPath(); g.ellipse(px, py + dy, R * q, R * q * 0.7, 0, 0, 7); g.fill(); }; e(1.2, '#ffffff', 0); e(1, '#b9b1d6', 0); e(0.84, '#d8d2ec', R * 0.12); });
+  }
+  for (let i = 0; i < (m.dots || 0); i++) {
+    const x = r() * S, y = r() * S, R = m.R * (0.45 + r() * 0.75), col = m.dot[i % m.dot.length];
+    wrap(x, y, 12, (px, py) => { if (R > 2.6) { g.fillStyle = 'rgba(110,96,120,0.5)'; g.beginPath(); g.ellipse(px, py + 1.4, R * 1.12, R * 0.8, 0, 0, 7); g.fill(); } g.fillStyle = col; g.beginPath(); g.ellipse(px, py, R, R * 0.72, 0, 0, 7); g.fill(); });
+  }
+  for (let i = 0; i < (m.flowers || 0); i++) {
+    const x = r() * S, y = r() * S, col = ['#ffffff', '#fff2a0', '#ffd0e4'][i % 3];
+    wrap(x, y, 8, (px, py) => { g.fillStyle = col; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; g.beginPath(); g.arc(px + Math.cos(a) * 2.4, py + Math.sin(a) * 2.4, 2, 0, 7); g.fill(); } });
+  }
+  const t = finish(c);
+  t.anisotropy = 8;
+  cache.set(key, t);
+  return t;
+}
+
+// a soft round shadow, to lie under things
+export function blobShadow() {
+  if (cache.has('blob')) return cache.get('blob');
+  const [c, g] = canvas(64), q = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.55, 'rgba(255,255,255,0.75)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+  const t = finish(c); cache.set('blob', t); return t;
+}
+
 // the cut through the ground in front of the field, 12 m wide and 6 m deep: a fringe of grass (or snow)
 // hanging over the edge, then earth in layers with stones, roots and lost property in it
 export const SOIL = { w: 12, h: 6 };

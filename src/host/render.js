@@ -6,7 +6,8 @@ import { LAYOUT, CLAW, CANNON, GRAVITY, ROPE } from '../sim/sim.js';
 import { teamInfo } from '../sim/game.js';
 import * as TX from './textures.js';
 import { Backdrop, GROUNDS, groundSlab, tufts, moodFor } from './backdrop.js';
-import { PLACES, placeFor } from './places.js';
+import { LEVEL_PLACES, PLACES, placeFor } from './places.js';
+import { warmPlace } from './scenery.js';
 import { Showpiece } from './showpiece.js';
 import { INK, outlineMaterial, hullOf, extrude, roundedRect } from './shapes.js';
 import { Airlift, makeTruck, easeOut } from './delivery.js';
@@ -1034,6 +1035,7 @@ export class Renderer {
 
     this.backdrop.setMood(this.title ? 'day' : moodFor(sim, game));
     this.backdrop.setPlace(this.title ? 'meadow' : placeFor(sim, game));
+    if (this.time > 4 && this.warmFor !== game.levelId) { this.warmFor = game.levelId; for (const id of [game.levelId, game.levelId + 1]) warmPlace(LEVEL_PLACES[id]); } // (its pictures, and the next level's)
     this.backdrop.update(dt, this.time, this.camera.aspect);
     this.updateParticles(dt);
     this.founder.update(dt, this.title ? this.showpiece.airlift : this.airlift);

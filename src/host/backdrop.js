@@ -39,9 +39,9 @@ export const MOODS = {
     sun: [54, 43, '#ffdca8', '#ff9370', 0.8], windows: 0.8, hemi: ['#dfd2ff', '#ffcab6', 1.15], light: ['#ffd9cb', 1.95], soil: '#e0d0e8',
   },
   breezy: { ...DAY,
-    sky: ['#6c93bb', '#9abcd6', '#cde0ea', '#f0f3ee'], fog: '#d7e4e9',
-    far: ['#e6efe8', '#c3d3da', 0.2], ground: ['#eef4e6', '#d6e2dc', 0.22], city: ['#edf2f6', '#c4d4de', 0.38], cloud: ['#dde6ee', '#b3c2d0', 0.2],
-    sun: [70, 62, '#fff6cf', '#f3dba0', 0.35], wind: 6, hemi: ['#e8eff6', '#f1e6d2', 1.35], light: ['#f5f3ec', 1.75],
+    sky: ['#3f8fd8', '#7dbdec', '#c2e4f6', '#f2f6ea'], fog: '#d6eaf2',
+    far: ['#fbfff6', '#d3e8ee', 0.12], ground: ['#fbfff2', '#dcefdf', 0.16], city: ['#f9fcff', '#c8e0ee', 0.28], cloud: ['#f4f8fc', '#c8d8e6', 0.14],
+    sun: [70, 62, '#fff2b8', '#ffd98a', 0.6], wind: 6, hemi: ['#e8f2fa', '#fbe8cc', 1.3], light: ['#fdf6ea', 1.95],
   },
   winter: { ...DAY,
     sky: ['#5ea4e2', '#a3d2f4', '#dcf0fb', '#ffffff'], fog: '#e8f4fc',
@@ -50,13 +50,13 @@ export const MOODS = {
   },
   volcano: { ...DAY,
     sky: ['#3b2140', '#8c3745', '#e46a3f', '#ffbe62'], stars: 0.15, fog: '#dc9470',
-    far: ['#c49a90', '#8c3a38', 0.22], ground: ['#cdb090', '#a8583c', 0.2], city: ['#c89a94', '#a8564e', 0.36], cloud: ['#a06a70', '#5c2f3e', 0.45],
+    far: ['#c49a90', '#8c3a38', 0.22], ground: ['#cdb090', '#a8583c', 0.2], city: ['#a87e84', '#7a3440', 0.16], cloud: ['#a06a70', '#5c2f3e', 0.45],
     sun: [54, 43, '#ffd890', '#ff7c44', 0.9], windows: 0.8, wind: 2, hemi: ['#ffdccb', '#ffa56c', 1.2], light: ['#ffd6b4', 1.95], soil: '#eccbb4',
   },
   // Level 10: darker still, with two volcanoes going off
   eruption: { ...DAY,
     sky: ['#1f1230', '#5a2038', '#b83c34', '#ff8a45'], stars: 0.3, fog: '#a8584c',
-    far: ['#c08c88', '#6d2834', 0.24], ground: ['#d0a890', '#a04a3a', 0.16], props: ['#ddb8a4', '#a04a3a', 0.12], city: ['#b88a8c', '#8a3c44', 0.34], cloud: ['#7a4c5c', '#3a1c2e', 0.5],
+    far: ['#c08c88', '#6d2834', 0.24], ground: ['#d0a890', '#a04a3a', 0.16], props: ['#ddb8a4', '#a04a3a', 0.12], city: ['#8e666e', '#541e30', 0.14], cloud: ['#7a4c5c', '#3a1c2e', 0.5],
     sun: [54, 43, '#ffd890', '#ff6a3c', 0.6], windows: 0.8, wind: 3, hemi: ['#ffd0c0', '#ff9460', 1.1], light: ['#ffc8a4', 1.85], soil: '#d8b0a0',
   },
   // Level 16: the desert as the sun goes down and the first stars (and meteors) show
@@ -124,9 +124,9 @@ export const GROUNDS = {
 const soil = new Map();
 const soilMat = (kind) => { if (!soil.has(kind)) { const g = GROUNDS[kind], m = new THREE.MeshBasicMaterial({ map: TX.soilTexture(kind, g.top, g.edge) }); m.userData.earth = new THREE.Color(g.earth || '#ffffff'); m.color.copy(m.userData.earth); soil.set(kind, m); } return soil.get(kind); };
 export function groundSlab(mat, x0, x1, { kind = 'grass', z0 = -6, z1 = 3, deep = 14 } = {}) {
-  const g = new THREE.Group(), w = x1 - x0, mid = (x0 + x1) / 2;
+  const g = new THREE.Group(), w = x1 - x0, mid = (x0 + x1) / 2, tile = kind === 'grass' ? 6 : 11;
   const metres = (geo, u0, v0, su, sv) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * su, v0 + uv.getY(i) * sv); return geo; };
-  const top = new THREE.Mesh(metres(new THREE.PlaneGeometry(w, z1 - z0), x0 / 6, -z1 / 6, w / 6, (z1 - z0) / 6), kind === 'grass' ? mat('#ffffff', { map: TX.grassTexture() }) : mat(GROUNDS[kind].flat || GROUNDS[kind].top));
+  const top = new THREE.Mesh(metres(new THREE.PlaneGeometry(w, z1 - z0), x0 / tile, -z1 / tile, w / tile, (z1 - z0) / tile), kind === 'grass' ? mat('#ffffff', { map: TX.grassTexture() }) : mat(GROUNDS[kind].flat || GROUNDS[kind].top, { map: TX.groundMarks(kind) }));
   top.rotation.x = -Math.PI / 2;
   top.position.set(mid, 0, (z0 + z1) / 2);
   top.receiveShadow = true;
@@ -200,6 +200,8 @@ export class Backdrop {
     this.lampMat = plain({ fog: false, transparent: true, depthWrite: false });
     this.beamMat = new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.16, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     this.kits = new Map();
+    this.nightMats = new Set(); // (the places' lit windows)
+    this.shadowMat = this.basic('ground', { map: TX.blobShadow(), color: '#3a2c5a', transparent: true, opacity: 0.34, depthWrite: false });
     // the meadow is the place the game opens with; the others are built when they're first needed. What several
     // places share: { mountains, city, balloons } (see `with` in places.js); clouds and birds are in most of them
     this.meadow = new THREE.Group();
@@ -232,6 +234,13 @@ export class Backdrop {
     };
     mat.customProgramCacheKey = () => 'mood';
     return mat;
+  }
+
+  // the ground, or a hill, with the marks of its kind on it (tufts, ripples, cracks…)
+  marked(layer, kind) {
+    const key = layer + kind;
+    if (!this.kits.has(key)) this.kits.set(key, this.basic(layer, { vertexColors: true, map: TX.groundMarks(kind) }));
+    return this.kits.get(key);
   }
 
   basic(layer, opts) { return this.mood(new THREE.MeshBasicMaterial(opts), layer); }
@@ -561,7 +570,7 @@ export class Backdrop {
     if (!this.places.has(this.place)) this.places.set(this.place, buildPlace(this, this.place));
     const here = this.places.get(this.place), def = PLACES[this.place];
     if (!here.group.parent) this.group.add(here.group);
-    for (const p of this.places.values()) p.group.visible = p === here;
+    for (const p of this.places.values()) { p.group.visible = p === here; if (p !== here) p.sheet?.sleep(); }
     this.sharing = [here.group];
     for (const [k, g] of Object.entries(this.shared)) { g.visible = this.place === 'meadow' || !!def.with?.includes(k); if (g.visible && k !== 'balloons') this.sharing.push(g); }
     this.air.visible = !def.still;
@@ -590,8 +599,9 @@ export class Backdrop {
     this.moon.visible = n.moon > 0.5;
     this.windowsMat.visible = !!this.windowsReady && n.windows > 0.02;
     this.windowsMat.opacity = n.windows;
+    for (const m of this.nightMats) { m.visible = n.windows > 0.02; m.opacity = n.windows * (m.userData.strength ?? 1); }
     this.lampMat.opacity = n.windows; this.lampMat.visible = n.windows > 0.02;
-    this.beamMat.opacity = 0.05 + 0.06 * Math.max(n.windows, n.moon);
+    this.beamMat.opacity = 0.015 + 0.095 * Math.max(n.windows, n.moon);
     const { hemi, sun } = this.lights;
     hemi.color.copy(n.hemiSky); hemi.groundColor.copy(n.hemiGround); hemi.intensity = n.hemi + f * 1.6;
     sun.color.copy(n.lightC); sun.intensity = n.light;
@@ -619,8 +629,13 @@ export class Backdrop {
     const blow = this.now.wind;
     if (this.next) { // folding away, then up with the new one
       this.rise = (this.rise ?? 1) - dt * 4.5;
-      if (this.rise <= 0) { this.place = this.next; this.next = null; this.rise = 0; this.showPlace(); } else this.fold();
-    } else if (this.rise < 1) { this.rise = Math.min(1, this.rise + dt * 1.9); this.fold(); }
+      if (this.rise <= 0) { this.wait = 0; this.place = this.next; this.next = null; this.rise = 0; this.showPlace(); } else this.fold();
+    } else if (this.rise < 1) { // (it waits a moment for its pictures)
+      const here = this.places.get(this.place);
+      this.wait = here.sheet?.ready === false ? (this.wait || 0) + dt : 9;
+      if (this.wait > 2.5) this.rise = Math.min(1, this.rise + dt * 1.9);
+      this.fold();
+    }
     this.places.get(this.place).update(dt, time, blow);
     for (const c of this.clouds) { c.position.x += dt * c.userData.speed * blow; if (c.position.x > 165) c.position.x -= 330; }
     this.bank.position.x = -20 + 14 * Math.sin(time * 0.012);

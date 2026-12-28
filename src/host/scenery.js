@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit } from './shapes.js';
+import { PLACE_ART } from './place-art.js';
 
 export const ASSETS = {
   city: 'assets/city-day.webp',        // the skyline, with a transparent sky
@@ -35,8 +36,8 @@ export const CLOUDS = ['cloud1', 'cloud2', 'cloud3', 'cloud4'];
 
 const loader = new THREE.TextureLoader();
 
-export function loadTexture(url, onLoad) {
-  const t = loader.load(url, (tex) => { tex.needsUpdate = true; onLoad && onLoad(tex); }, undefined, () => console.warn(`scenery: could not load ${url}`));
+export function loadTexture(url, onLoad, onFail) {
+  const t = loader.load(url, (tex) => { tex.needsUpdate = true; onLoad && onLoad(tex); }, undefined, () => { console.warn(`scenery: could not load ${url}`); onFail && onFail(); });
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -55,6 +56,68 @@ export function spriteGeometry(name, height, centred = false) {
   return g;
 }
 
+// ---------- the places' own pictures (made by tools/scenery/places.py) ----------
+
+const artUrl = (name, lights) => `assets/places/${name}${lights ? '-lights' : ''}.webp`;
+// (fetched early, so that the next level's place is there at once)
+const warm = new Set();
+export function warmPlace(name) {
+  if (!PLACE_ART[name] || warm.has(name)) return;
+  warm.add(name);
+  for (const url of [artUrl(name), PLACE_ART[name].lights && artUrl(name, true)]) if (url) new Image().src = url;
+}
+
+// one place's sheet: cards cut from it, in metres, for each of the mood's layers; and the same cards with only what's
+// lit after dark, added on top. b: the backdrop
+const EMBER = ['volcano', 'eruption'];
+
+export class PlaceSheet {
+  constructor(name, b) {
+    this.info = PLACE_ART[name];
+    this.b = b;
+    this.mats = new Map();
+    this.lamps = new Map();
+    this.ready = !this.info;
+    if (!this.info) return;
+    const done = () => { this.ready = true; for (const m of this.mats.values()) m.visible = true; };
+    this.map = loadTexture(artUrl(name), done, () => { this.ready = true; });
+    if (this.info.lights) this.lights = loadTexture(artUrl(name, true), () => { for (const m of this.lamps.values()) b.nightMats.add(m); b.apply(); });
+    this.tone = EMBER.includes(name) ? '#d9743c' : '#ffd38c';
+  }
+  // (the far ones are fainter, so that the tower stands out in front of them)
+  lamp(layer) {
+    if (!this.lamps.has(layer)) {
+      const m = new THREE.MeshBasicMaterial({ map: this.lights, color: this.tone, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, visible: false });
+      m.userData.strength = layer === 'city' ? 0.5 : layer === 'far' ? 0.75 : 0.9;
+      this.lamps.set(layer, m);
+      if (this.lights.image) { this.b.nightMats.add(m); this.b.apply(); }
+    }
+    return this.lamps.get(layer);
+  }
+  mat(layer) {
+    if (!this.mats.has(layer)) this.mats.set(layer, this.b.basic(layer, { map: this.map, transparent: true, alphaTest: 0.3, visible: !!this.ready }));
+    return this.mats.get(layer);
+  }
+  // a card with one picture on it, its model's origin at x, y, z; s: how much bigger (or [wide, high]); flip: mirrored
+  card(name, x = 0, y = 0, z = 0, s = 1, flip = false) {
+    const p = this.info.pics[name], [W, H] = this.info.size;
+    if (!p) throw new Error(`no picture called ${name}`);
+    const [px, py, pw, ph, x0, y0, k] = p, [sx, sy] = Array.isArray(s) ? s : [s, s], w = pw / k, h = ph / k, g = new THREE.PlaneGeometry(w * sx, h * sy);
+    g.translate(x + (flip ? -(x0 + w / 2) : x0 + w / 2) * sx, y + (y0 + h / 2) * sy, z);
+    const uv = g.attributes.uv, u0 = (px + 0.5) / W, u1 = (px + pw - 0.5) / W, v0 = 1 - (py + ph - 0.5) / H, v1 = 1 - (py + 0.5) / H;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) > 0.5) !== flip ? u1 : u0, uv.getY(i) > 0.5 ? v1 : v0);
+    return g;
+  }
+  size(name) { const [, , pw, ph, x0, y0, k] = this.info.pics[name]; return { w: pw / k, h: ph / k, foot: y0, mid: x0 + pw / k / 2 }; }
+  // the cards, joined into one mesh (with what's lit in it on top)
+  mesh(geos, layer) {
+    const geo = geos.length > 1 ? mergeGeometries(geos) : geos[0], m = new THREE.Mesh(geo, this.mat(layer));
+    if (this.lights) { const l = new THREE.Mesh(geo, this.lamp(layer)); l.position.z = 0.04; m.add(l); }
+    return m;
+  }
+  sleep() { this.map?.dispose(); this.lights?.dispose(); } // (off the graphics card while we're somewhere else)
+}
+
 // ---------- the painted hills and the trees on them (the field's backdrop, and the record builds' street) ----------
 
 // a repeatable random sequence, so the trees grow in the same places every time
@@ -70,12 +133,13 @@ export const hillCurve = (base, amp, seed) => (x) => base + amp * (Math.sin(x / 
 function hillStrip(f, rows, x0, x1) {
   const xs = [];
   for (let x = x0; x <= x1; x += 5) xs.push(x);
-  const pos = [], col = [], idx = [], cc = new THREE.Color(), R = rows.length;
-  for (const x of xs) for (const [dy, color] of rows) { pos.push(x, dy === null ? -30 : f(x) + dy, 0); cc.set(color); col.push(cc.r, cc.g, cc.b); }
+  const pos = [], col = [], uv = [], idx = [], cc = new THREE.Color(), R = rows.length;
+  for (const x of xs) for (const [dy, color] of rows) { pos.push(x, dy === null ? -30 : f(x) + dy, 0); uv.push(x / 26, (dy === null ? -30 - f(x) : dy) / 26); cc.set(color); col.push(cc.r, cc.g, cc.b); }
   for (let i = 0; i < xs.length - 1; i++) for (let r = 0; r < R - 1; r++) { const a = i * R + r, c2 = a + R; idx.push(a, a + 1, c2, a + 1, c2 + 1, c2); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   return geo;
 }
