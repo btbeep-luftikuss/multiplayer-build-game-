@@ -1,5 +1,5 @@
 // The rules (runs on the TV): players and their kits, the lobby, the round clock, the final "hold it"
-// check, power-ups, refills and the end-of-round results; and VS mode's teams, shared pile of pieces and
+// check, power-ups, refills and the end-of-round results; and VS mode's teams, their piles of pieces and
 // cannons. Everything physical lives in sim.js.
 import { Sim, STEP, CANNON } from './sim.js';
 import { dealKits, isTall, onEnd, SHORT_BY } from './kits.js';
@@ -25,7 +25,7 @@ const DROP_AFTER = 45;       // a player gone this long loses their claw
 const CANNON_INTRO = 2, AIM_TIME = 12, AFTER_SHOT = 2.5, AFTER_LAST = 2.5;
 // each turn the cannon starts tilted up a little, at half power (a second shot in a row keeps the last one's aim)
 const AIM_START = { a: 0.35, p: 0.5 };
-// VS: each player waits this long between pieces (so nobody can empty the shared pile in a few taps)
+// VS: each player waits this long between pieces (so towers go up a piece at a time)
 export const SPAWN_WAIT = 5;
 
 // VS mode: two teams for 2, 4 or 6 players, or three teams of one for 3 players, named by where they
@@ -51,43 +51,41 @@ export function cleanName(name, fallback) {
   return s || fallback;
 }
 
-// VS: a random pile of pieces, a different mix every round. `total` pieces of 7 to 12 kinds (more with
-// more players), from every ordinary piece in the game (no magnets, meteors, cannonballs or power-ups).
-// At least four of the kinds are good to build with (blocks, bricks, crates…), and there are more of each of those; at
-// most two kinds are awkward ones (balls, stars, spires), three of each at most. And there are few columns and long
-// pieces (see kits.js): stood on end, all of them together come to `limit` metres, with one column for each team at most.
+// VS: a team's pile of random pieces, a different mix every round (and the same one for every team: see refreshPiles).
+// Out of every ordinary piece in the game (no magnets, meteors, cannonballs or power-ups):
+// - one to three columns, however big the team, and now and then something long (a beam, a plank, a heavy base…): stood
+//   on end, one on another, all of those together come to no more than PILE_TALL metres (see kits.js);
+// - and a ton of others, PILE_EACH pieces for each player on the team: at least four kinds are plain building pieces
+//   (blocks, bricks, crates…), with more of each of those, and at most two are awkward ones (balls, stars, spires).
+export const PILE_EACH = 50, PILE_TALL = 7;
+const PILE_KINDS = 10;       // kinds of piece, apart from columns and long ones
 const PILE_STAPLE = new Set(['cube', 'brick', 'crate', 'hex']);
 const PILE_AWKWARD = new Set(['ball', 'star', 'spire']);
 const PILE_SKIP = new Set(['magN', 'magS', 'meteor', 'iron']);
 export const PILE_PIECES = Object.keys(PIECES).filter((id) => !PIECES[id].special && !PILE_SKIP.has(PIECES[id].mat));
-export const pileKind = (id) => (PILE_STAPLE.has(PIECES[id].shape) ? 'staple' : PILE_AWKWARD.has(PIECES[id].shape) ? 'awkward' : isTall(id) ? 'tall' : 'other');
-const PILE_PICK = { staple: 2, other: 2, awkward: 1, tall: 2 }, PILE_SHARE = { staple: 3, other: 2, awkward: 1, tall: 2 };
-export const pileLimit = (players) => vsTeamCount(players) * 3.5; // (so for two teams, no more than a finish line for two)
-export function randomPile(total, players, random = Math.random) {
-  const kinds = Math.max(7, Math.min(12, 5 + players)), teams = vsTeamCount(players);
-  const pick = (list) => list.splice(Math.floor(random() * list.length), 1)[0];
-  const count = new Map();
-  const isColumn = (id) => COLUMNS.has(PIECES[id].shape), sum = (f) => [...count].reduce((t, [id, n]) => t + f(id, n), 0);
-  // is there room for one more of a tall piece?
-  const fits = (id) => !isTall(id) || (onEnd(id) <= pileLimit(players) - sum((q, n) => (isTall(q) ? onEnd(q) * n : 0)) && !(isColumn(id) && sum((q, n) => (isColumn(q) ? n : 0)) >= teams));
+export const pileKind = (id) => (PILE_STAPLE.has(PIECES[id].shape) ? 'staple' : PILE_AWKWARD.has(PIECES[id].shape) ? 'awkward' : COLUMNS.has(PIECES[id].shape) ? 'column' : isTall(id) ? 'long' : 'other');
+const PILE_PICK = { staple: 2, other: 2, awkward: 1 }, PILE_SHARE = { staple: 3, other: 2, awkward: 1 };
+export function randomPile(size = 1, random = Math.random) {
+  const count = new Map(), add = (id) => count.set(id, (count.get(id) || 0) + 1);
+  const pick = (list) => list[Math.floor(random() * list.length)], of = (kind) => PILE_PIECES.filter((id) => pileKind(id) === kind);
   const draw = (bag, weight) => { let r = random() * bag.reduce((t, id) => t + weight[pileKind(id)], 0); for (const id of bag) { r -= weight[pileKind(id)]; if (r <= 0) return id; } return bag[bag.length - 1]; };
-  const staples = PILE_PIECES.filter((id) => pileKind(id) === 'staple');
-  for (let i = 0; i < 4; i++) count.set(pick(staples), 1);
-  // the rest at random (awkward ones half as likely, and no more than two kinds of them)
-  while (count.size < kinds) {
-    const awkward = sum((id) => (pileKind(id) === 'awkward' ? 1 : 0));
-    count.set(draw(PILE_PIECES.filter((id) => !count.has(id) && fits(id) && !(awkward >= 2 && pileKind(id) === 'awkward')), PILE_PICK), 1);
+  // the columns (each leaving room for the ones still to come), then up to two long pieces in what's left
+  let room = PILE_TALL;
+  const short = Math.min(...of('column').map(onEnd));
+  for (let left = 1 + Math.floor(random() * 3); left > 0; left--) { const id = pick(of('column').filter((q) => onEnd(q) <= room - short * (left - 1))); add(id); room -= onEnd(id); }
+  for (let i = 0; i < 2; i++) { const fit = of('long').filter((q) => onEnd(q) <= room); if (fit.length) { const id = pick(fit); add(id); room -= onEnd(id); } }
+  // the kinds of everything else: four plain ones, then any (awkward ones half as likely)
+  const kinds = [];
+  while (kinds.length < 4) kinds.push(pick(of('staple').filter((id) => !kinds.includes(id))));
+  while (kinds.length < PILE_KINDS) {
+    const awkward = kinds.filter((id) => pileKind(id) === 'awkward').length;
+    kinds.push(draw([...of('staple'), ...of('other'), ...(awkward < 2 ? of('awkward') : [])].filter((id) => !kinds.includes(id)), PILE_PICK));
   }
-  // one of each, then the rest handed out at random, building pieces three times as likely as awkward ones
-  // and others twice (up to a cap for each kind, that grows with the pile)
-  const grow = Math.max(1, total / (kinds * 5));
-  const cap = { staple: Math.round(12 * grow), other: Math.round(6 * grow), awkward: 3, tall: 3 };
-  for (let left = total - count.size; left > 0; left--) {
-    const open = [...count.keys()].filter((id) => count.get(id) < cap[pileKind(id)] && fits(id));
-    if (!open.length) break;
-    const id = draw(open, PILE_SHARE);
-    count.set(id, count.get(id) + 1);
-  }
+  // one of each, then the rest handed out at random, plain ones three times as likely as awkward ones and others twice
+  // (up to a cap for each kind)
+  const cap = { staple: 15 * size, other: 7 * size, awkward: 3 * size };
+  kinds.forEach(add);
+  for (let left = PILE_EACH * size - kinds.length; left > 0; left--) add(draw(kinds.filter((id) => count.get(id) < cap[pileKind(id)]), PILE_SHARE));
   // listed in the game's own order of pieces (wood, then stone, metal…)
   return PILE_PIECES.filter((id) => count.has(id)).map((id) => ({ id, n: count.get(id), max: count.get(id) }));
 }
@@ -111,7 +109,7 @@ export class Game {
   constructor({ settings, random = Math.random, progress = null, mode = 'free', level = 1 } = {}) {
     this.progress = cleanProgress(progress);
     this.mode = mode === 'levels' || mode === 'vs' ? mode : 'free';
-    this.pool = null;         // VS: the one pile of pieces everyone shares (every player's inv is this list)
+    this.piles = null;        // VS: a pile of pieces for each team, all the same to begin with (its players' inv is that list)
     this.teamPower = null;    // VS: each team's own power-ups (every team gets the same ones), one list per team
     this.cannon = null;       // VS: the cannon round, while it's on
     this.levelId = 1;
@@ -162,7 +160,7 @@ export class Game {
     if (slot < 0) return null;
     const p = {
       id, slot, name: cleanName(name, `Player ${slot + 1}`), color: PLAYER_COLORS[slot].hex, colorName: PLAYER_COLORS[slot].name,
-      kit: KITS[slot % KITS.length], inv: this.mode === 'vs' && this.pool ? this.pool : dealKits([slot], { players: this.activeCount + 1, pool: this.level?.pool })[0] /* (someone who comes in the middle of a round brings no tall pieces) */, connected: true, leftAt: -1, present: false,
+      kit: KITS[slot % KITS.length], inv: dealKits([slot], { players: this.activeCount + 1, pool: this.level?.pool })[0] /* (someone who comes in the middle of a round brings no tall pieces) */, connected: true, leftAt: -1, present: false,
       joinedAt: this.clock(), stats: this.freshStats(), specialsGot: 0, lastRestock: 0, invVersion: 1, nextSpawn: 0,
     };
     this.players.set(id, p);
@@ -176,6 +174,7 @@ export class Game {
     this.sim.addPlayer(p.slot);
     this.claw(p).enabled = this.canAct();
     if (this.phase === 'lobby') this.refreshLobbyLine();
+    else if (this.mode === 'vs' && this.piles) { p.inv = this.pileOf(p); p.invVersion++; } // (in the middle of a round: their new team's)
   }
 
   setConnected(id, connected) {
@@ -203,12 +202,12 @@ export class Game {
 
   claw(p) { return p ? this.sim.claws.get(p.slot) : null; }
 
-  // a player's pieces changed: their phone needs the new list (in VS, everyone's: it's one shared pile)
+  // a player's pieces changed: their phone needs the new list (in VS, their whole team's: they share a pile)
   bumpInv(p) {
-    if (this.mode === 'vs' && p.inv === this.pool) for (const q of this.players.values()) q.invVersion++;
+    if (this.mode === 'vs') this.bumpTeam(this.teamOf(p));
     else p.invVersion++;
   }
-  // VS: a team's power-ups changed: its players' phones need the new list
+  // VS: a team's pile or power-ups changed: its players' phones need the new list
   bumpTeam(t) { for (const q of this.players.values()) if (this.teamOf(q) === t) q.invVersion++; }
   freshStats() { return { placed: 0, highest: 0, grabs: 0, lost: 0 }; }
   clock() { return this.t; }
@@ -260,7 +259,7 @@ export class Game {
       const i = src ? src.indexOf(item) : -1;
       if (i >= 0) src.splice(i, 1);
     };
-    const changed = () => { if (this.mode === 'vs' && item.special) this.bumpTeam(this.teamOf(p)); else this.bumpInv(p); };
+    const changed = () => this.bumpInv(p);
     if (!this.canSpawn()) { this.toast(p, this.phase === 'countdown' ? 'Wait for GO!' : this.phase === 'hold' ? 'Hands off: wait and see if it stands!' : 'Round over'); return false; }
     const free = this.phase === 'lobby';
     if (!free && item.n <= 0) { this.toast(p, `No ${PIECES[item.id].name} left`); return false; }
@@ -295,10 +294,10 @@ export class Game {
   // VS: seconds until this player can take another piece (0: now)
   spawnWait(p) { return this.mode === 'vs' && this.phase === 'play' ? Math.max(0, (p.nextSpawn || 0) - this.t) : 0; }
 
-  // what a player can take: their kit, or in VS their team's power-ups and then the shared pile
+  // what a player can take: their kit, or in VS their team's power-ups and then its pile
   invList(p) {
     if (this.mode !== 'vs') return p.inv;
-    return [...(this.teamPower?.[this.teamOf(p)] || []), ...(this.pool || p.inv)];
+    return [...(this.teamPower?.[this.teamOf(p)] || []), ...p.inv];
   }
 
   // free play in the lobby: don't let the floor fill up
@@ -325,19 +324,19 @@ export class Game {
   get crew() { return this.roundCrew || Math.max(1, this.activeCount); }
 
   roundTime() { return this.level ? this.level.time : this.settings.roundTime; }
-  // (in VS they don't go in the shared pile: every team gets the same ones, for that team only)
+  // (in VS they don't go in the piles: every team gets the same ones, for that team only)
   powerupsOn() { return this.level ? this.level.powerups : this.settings.powerups; }
   targetHeight() { return this.level ? this.level.height : finishHeightFor(this.crew, this.settings.difficulty); }
-  // everyone's pieces, dealt out anew (see kits.js; in VS they share one pile)
+  // everyone's pieces, dealt out anew (see kits.js; in VS each team has its pile)
   dealAll() {
     const list = this.presentPlayers(), mods = this.level?.mods || {};
     // (a line that drifts: from its lowest point)
     const limit = this.targetHeight() - (mods.moveLine?.amp || 0) - SHORT_BY;
     const kits = this.mode === 'vs' ? null : dealKits(list.map((p) => p.slot), { players: this.crew, pool: this.level?.pool, limit, bridge: !!mods.bridge });
-    list.forEach((p, i) => { p.inv = kits ? kits[i] : this.pool; p.invVersion++; });
+    list.forEach((p, i) => { p.inv = kits ? kits[i] : this.pileOf(p); p.invVersion++; });
   }
 
-  // ---------- VS: teams and the shared pile ----------
+  // ---------- VS: teams and their piles ----------
 
   presentPlayers() { return [...this.players.values()].filter((p) => p.present).sort((a, b) => a.slot - b.slot); }
 
@@ -351,18 +350,20 @@ export class Game {
 
   teamOf(p) { const seat = p && this.sim.vs?.seats.get(p.slot); return seat ? seat.team : -1; }
 
-  // one random pile for everyone (see randomPile), as many pieces as everyone's kits put together: whoever
-  // takes a piece first has it. A new mix for every round; with `keep`, the same one (filled up again) as
-  // long as the same players are playing, so the round uses the pile the lobby showed
-  refreshPool(keep = false) {
+  pileOf(p) { return this.piles?.[Math.max(0, this.teamOf(p))] || []; }
+
+  // a pile of random pieces for each team (see randomPile), the same for all of them: what one team takes doesn't
+  // change what the others have. A new mix for every round; with `keep`, the same one (filled up again) as long as
+  // the same players are playing, so the round uses the piles the lobby showed
+  refreshPiles(keep = false) {
     const list = this.presentPlayers(), key = list.map((p) => p.slot).join(',');
-    if (keep && this.pool && this.poolKey === key) for (const it of this.pool) it.n = it.max;
+    if (keep && this.piles && this.pilesKey === key) for (const pile of this.piles) for (const it of pile) it.n = it.max;
     else {
-      const total = list.reduce((t, p) => t + KITS[p.slot % KITS.length].items.reduce((u, [, n]) => u + n, 0), 0);
-      this.pool = randomPile(Math.max(20, total), list.length, this.random);
-      this.poolKey = key;
+      const { teams, size } = this.sim.vs, pile = randomPile(size, this.random);
+      this.piles = Array.from({ length: teams }, () => pile.map((it) => ({ ...it })));
+      this.pilesKey = key;
     }
-    for (const p of this.players.values()) { p.inv = this.pool; p.invVersion++; }
+    for (const p of this.players.values()) { p.inv = this.pileOf(p); p.invVersion++; }
   }
 
   setMode(mode) {
@@ -427,7 +428,7 @@ export class Game {
       const same = have && have.teams === want.teams && have.size === want.size && have.seats.size === want.seats.size
         && [...want.seats].every(([slot, st]) => { const o = have.seats.get(slot); return o && o.team === st.team && o.idx === st.idx; });
       if (!same || h !== this.sim.finishHeight) this.newSim();
-      this.refreshPool(true); // (a new one when someone comes or goes)
+      this.refreshPiles(true); // (a new one when someone comes or goes)
       return;
     }
     this.dealAll();
@@ -460,7 +461,7 @@ export class Game {
     this.roundCrew = this.activeCount;
     this.newSim();
     this.cannon = null;
-    if (this.mode === 'vs') this.refreshPool(this.phase === 'lobby'); // (from the lobby: the pile it showed)
+    if (this.mode === 'vs') this.refreshPiles(this.phase === 'lobby'); // (from the lobby: the piles it showed)
     this.teamPower = this.mode === 'vs' ? Array.from({ length: this.sim.vs.teams }, () => []) : null;
     this.dealAll();
     for (const p of this.players.values()) {
@@ -476,7 +477,8 @@ export class Game {
     this.nextPower = 25 + this.random() * 15;
     this.lastPowerType = null;
     this.lastRescue = -99;
-    this.poolRestock = 0;
+    this.refills = [];         // VS: the kinds that come back to a nearly empty pile, in turn (the same for every team)
+    this.refilled = this.piles?.map(() => ({ n: 0, t: 0 }));
     this.setPhase('countdown');
     return true;
   }
@@ -487,7 +489,7 @@ export class Game {
     this.newSim();
     this.cannon = null;
     this.teamPower = null;
-    if (this.mode === 'vs') this.refreshPool();
+    if (this.mode === 'vs') this.refreshPiles();
     this.dealAll();
     this.result = null;
     this.timeLeft = this.roundTime();
@@ -570,7 +572,7 @@ export class Game {
     }
     if (this.phase !== 'play') return;
     if (this.mode === 'vs') {
-      this.restockPool();
+      this.restockPiles();
       if (this.powerupsOn() && this.elapsed >= this.nextPower && this.timeLeft > 15) {
         this.giveTeamPowerup(null);
         this.nextPower = this.elapsed + 35 + this.random() * 20;
@@ -602,17 +604,20 @@ export class Game {
     }
   }
 
-  // VS: a trickle of refills when the shared pile is nearly empty
-  restockPool() {
-    if (!this.pool) return;
-    const left = this.pool.reduce((s, it) => s + (it.special ? 0 : it.n), 0);
-    if (left > 2 || this.elapsed - this.poolRestock < 8) return;
-    const short = this.pool.filter((it) => !it.special && !isTall(it.id) && it.n < it.max);
-    if (!short.length) return;
-    const it = short[Math.floor(this.random() * short.length)];
-    it.n++;
-    this.poolRestock = this.elapsed;
-    for (const p of this.players.values()) { p.invVersion++; this.toast(p, `Restock: +1 ${PIECES[it.id].name} in the shared pile`); }
+  // VS: a trickle of refills for a team whose pile is nearly empty (blocks and such, in the same order for every team)
+  restockPiles() {
+    this.piles?.forEach((pile, t) => {
+      const r = this.refilled[t];
+      if (pile.reduce((s, it) => s + it.n, 0) > 2 || this.elapsed - r.t < 8) return;
+      const kinds = pile.filter((it) => !isTall(it.id));
+      if (this.refills.length <= r.n) this.refills.push(kinds[Math.floor(this.random() * kinds.length)].id);
+      const next = this.refills[r.n++], it = pile.find((q) => q.id === next);
+      it.n++;
+      it.max = Math.max(it.max, it.n);
+      r.t = this.elapsed;
+      this.bumpTeam(t);
+      for (const p of this.players.values()) if (this.teamOf(p) === t) this.toast(p, `Restock: +1 ${PIECES[it.id].name} in your team's pile`);
+    });
   }
 
   // VS: the same power-up for every team, in that team's own list (the other teams can't take it)
@@ -663,7 +668,7 @@ export class Game {
       const owner = bySlot(e.owner);
       if (owner && !e.special && this.phase !== 'lobby') {
         const it = owner.inv.find((x) => x.id === e.pieceType);
-        if (it && it.n < it.max) { it.n++; this.bumpInv(owner); this.toast(owner, `Your ${PIECES[e.pieceType].name} fell off the world: it's back in ${this.mode === 'vs' ? 'the pile' : 'your kit'}`); }
+        if (it && it.n < it.max) { it.n++; this.bumpInv(owner); this.toast(owner, `Your ${PIECES[e.pieceType].name} fell off the world: it's back in ${this.mode === 'vs' ? 'your team\'s pile' : 'your kit'}`); }
       }
       const dropper = bySlot(e.releasedBy);
       if (dropper && this.phase === 'play') dropper.stats.lost++;
@@ -967,6 +972,6 @@ export class Game {
     if (!p) return null;
     const lv = this.level;
     const vs = this.mode === 'vs';
-    return { t: 'inv', v: p.invVersion, kit: vs ? 'Shared pile' : lv ? lv.name : p.kit.name, icon: vs || lv ? '' : p.kit.icon, items: this.invList(p).map((it) => ({ id: it.id, n: it.n, sp: !!it.special, ...(vs && it.special ? { tm: 1 } : {}) })) };
+    return { t: 'inv', v: p.invVersion, kit: vs ? 'Team pile' : lv ? lv.name : p.kit.name, icon: vs || lv ? '' : p.kit.icon, items: this.invList(p).map((it) => ({ id: it.id, n: it.n, sp: !!it.special, ...(vs && it.special ? { tm: 1 } : {}) })) };
   }
 }

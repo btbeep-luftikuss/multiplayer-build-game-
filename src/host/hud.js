@@ -69,7 +69,7 @@ export class Hud {
         <div class="body">
           <p class="tagline">Build one tower together and get it over the finish line before the clock runs out.</p>
           <div class="vs-box">
-            <p class="small">Teams build side by side from <b>one shared pile of random pieces</b> (a new mix every round, with only a few columns and long pieces), a piece every 5 seconds each. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers.</p>
+            <p class="small">Teams build side by side. Every team gets <b>its own pile of the same random pieces</b>: 1 to 3 columns and a ton of others, a new mix every round. A piece every 5 seconds each. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers.</p>
             <div class="teams"></div>
           </div>
           <div class="levels-box">

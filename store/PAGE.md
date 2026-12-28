@@ -37,7 +37,7 @@ Put the game on a TV or a laptop and scan the code with your phones. There's no 
 - **Real building**: only a few columns and beams to go round, so nobody wins by standing one on another. Stack blocks, bricks and crates.
 - **Fits your crew**: from 1 to 8 players, each level sets its height, its time and its hazards to match.
 - **21 levels**: wind, jelly ground, magnets, rising lava, ice, earthquakes, meteors, a bottomless gap, mixed-up controls and lights out. Each one is built somewhere else: at a funfair, on the moon, by the sea, on a volcano, in candy land… Then the Endless Remix.
-- **VS**: two or three teams build side by side from one pile of random pieces. Then come the cannons.
+- **VS**: two or three teams build side by side, each with the same pile of random pieces. Then come the cannons.
 - **Real physics**: every block has weight, grip and balance. Two claws can lift a heavy one together.
 - **Power-ups**: sticky goo, magnets, balloons, rope and the Super Claw.
 - **Short cut scenes**: the boss of Claw Inc. briefs you on each new job, and flies in to see how it went. Any button skips them.

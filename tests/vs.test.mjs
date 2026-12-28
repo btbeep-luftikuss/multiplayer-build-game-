@@ -1,8 +1,8 @@
-// VS mode, run in Node: `npm test`. Teams, the walls between them, the shared pile of pieces, each team's
+// VS mode, run in Node: `npm test`. Teams, the walls between them, each team's pile of pieces and
 // tower, and the cannon round.
-import { Game, vsPlayable, randomPile, pileKind, PILE_PIECES } from '../src/sim/game.js';
+import { Game, vsPlayable, randomPile, pileKind, PILE_PIECES, PILE_EACH, SPAWN_WAIT } from '../src/sim/game.js';
 import { isTall, onEnd } from '../src/sim/kits.js';
-import { PIECES, KITS } from '../src/shared/pieces.js';
+import { PIECES } from '../src/shared/pieces.js';
 import { STEP, CANNON, GRAVITY } from '../src/sim/sim.js';
 
 let failures = 0;
@@ -63,66 +63,81 @@ console.log('The walls');
   ok(cube.body.getPosition().x < wall.x, 'a piece thrown at the wall bounces back: it can\'t get into the other team\'s section');
 }
 
-console.log('One shared pile, of random pieces');
+console.log('A pile of random pieces for each team, all the same');
+const sum = (pile) => pile.reduce((t, it) => t + it.n, 0), same = (piles) => piles.every((q) => JSON.stringify(q) === JSON.stringify(piles[0]));
 {
-  const g = vsGame(2);
-  const [a, b] = [g.players.get('p0'), g.players.get('p1')];
-  ok(a.inv === b.inv && a.inv === g.pool, 'everyone has the same pile');
-  const sum = (pile) => pile.reduce((t, it) => t + it.n, 0);
-  const kitTotal = [0, 1].reduce((t, s) => t + KITS[s].items.reduce((u, [, n]) => u + n, 0), 0);
-  ok(sum(g.pool) === kitTotal, `as many pieces as two kits (${sum(g.pool)})`);
-  ok(g.pool.every((it) => PILE_PIECES.includes(it.id) && !PIECES[it.id].special && !PIECES[it.id].pole), 'all ordinary pieces: no power-ups, magnets, meteors or cannonballs');
-  // a different mix every time (checked over many piles, from 2 to 6 players)
-  let fine = true, mixes = new Set(), staples = 1, columns = 0, seen = 0, high = 0, talls = 0;
-  for (let k = 0; k < 300; k++) {
-    const players = [2, 3, 4, 6][k % 4], total = 20 * players + (k % 7);
-    const pile = randomPile(total, players);
-    const kinds = pile.map((it) => pileKind(it.id));
-    if (sum(pile) !== total || pile.length < 7 || pile.length > 12 || kinds.filter((x) => x === 'staple').length < 4
-      || kinds.filter((x) => x === 'awkward').length > 2 || pile.some((it) => pileKind(it.id) === 'awkward' && it.n > 3)) fine = false;
-    const posts = pile.filter((it) => ['post', 'tall'].includes(PIECES[it.id].shape)).reduce((t, it) => t + it.n, 0);
-    const teams = players === 3 ? 3 : 2, tall = pile.filter((it) => isTall(it.id));
-    columns = Math.max(columns, posts / teams); seen += posts > 0;
-    high = Math.max(high, tall.reduce((t, it) => t + it.n * onEnd(it.id), 0) / teams); talls += tall.length > 0;
-    staples = Math.min(staples, pile.filter((it) => pileKind(it.id) === 'staple').reduce((t, it) => t + it.n, 0) / total);
-    mixes.add(pile.map((it) => it.id).join());
+  for (const n of [2, 3, 4, 6]) {
+    const g = vsGame(n), P = [...g.players.values()], teams = n === 3 ? 3 : 2;
+    g.startRound();
+    ok(g.piles.length === teams && same(g.piles) && new Set(g.piles).size === teams && P.every((p) => p.inv === g.piles[g.teamOf(p)]),
+      `${n} players: ${teams} piles of the same ${sum(g.piles[0])} pieces, and every player takes from their own team's`);
   }
-  ok(fine, 'every pile has all its pieces, 7 to 12 kinds, at least 4 of them good building pieces and at most 2 awkward ones (3 each at most)');
-  ok(staples > 0.3, `  and building pieces are always at least a third of it (${Math.round(staples * 100)}% at the least)`);
-  ok(columns <= 1 && seen > 30, `  never more columns than teams, all kinds of column together (${seen} of 300 piles have some)`);
-  ok(high <= 3.5 && talls > 250, `  and all columns and long pieces together, stood on end one on another, make ${high.toFixed(1)} m a team at most (${talls} of 300 piles have some)`);
-  ok(mixes.size > 290, `piles come out different (${mixes.size} different mixes in 300)`);
-  const lobby = JSON.stringify(g.pool);
-  ok(g.setSetting('difficulty', 'hard') && JSON.stringify(g.pool) === lobby, 'the lobby keeps its pile when a setting changes');
+  // many piles, for teams of 1, 2 and 3
+  let fine = true, mixes = new Set(), staples = 1, high = 0, longs = 0;
+  const columns = {};
+  for (let k = 0; k < 600; k++) {
+    const size = 1 + (k % 3), pile = randomPile(size), of = (kind) => pile.filter((it) => pileKind(it.id) === kind), tall = pile.filter((it) => isTall(it.id));
+    const c = sum(of('column'));
+    columns[c] = (columns[c] || 0) + 1;
+    if (!pile.every((it) => PILE_PIECES.includes(it.id) && !PIECES[it.id].special && !PIECES[it.id].pole && it.n === it.max)) fine = false;
+    if (sum(pile) - sum(tall) !== PILE_EACH * size || pile.length - tall.length !== 10 || of('staple').length < 4 || of('awkward').length > 2) fine = false;
+    high = Math.max(high, tall.reduce((t, it) => t + it.n * onEnd(it.id), 0));
+    longs += of('long').length > 0;
+    staples = Math.min(staples, sum(of('staple')) / sum(pile));
+    mixes.add(JSON.stringify(pile));
+  }
+  ok(Object.keys(columns).join() === '1,2,3' && Object.values(columns).every((c) => c > 120), `every team gets 1, 2 or 3 columns (${columns[1]}, ${columns[2]} and ${columns[3]} of 600 piles)`);
+  ok(fine, `and a ton of others: ${PILE_EACH} for each player on the team, of 10 ordinary kinds, at least 4 of them plain building pieces and at most 2 awkward ones`);
+  ok(staples > 0.3, `  with plain building pieces always at least a third of it (${Math.round(staples * 100)}% at the least)`);
+  ok(high <= 7 && longs > 200, `  and all the columns and long pieces, stood on end one on another, make ${high.toFixed(1)} m at most (${longs} of 600 piles have long ones)`);
+  ok(mixes.size > 595, `piles come out different (${mixes.size} different mixes in 600)`);
+}
+{
+  const g = vsGame(2), [a, b] = [g.players.get('p0'), g.players.get('p1')];
+  const lobby = JSON.stringify(g.piles);
+  ok(g.setSetting('difficulty', 'hard') && JSON.stringify(g.piles) === lobby, 'the lobby keeps its piles when a setting changes');
   g.startRound();
-  ok(JSON.stringify(g.pool) === lobby, '  and the round uses the pile the lobby showed');
+  ok(JSON.stringify(g.piles) === lobby, '  and the round uses the piles the lobby showed');
   run(g, 3.2);
-  const i = 0, id = g.pool[i].id;
-  const n = g.pool[i].n, vb = b.invVersion;
-  ok(g.spawn('p0', i, 0) && g.pool[i].n === n - 1, 'a piece taken by one team is gone from the pile');
-  ok(b.invVersion > vb, '  and the other team\'s phones hear about it');
-  g.pool[i].n = 0;
-  run(g, 1.5); // (the shelf clears)
-  for (const p of g.sim.pieces) g.sim.removePiece(p, 'tidy');
-  ok(!g.spawn('p1', i, 0), 'when the pile runs out of something, nobody can take it');
+  const i = 0, id = a.inv[i].id, n = a.inv[i].n, va = a.invVersion, vb = b.invVersion;
+  ok(g.spawn('p0', i, 0) && a.inv[i].n === n - 1 && b.inv[i].n === n, 'a piece one team takes is gone from its own pile only');
+  ok(a.invVersion > va && b.invVersion === vb, '  and only its own phones hear about it');
+  a.inv[i].n = 0;
+  run(g, SPAWN_WAIT + 0.2);
+  for (const p of [...g.sim.pieces]) g.sim.removePiece(p, 'tidy');
+  ok(!g.spawn('p0', i, 0) && g.spawn('p1', i, 0), 'when a team runs out of something, the other one still has it');
+  const left = b.inv[i].n;
   g.drainEvents();
-  const lost = g.sim.createPiece(id, 0, 0, -20);
+  g.sim.createPiece(id, 0, 0, -20);
   run(g, 0.2);
-  ok(g.pool[i].n === 1, 'a piece that falls off the world goes back in the pile');
-  void lost;
-  // the next round: a new pile
+  ok(a.inv[i].n === 1 && b.inv[i].n === left, 'a piece that falls off the world goes back in the pile of the team it belonged to');
+  // the next round: a new mix, the same for both again
   g.finishRound();
-  const before = JSON.stringify(g.pool.map((it) => it.id));
+  const before = JSON.stringify(g.piles[0]);
   g.startRound();
-  ok(JSON.stringify(g.pool.map((it) => it.id)) !== before && sum(g.pool) === kitTotal, 'the next round has a new mix (just as many pieces)');
-  ok(a.inv === g.pool && b.inv === g.pool, '  on everyone\'s phones');
+  ok(JSON.stringify(g.piles[0]) !== before && same(g.piles) && a.inv === g.piles[0] && b.inv === g.piles[1], 'the next round has a new mix, the same for every team again');
+}
+{
+  // four players: a team shares its pile; refills are the same for every team, whenever they come
+  const g = vsGame(4), P = [...g.players.values()], team = (t) => P.filter((p) => g.teamOf(p) === t);
+  g.startRound(); run(g, 3.2);
+  const [x, y] = team(0), vy = y.invVersion, n = x.inv[0].n;
+  ok(g.spawn(x.id, 0, 0) && y.inv[0].n === n - 1 && y.invVersion > vy, 'teammates share a pile: what one takes is gone for the other too');
+  const got = [[], []], empty = (t) => { for (const it of g.piles[t]) it.n = 0; };
+  const collect = (t) => { for (const it of g.piles[t]) while (it.n > 0) { it.n--; got[t].push(it.id); } };
+  empty(0);
+  for (let k = 0; k < 40; k++) { run(g, 1); collect(0); if (k === 20) empty(1); if (k > 20) collect(1); }
+  ok(got[1].length >= 2 && got[0].length > got[1].length && got[1].every((q, k) => q === got[0][k]), `an empty pile gets a piece every few seconds, in the same order for every team (${got[0].length} and ${got[1].length})`);
+  ok([...got[0], ...got[1]].every((q) => !isTall(q)), '  never a column or a long piece');
+  const late = g.addPlayer('late', 'Late');
+  ok(late.inv === g.piles[g.teamOf(late)], 'someone who joins late takes from their new team\'s pile');
 }
 
 console.log('A wait between pieces');
 {
   const g = vsGame(2);
   const clear = () => { for (const p of [...g.sim.pieces]) g.sim.removePiece(p, 'tidy'); };
-  const i = g.pool.reduce((most, it, k) => (it.n > g.pool[most].n ? k : most), 0); // (a kind that won't run out in the test)
+  const pile = g.piles[0], i = pile.reduce((most, it, k) => (it.n > pile[most].n ? k : most), 0); // (a kind that won't run out in the test)
   ok(g.spawn('p0', i, 0) && (clear(), g.spawn('p0', i, 0)), 'in the lobby pieces are free, with no wait');
   clear();
   g.startRound();
@@ -179,10 +194,10 @@ console.log('Team power-ups');
   run(g, 3.2);
   const P = [...g.players.values()];
   const team = (t) => P.filter((p) => g.teamOf(p) === t);
-  const pool0 = JSON.stringify(g.pool);
+  const piles0 = JSON.stringify(g.piles);
   g.giveTeamPowerup('sp-magnet');
   ok(g.teamPower.every((l) => l.length === 1 && l[0].id === 'sp-magnet'), 'every team gets the same power-up');
-  ok(P.every((p) => g.invList(p)[0].id === 'sp-magnet') && JSON.stringify(g.pool) === pool0, '  in its own list, not the shared pile');
+  ok(P.every((p) => g.invList(p)[0].id === 'sp-magnet') && JSON.stringify(g.piles) === piles0, '  in a list of its own, not in the pile');
   ok(g.inventoryFor(P[0].id).items[0].tm === 1 && !g.inventoryFor(P[0].id).items.slice(1).some((it) => it.tm), '  and the phones tag it as the team\'s');
   const [a, mate] = team(0), [b] = team(1);
   ok(g.spawn(a.id, 0, 0), 'a player takes their team\'s power-up');

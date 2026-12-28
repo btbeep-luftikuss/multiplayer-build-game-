@@ -153,7 +153,7 @@ function onMessage(raw) {
       $('#pad .nm').textContent = m.name;
       connState = 'open';
       renderOverlay();
-      toast(m.vs ? `You're the ${m.colorName} claw! In VS everyone shares one pile of random pieces` : `You're the ${m.colorName} claw, with the ${m.kit} kit`);
+      toast(m.vs ? `You're the ${m.colorName} claw! In VS every team gets its own pile of the same random pieces` : `You're the ${m.colorName} claw, with the ${m.kit} kit`);
       break;
     case 'full': connState = 'full'; renderOverlay(); break;
     case 'st': onStatus(m); break;
@@ -483,7 +483,7 @@ const HOW = [['Join', 'You\'re in! More players can scan the code on the TV.'], 
 const helpHtml = () => `<div class="help"><h3>How to play</h3><div class="how">${HOW.map(([t, d], i) => `<div>${howArt(i)}<b>${t}</b><p>${d}</p></div>`).join('')}</div>` +
   '<p><b>⟲ ⟳</b> turn the new piece on your truck. Once it\'s been picked up, it can\'t be turned any more, not even back on the truck.</p>' +
   '<p><b>Columns</b> and long pieces go up fast when you stand them on end, but there are only a few for the whole crew: never enough to reach the line. Build with blocks!</p>' +
-  '<p><b>VS</b>: your team builds its own tower from one pile of random pieces that everyone shares, a new mix every round, with only a few columns and long pieces. You get a piece every 5 seconds. Power-ups tagged TEAM are your team\'s alone (the other team gets the same ones). The taller tower wins.</p>' +
+  '<p><b>VS</b>: your team builds its own tower from its own pile of random pieces, a new mix every round: 1 to 3 columns and a ton of others. The other team gets exactly the same ones. You get a piece every 5 seconds. Power-ups tagged TEAM are your team\'s alone (the other team gets the same ones). The taller tower wins.</p>' +
   '<p><b>Cannons</b> (VS): when the time is up, everyone gets a shot at the other towers. ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece that\'s holding a tower up!</p>' +
   '<p class="keys-hint"><b>On a computer</b>: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.</p></div>';
 
@@ -510,7 +510,7 @@ function renderOverlay() {
   else if (settingsOpen && st?.ld && cfg) {
     const mode = lvInfo?.mode || 'free';
     html = `<h2>Game mode</h2><div class="setting"><div class="opts"><button class="${mode === 'free' ? 'sel' : ''}" data-mode="free">Free Play</button><button class="${mode === 'levels' ? 'sel' : ''}" data-mode="levels">Levels</button><button class="${mode === 'vs' ? 'sel' : ''}" data-mode="vs">VS</button></div></div>`;
-    if (mode === 'vs') html += '<p class="small">Teams build side by side from one shared pile of random pieces (a new mix every round), one piece every 5 seconds each; every team gets the same power-ups, for that team only. The taller tower wins. 2, 3, 4 or 6 players.</p>';
+    if (mode === 'vs') html += '<p class="small">Teams build side by side. Every team gets its own pile of the same random pieces (a new mix every round) and the same power-ups. One piece every 5 seconds each. The taller tower wins. 2, 3, 4 or 6 players.</p>';
     if (mode === 'levels' && lvInfo) {
       html += '<div class="levels">' + lvInfo.list.map((l) => {
         const locked = l.id > lvInfo.unlocked;
