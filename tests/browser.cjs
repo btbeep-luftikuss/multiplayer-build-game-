@@ -304,6 +304,21 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
     // the level select: the whole helicopter shows over the first level, below the buttons
     await p.evaluate(() => document.querySelector('#title [data-go=levels]').click());
     await sleep(900);
+    // …which flies to another level smoothly: the scenery only changes once it has landed, over the right level
+    const trip = await p.evaluate(async () => {
+      const { game: g, renderer: r, hud } = window.__claw, heli = document.querySelector('.level-map .heli'), nap = (ms) => new Promise((q) => setTimeout(q, ms));
+      g.progress.unlocked = 21;
+      g.setLevel(18);
+      let early = !hud.flying(g);
+      for (let i = 0; i < 400 && hud.flying(g); i++) { if (r.backdrop.next || r.backdrop.place !== 'meadow') early = true; await nap(15); }
+      for (let i = 0; i < 400 && r.backdrop.place === 'meadow'; i++) await nap(15);
+      const h = heli.getBoundingClientRect(), b = document.querySelectorAll('.level-grid .lv')[17].getBoundingClientRect(), off = Math.abs((h.left + h.right - b.left - b.right) / 2);
+      const res = { early, place: r.backdrop.place, off: Math.round(off), above: h.top < b.top };
+      g.setLevel(1);
+      while (hud.flying(g)) await nap(15);
+      return res;
+    });
+    if (trip.early || trip.place !== 'camp' || trip.off > 4 || !trip.above) bad.push(`the helicopter's flight: ${JSON.stringify(trip)}`);
     if (h === 720 && await p.evaluate(() => { const b = document.querySelector('#lobby .body'); return b.scrollHeight > b.clientHeight + 2; })) bad.push('the level select needs scrolling on a TV');
     if (await p.evaluate(() => {
       const heli = document.querySelector('.level-map .heli').getBoundingClientRect(), tabs = document.querySelector('#lobby .tabs').getBoundingClientRect(), box = document.querySelector('#lobby .body').getBoundingClientRect(), panel = document.querySelector('#lobby').getBoundingClientRect();

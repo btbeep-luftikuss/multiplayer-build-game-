@@ -1033,8 +1033,9 @@ export class Renderer {
     if (this.vsView) { this.topMarker.visible = false; this.updateVs(dt, sim, game); }
 
     this.backdrop.setMood(this.title ? 'day' : moodFor(sim, game));
-    this.backdrop.setPlace(this.title ? 'meadow' : placeFor(sim, game));
-    if (this.time > 4 && this.warmFor !== game.levelId) { this.warmFor = game.levelId; for (const id of [game.levelId, game.levelId + 1]) warmPlace(LEVEL_PLACES[id]); } // (its pictures, and the next level's)
+    // (in the lobby, only once the level select's helicopter has landed: building a place takes a moment)
+    if (!this.holdPlace) this.backdrop.setPlace(this.title ? 'meadow' : placeFor(sim, game));
+    if (this.time > 4 && !this.holdPlace && this.warmFor !== game.levelId) { this.warmFor = game.levelId; for (const id of [game.levelId, game.levelId + 1]) warmPlace(LEVEL_PLACES[id]); } // (its pictures, and the next level's)
     this.backdrop.weather.feel = this.title ? CALM : feelOf(sim);
     this.backdrop.update(dt, this.time, this.camera.aspect);
     this.updateParticles(dt);

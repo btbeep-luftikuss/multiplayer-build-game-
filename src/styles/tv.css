@@ -208,9 +208,9 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #lobby .level-map { --air: 5.4vh; position: relative; } /* (air: above the first row, for the helicopter with its rotor) */
 #lobby .level-grid { padding: var(--air) 0.4vh 0.4vh; display: grid; grid-template-columns: repeat(9, 1fr); gap: 2.1vh 1.1vh; }
 /* the helicopter that marks the current level: it hovers over it, and flies to the next one picked */
-#lobby .level-map .heli { --c: 0; --r: 0; --rows: 3; position: absolute; z-index: 2; width: 7.6vh; margin: -4.3vh 0 0 -3.85vh; pointer-events: none; transition: left 0.75s cubic-bezier(0.4, 0, 0.2, 1), top 0.75s cubic-bezier(0.4, 0, 0.2, 1);
-  left: calc(0.4vh + (100% + 0.3vh) * var(--c) / 9 + (100% - 9.6vh) / 18); top: calc(var(--air) + (100% - var(--air) + 1.7vh) * var(--r) / var(--rows)); animation: hover 2.2s ease-in-out infinite; }
-#lobby .level-map .heli.still { transition: none; }
+#lobby .level-map .heli { --c: 0; --r: 0; --rows: 3; position: absolute; z-index: 2; width: 7.6vh; margin: -4.3vh 0 0 -3.85vh; pointer-events: none; will-change: transform;
+  left: calc(0.4vh + (100% + 0.3vh) * var(--c) / 9 + (100% - 9.6vh) / 18); top: calc(var(--air) + (100% - var(--air) + 1.7vh) * var(--r) / var(--rows)); }
+#lobby .level-map .heli-art { animation: hover 2.2s ease-in-out infinite; will-change: transform; }
 .heli-art { display: block; width: 100%; overflow: visible; }
 .heli-art .rotor { transform-origin: 54px 5px; animation: rotor 0.18s linear infinite alternate; }
 .heli-art .tail-rotor { transform-origin: 9px 17px; animation: tail-rotor 0.3s linear infinite; }

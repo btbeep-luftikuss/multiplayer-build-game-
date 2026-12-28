@@ -401,6 +401,7 @@ function frame(now) {
   sound.setReel(still ? 0 : reel);
   creakT -= dt;
   if (strain > 0.8 && creakT <= 0 && !still) { sound.creak(); creakT = 0.6 + Math.random(); }
+  renderer.holdPlace = hud.flying(game);
   renderer.update(dt, game);
   hud.update(game, renderer, dt);
   scenes.place();

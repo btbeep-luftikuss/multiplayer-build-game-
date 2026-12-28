@@ -451,7 +451,7 @@ export class Hud {
       card(l.id, l, l.id > game.progress.unlocked, !!pr?.done, pr?.best ?? null);
     }
     card('remix', REMIX, !game.remixUnlocked, game.progress.remix.wins > 0, game.progress.remix.best);
-    this.flyTo(game.levelId === 'remix' ? LEVELS.length : LEVELS.findIndex((l) => l.id === game.levelId), LEVELS.length + 1);
+    this.flyTo(this.spotOf(game.levelId), LEVELS.length + 1);
     const kept = this.gallery ? this.gallery.count : 0;
     $('.gallery-btn', this.lobby).innerHTML = `${uiIcon('trophy')}<span>Record builds${kept ? ` (${kept})` : ''}</span>`;
     const lv = game.level;
@@ -462,17 +462,32 @@ export class Hud {
       `<div class="mods">${Object.keys(lv.mods).map((k) => `<span>${modIcon(k)} ${esc(MOD_INFO[k].label)}</span>`).join('') || `<span>${modIcon('build')} Just building</span>`}</div>`;
   }
 
-  // the helicopter hovers over the current level, and flies across to another when that's picked, leaning into it
+  // the helicopter hovers over the current level, and flies across to another when that's picked, leaning into it. The
+  // browser moves it by itself (a transform), so that it stays smooth whatever else is going on; the longer the way, the
+  // longer it takes. (The level's scenery, which is work to build, waits until it's there: see `flying` below.)
   flyTo(i, count) {
-    if (i < 0) return;
-    const heli = $('.level-map .heli', this.lobby), COLS = 9, c = i % COLS, r = Math.floor(i / COLS);
-    if (this.heliAt === i) return;
-    const dx = this.heliAt === undefined ? 0 : c - (this.heliAt % COLS);
-    heli.classList.toggle('still', this.heliAt === undefined);
+    if (i < 0 || this.heliAt === i) return;
+    const heli = $('.level-map .heli', this.lobby), COLS = 9, c = i % COLS, r = Math.floor(i / COLS), was = this.heliAt;
+    const from = heli.getBoundingClientRect(); // (in mid-air, if it was still on its way)
+    this.flight?.cancel();
+    this.flight = null;
     this.heliAt = i;
     heli.style.setProperty('--c', c); heli.style.setProperty('--r', r); heli.style.setProperty('--rows', Math.ceil(count / COLS));
-    if (dx && heli.animate) $('svg', heli).animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${Math.sign(dx) * Math.min(20, 9 + Math.abs(dx) * 2)}deg)`, offset: 0.3 }, { transform: `rotate(${-Math.sign(dx) * 5}deg)`, offset: 0.8 }, { transform: 'rotate(0deg)' }], { duration: 760, easing: 'ease-in-out' });
+    const to = heli.getBoundingClientRect();
+    if (was === undefined || !from.width || !to.width || !heli.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const k = (parseFloat(getComputedStyle(heli).width) || to.width) / to.width, dx = (to.left - from.left) * k, dy = (to.top - from.top) * k; // (k: the lobby's zoom)
+    const way = Math.hypot(dx, dy) / (to.width * k), duration = Math.round(Math.min(1150, 420 + 105 * way)), side = Math.abs(dx) > 2 ? Math.sign(dx) : 0;
+    this.flight = heli.animate([{ transform: `translate(${-dx}px, ${-dy}px)` }, { transform: 'translate(0px, 0px)' }], { duration, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+    if (side) $('svg', heli).animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${side * Math.min(20, 9 + way * 2)}deg)`, offset: 0.3 }, { transform: `rotate(${-side * 5}deg)`, offset: 0.8 }, { transform: 'rotate(0deg)' }], { duration, easing: 'ease-in-out' });
   }
+
+  // on its way to the chosen level (or about to be: the lobby shows a new choice a moment after the game has it)
+  flying(game) {
+    if (game.phase !== 'lobby' || game.mode !== 'levels' || this.titled || this.heliAt === undefined) return false;
+    return this.heliAt !== this.spotOf(game.levelId) || this.flight?.playState === 'running'; // (its own clock: on a busy screen it takes off late)
+  }
+
+  spotOf(id) { return id === 'remix' ? LEVELS.length : LEVELS.findIndex((l) => l.id === id); }
 
   showResult(res) {
     if (res.vs) { this.showVsResult(res); return; }
