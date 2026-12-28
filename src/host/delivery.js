@@ -114,7 +114,7 @@ export class Airlift {
   // still on the way, with s seconds to go before that
   fly(s) {
     this.place(0);
-    this.x -= 5 * s;
+    this.x -= 45 * (1 - Math.exp(-s / 9)); // (never too far out: the scenery ends somewhere)
     this.lean = 0.7;
     this.group.position.x = this.x;
   }

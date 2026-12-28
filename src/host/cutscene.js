@@ -3,7 +3,12 @@
 // opening one (3-2-1 comes after it), and any button skips it.
 
 const LINES = {
-  hello: ['Welcome to Claw\u00a0Inc.! I\'m the boss. You do the work!', 'ride'],
+  // the story of the company, on the title screen (or before the first round, if nobody waited for it there)
+  story: [
+    ['Claw\u00a0Inc. delivers towers. Anywhere, no matter what.', 'ride'],
+    ['A customer calls, two helicopters fly in the bar with the claws, and trucks bring the pieces.', 'pitch'],
+    ['Your crew has to finish the tower before time runs out.', 'scheme'],
+  ],
   // the first time a level is played: what's been ordered this time
   levels: {
     1: ['Our very first order! Nice and easy. Stack it up!', 'pitch'],
@@ -42,14 +47,17 @@ const LINES = {
   draw: 'A tie?! Fine. They get two towers!',
 };
 
-const SPEED = 19;         // letters a second
+const SPEED = 20;         // letters a second
 const LEAD = 0.7;         // before the first word
-const TAIL = 1.25;        // after the last
+const NEXT = 0.35;        // between one bubble and the next
+const TAIL = 1.25;        // after the last word
 
 export class Cutscenes {
   constructor(ui, renderer, hud, sound) {
     Object.assign(this, { ui, r: renderer, hud, sound });
-    this.scene = null;    // { kind: 'hello' | 'open' | 'again' | 'end', line, mood, t, said, event }
+    // { kind: 'hello' | 'open' | 'again' | 'end', lines, i: which one now, line, mood, t: seconds into it, n: letters said, event }
+    this.scene = null;
+    this.told = false;    // the story, to the end
     this.met = new Set(); // the levels and modes whose opening they've seen
     this.due = null;      // the event that waited for the scene that's just over
     this.turn = Math.floor(Math.random() * 60);
@@ -68,9 +76,14 @@ export class Cutscenes {
 
   pick(list) { return list[this.turn++ % list.length]; }
 
-  start(kind, [line, mood], more) {
-    this.scene = { kind, line, mood, t: 0, n: 0, lead: LEAD, ...more };
-    this.scene.len = this.scene.lead + line.length / SPEED + TAIL;
+  start(kind, lines, more) {
+    this.scene = { kind, lines, ...more };
+    this.say(0, more?.lead || LEAD);
+  }
+
+  say(i, lead) {
+    const s = this.scene, [line, mood] = s.lines[i];
+    Object.assign(s, { i, line, mood, lead, t: 0, n: 0, spoke: -9, len: lead + line.length / SPEED + TAIL });
     this.said.textContent = '';
     this.rest.textContent = line;
     this.show();
@@ -89,7 +102,7 @@ export class Cutscenes {
   // the title screen, the first time it's up
   hello() {
     this.r.founder.ride(0.9);
-    this.start('hello', LINES.hello, { lead: 1.6 });
+    this.start('hello', LINES.story, { lead: 1.6 });
   }
 
   // true: this event isn't for the screen and the speakers yet (it comes again after the scene)
@@ -101,9 +114,11 @@ export class Cutscenes {
       this.met.add(key);
       f.ride(6.4); // (clear of the level's name and the big numbers)
       this.sound.ring();
-      if (!first) { this.start('again', this.pick(LINES.again), { right: true }); return false; }
+      if (!first) { this.start('again', [this.pick(LINES.again)], { right: true }); return false; }
       const [line, mood] = game.mode === 'levels' ? LINES.levels[key] || LINES.free : LINES[key] || LINES.free;
-      this.start('open', [line.replace('#', game.sim.vs?.teams === 3 ? 'three' : 'two'), mood], { event: e });
+      const job = [line.replace('#', game.sim.vs?.teams === 3 ? 'three' : 'two'), mood];
+      this.start('open', this.told ? [job] : [...LINES.story, job], { event: e });
+      this.told = true;
       return true;
     }
     if (e.phase === 'result' && game.phase === 'result') this.verdict(game);
@@ -130,7 +145,7 @@ export class Cutscenes {
     const floor = sim.mods.lava ? Math.max(sim.padTop + 0.4, sim.lavaY + 0.6) : sim.mods.bridge || sim.padTop > 0.9 ? sim.padTop + 0.3 : 0;
     const high = mood === 'happy' ? Math.max(floor, y - 2.4) : floor;
     this.r.founder.visit({ x: Math.min(L.halfW - 2, edge + 2.7), y: high, z: 1.7 }, high > 0.05);
-    this.start('end', [line, mood], { lead: 1.1, right: true });
+    this.start('end', [[line, mood]], { lead: 1.1, right: true });
   }
 
   // enough: on with the game
@@ -162,13 +177,14 @@ export class Cutscenes {
       this.rest.textContent = s.line.slice(n);
     }
     f.mood = s.kind === 'end' && s.t < 0.5 ? 'ride' : s.mood;
-    f.talking = s.t - (s.spoke ?? -9) < 0.2 && n < s.line.length;
+    f.talking = s.t - s.spoke < 0.2 && n < s.line.length;
     if (this.full) {
       this.r.shot = s.kind === 'open' ? { dx: -1.7, dy: 1.55, h: 6.6, cut: true } : { dx: 0.3, dy: 1.6, h: 9 };
-      if (s.kind === 'open') this.r.flight = Math.max(0, s.len - s.t);
+      if (s.kind === 'open') this.r.flight = s.lines.slice(s.i + 1).reduce((a, [l]) => a + NEXT + l.length / SPEED + TAIL, Math.max(0, s.len - s.t));
     }
     this.show();
-    if (s.t > s.len) this.end();
+    if (s.kind === 'hello' && s.i === s.lines.length - 1 && n === s.line.length) this.told = true;
+    if (s.t > s.len) { if (s.i < s.lines.length - 1) this.say(s.i + 1, NEXT); else this.end(); }
     return null;
   }
 

@@ -123,6 +123,7 @@ const serve = (dir, port, extra) => new Promise((done) => {
     // the first round of a mode opens with the founder's briefing; its clock waits, and a key skips it
     await frame.waitForFunction(() => window.__claw.scenes.holding && window.__claw.scenes.scene.n > 8, null, { timeout: 15000 });
     ok(await frame.evaluate(() => window.__claw.renderer.founder.root.visible && window.__claw.game.phaseT < 0.2), 'the founder has a word first, and the clock waits');
+    ok(await frame.evaluate(() => window.__claw.scenes.told && /\w/.test(document.querySelector('#scene .speech b').textContent)), 'in a speech bubble');
     await page.screenshot({ path: path.join(out, 'embed-scene.png'), clip: { x: 0, y: 0, width: 960, height: 540 } });
     await page.keyboard.press('Space');
     ok(await frame.waitForFunction(() => !window.__claw.scenes.scene && window.__claw.game.phase === 'countdown' && window.__claw.game.phaseT > 0.1 && document.querySelector('#banner.count').textContent > 0, null, { timeout: 2500 }).then(() => true, () => false), 'Space skips it, and the 3-2-1 starts');

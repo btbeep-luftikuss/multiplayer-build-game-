@@ -115,7 +115,7 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
   font-size: 3.4vh; font-weight: 800; line-height: 1.12; transition: opacity 0.15s; text-wrap: balance;
 }
 #ui.scene #scene .speech { font-size: 4.8vh; max-width: min(48vw, 74vh); }
-#scene[data-kind=hello] .speech { max-width: 40vh; font-size: 3vh; }
+#scene[data-kind=hello] .speech { max-width: min(50vh, 28vw); font-size: 3vh; }
 #ui.scene #scene[data-kind=end] .speech { max-width: min(38vw, 58vh); }
 #scene .speech.show { opacity: 1; }
 #scene .speech b { font-weight: inherit; }
