@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { Kit } from './shapes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { POOLS } from './weather.js';
 import { Flats, PlaceSheet, addForest, addHill, hillCurve, seeded } from './scenery.js';
 
 export const LEVEL_PLACES = {
@@ -89,17 +90,18 @@ class Builder {
   // puffs that rise, grow and fade away into nothing
   smoke(x, y, z, size, { color = '#ffffff', rise = 7, n = 5, layer = 'cloud', speed = 0.16, drift = 0.35 } = {}) {
     const puffs = Array.from({ length: n }, () => this.model((k) => k.ball(1, color, [0, 0, 0]).ball(0.7, color, [0.8, -0.2, 0.1]).ball(0.62, color, [-0.8, -0.25, 0]), { layer, ink: size > 2 ? 0.05 : 0.08 }));
-    this.move((dt, t, blow) => puffs.forEach((p, i) => { const k = (t * speed + i / n) % 1; p.position.set(x + k * k * rise * drift * Math.min(blow, 3) + Math.sin(i * 2 + t * 0.6) * size * 0.2, y + k * rise, z); p.scale.setScalar(size * (0.25 + 0.75 * Math.sqrt(k)) * Math.min(1, (1 - k) * 4) + 0.001); }));
+    this.move((dt, t, blow) => puffs.forEach((p, i) => { const k = (t * speed + i / n) % 1; p.position.set(x + k * k * rise * drift * Math.max(-3, Math.min(this.b.drift, 3)) + Math.sin(i * 2 + t * 0.6) * size * 0.2, y + k * rise, z); p.scale.setScalar(size * (0.25 + 0.75 * Math.sqrt(k)) * Math.min(1, (1 - k) * 4) + 0.001); }));
   }
-  // things that go by on a line and come round again
-  convoy(models, { y = 0, z, speed, from = -110, to = 110, bob = 0 }) {
-    this.move((dt, t) => models.forEach((m, i) => { const L = to - from, x = (((m.userData.x0 ??= m.position.x) + t * speed - from) % L + L) % L + from; m.position.set(x, y + (bob ? Math.sin(t * 1.3 + i * 2) * bob : 0), z); if (bob) m.rotation.z = Math.sin(t * 1.1 + i) * 0.03; }));
+  // things that go by on a line and come round again (pace: how fast now, 1 for as usual; afloat: up and down with the tide)
+  convoy(models, { y = 0, z, speed, from = -110, to = 110, bob = 0, pace = () => 1, afloat = false }) {
+    this.move((dt, t) => models.forEach((m, i) => { const L = to - from, x = ((m.position.x + dt * speed * pace() - from) % L + L) % L + from; m.position.set(x, y + (afloat ? seaAt(this) : 0) + (bob ? Math.sin(t * 1.3 + i * 2) * bob : 0), z); if (bob) m.rotation.z = Math.sin(t * 1.1 + i) * 0.03; }));
   }
 }
 
 // something that turns, faster in the wind
 const spinner = (p, m, speed, wind = 0) => { let a = p.rnd() * 6; p.move((dt, t, blow) => { a += dt * (speed + wind * blow); m.rotation.z = -a; }); };
 const sway = (p, m, speed, by, at = 0) => p.move((dt, t) => { m.rotation.z = at + Math.sin(t * speed + m.position.x) * by; });
+const seaAt = (p) => -0.62 + 0.42 * p.b.weather.tide; // (how high the sea is, at the harbour)
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
 // ---------- the places ----------
@@ -121,11 +123,13 @@ export const PLACES = {
     p.trees(-53.5, near, -120, 120, 26, 3.4, 5.4, ['pine', 'poplar', 'oak'], { floor: 0 }); p.trees(-106.5, mid, -170, 170, 44, 6, 9, ['pine', 'oak', 'oak2']);
     p.put([['farm', -29, -42], ['bent', -39.5, -36], ['bent', 34, -31, { s: 1.15 }], ['washing', -21, -20.5], ['hay', -32, -25], ['hay', -28.8, -26.5], ['hay', 17, -34], ['hay', 38, -24, { flip: true }],
       ['sheep', 16, -17], ['sheep', 19.4, -20, { flip: true, s: 0.9 }], ['sheep', 23.5, -17.5], ['sheep', 14.6, -26, { s: 0.85 }], ['sheep', 28, -25, { flip: true }], ['sheep', -14.5, -29, { s: 0.85 }],
-      ['flowers', -13.5, -12.5], ['flowers', 25, -12], ['flowers', -30, -13.5, { flip: true }], ['flowers', 33, -16], ['flowers', 7, -40], ['sock', 13.8, -11]]);
+      ['flowers', -13.5, -12.5], ['flowers', 25, -12], ['flowers', -30, -13.5, { flip: true }], ['flowers', 33, -16], ['flowers', 7, -40]]);
+    const sock = p.card('sock', { x: 13.8, z: -11 }); p.shadow(13.8, -11, 1); // (it points where the wind blows)
+    p.move((dt, t) => { const g = p.b.weather.feel.gust === null ? 1 : p.b.weather.gust * 5; sock.scale.x = Math.abs(g) < 0.15 ? (g < 0 ? -0.15 : 0.15) : Math.max(-1, Math.min(1, g)); sock.rotation.z = 0.02 * Math.sin(t * 5); });
     p.row('wall', -7.6, 13.5); p.put([['gate', -11.2, -7.5, { shade: 0 }]]);
     for (const [name, x, y, z] of [['kite1', -13, 16, -28], ['kite2', 16.5, 19, -34]]) {
       const kite = p.card(name, { z });
-      p.move((dt, t) => { kite.position.set(x + Math.sin(t * 0.8 + z) * 1.6, y + Math.sin(t * 1.4 + x) * 1.1, z); kite.rotation.z = -0.3 + Math.sin(t * 1.9 + x) * 0.22; });
+      p.move((dt, t) => { const g = p.b.weather.gust; kite.position.set(x + g * 5 + Math.sin(t * 0.8 + z) * 1.6, y - Math.abs(g) * 1.5 + Math.sin(t * 1.4 + x) * 1.1, z); kite.rotation.z = -0.3 - g * 0.5 + Math.sin(t * 1.9 + x) * 0.22; });
     }
   } },
 
@@ -205,7 +209,7 @@ export const PLACES = {
     // the line: crates on a belt, going under two presses
     const w = p.sheet.size('belt').w - 0.3;
     p.put(range(11, (i) => ['belt', (i - 5) * w, -21.6, { shade: 0.6 }]).concat([['press', -20, -22], ['press', 20, -22, { flip: true }]]));
-    p.convoy(range(14, (i) => p.card(`crate${(i % 4) + 1}`, { x: -52 + i * 7.9 })), { z: -21, y: 1.78, speed: 1.6, from: -56, to: 55 });
+    p.convoy(range(14, (i) => p.card(`crate${(i % 4) + 1}`, { x: -52 + i * 7.9 })), { z: -21, y: 1.78, speed: 1.6, from: -56, to: 55, pace: () => (p.b.weather.feel.belt ?? 1) * 1.4 });
     for (const x of [-20, 20]) { const head = p.card('head', { x, y: 5, z: -20.7 }); p.move((dt, t) => { head.position.y = 5.1 - 1.2 * Math.max(0, Math.sin(t * 1.68 + (x > 0 ? 2 : 0))) ** 2; }); }
     p.put([['arm', -31, -25], ['arm', 31.5, -25.6, { flip: true }], ['arm', -9.5, -27, { s: 0.85 }], ['pipes', -38, -31], ['pipes', 20, -33, { s: 0.9 }], ['gear1', -14.4, -11.4, { y: 2.6, s: 0.8 }], ['panel', 18.6, -12.4], ['lift', 28.5, -13.6], ['lift', -27, -13.8, { flip: true }], ['panel', -36, -12.6, { flip: true }], ['gear3', 36, -11.6, { y: 2, s: 0.8 }]]);
     p.row('rail', -7.4, 12);
@@ -224,6 +228,11 @@ export const PLACES = {
       ['crater', 17.5, -17, { shade: 0 }], ['crater', -24, -16.4, { s: 1.2, shade: 0 }], ['crater', -6, -36, { s: 0.9, shade: 0 }], ['crater', 38, -15, { s: 1.1, shade: 0 }], ['crater', -46, -20, { shade: 0 }], ['digger', 25, -14], ['flag', -13.6, -11.6], ['rocks1', -33, -12.6], ['rocks2', 14, -11.6], ['rocks1', 33.6, -10.8, { flip: true }], ['rocks2', -19.6, -11], ['rocks1', 3, -47, { s: 0.8 }],
       ['rocks1', -58, -56, { y: near(-58) - 0.8, s: 1.6, shade: 0 }], ['rocks2', 12, -56, { y: near(12) - 0.8, s: 1.6, shade: 0 }], ['rocks1', 60, -56, { y: near(60) - 0.8, s: 1.5, shade: 0 }]]);
     p.put([-60, -52, -43, -31, -22, -15.5, 16.5, 24, 30.5, 44, 52, 61].map((x, i) => [i % 2 ? 'rocks1' : 'rocks2', x, -7.4, { s: 0.55 + (i % 3) * 0.12, shade: 0.7, flip: i % 3 > 0 }]));
+    // where things weigh less (the right, in Level 7), stones float up off the ground
+    for (const [n, x, z, h, s] of [['rocks1', 13, -13, 5.6, 0.7], ['rocks2', 21.5, -18, 9.4, 0.8], ['rocks2', 8.5, -27, 13, 0.9], ['crates', 17, -30, 10.4, 0.75], ['rocks1', 35, -34, 17, 1.1], ['rocks1', 21, -40, 19.5, 1.1]]) {
+      const c = p.card(n, { x, z, s });
+      p.move((dt, t) => { const k = p.b.weather.lift; c.position.y = k * (h + Math.sin(t * 0.5 + x) * 0.9); c.rotation.z = k * 0.35 * Math.sin(t * 0.33 + z); });
+    }
     p.convoy([p.card('rover', { x: 6 })], { z: -21.5, speed: 1.1, from: -46, to: 46 });
     // the sky: a ringed planet, and a green and blue one
     const sky = (g, x, y, z = -246) => { g.position.set(x, y, z); p.g.add(g); return g; }, ball = (r, stripes) => { const c = document.createElement('canvas'); c.width = 64; c.height = 256; const q = c.getContext('2d'); stripes(q); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshBasicMaterial({ map: t, fog: false })); };
@@ -241,11 +250,15 @@ export const PLACES = {
   // the tide: a beach and a harbour, with a lighthouse and sailing boats
   harbour: { ground: 'sand', with: ['balloons'], build(p) {
     const fl = p.flats = new Flats();
-    fl.strip(-243, -15, '#4fb9e8', -0.06, 420); fl.strip(-60, -19, '#5cc6ee', -0.055, 420); fl.strip(-30, -15, '#7fd8f2', -0.05, 420);
-    fl.strip(-15, -6, '#f6dd9f', -0.02, 340); fl.wavy(-15, 0.9, 0.09, '#ffffff', -0.015, 1.1); fl.wavy(-13.7, 0.7, 0.11, '#f6dd9f', -0.01, 1.6); fl.wavy(-12.6, 0.5, 0.13, '#ecca84', -0.008, 0.2);
-    p.lay();
+    fl.strip(-12, -6, '#f6dd9f', -0.02, 340); p.lay();
+    // the beach slopes down into the sea, which comes in and goes out with the tide (and its foam with it)
+    const SLOPE = 0.11, lie = (fn) => { const f = new Flats(), g = new THREE.Group(); fn(f); g.add(f.kit.build(p.b.groundMat)); p.g.add(g); return g; };
+    const beach = lie((f) => f.strip(-22, 0, '#f6dd9f', 0, 340)); beach.position.set(0, -0.02, -12); beach.rotation.x = -SLOPE;
+    const sea = lie((f) => { f.strip(-243, -11, '#4fb9e8', 0, 420); f.strip(-60, -11, '#5cc6ee', 0.01, 420); f.strip(-31, -11, '#7fd8f2', 0.02, 420); });
+    const foam = lie((f) => { f.wavy(2.1, 0.5, 0.13, '#e6c27c', 0.012, 0.2); f.wavy(0.1, 0.75, 0.09, '#ffffff', 0.03, 1.1); }); foam.rotation.x = -SLOPE;
+    p.move((dt, t) => { const y = seaAt(p) + 0.03 * Math.sin(t * 0.8); sea.position.y = y; foam.position.set(0, y + 0.03, -12 + (y + 0.02) / Math.tan(SLOPE)); });
     const waves = [0, 1, 2].map(() => p.model((k) => { for (let i = 0; i < 60; i++) { const z = -18 - Math.pow(p.rnd(), 1.4) * 165, w = 1.4 + p.rnd() * 3 - z * 0.02; k.add(new THREE.PlaneGeometry(w, 0.16 - z * 0.004), '#e4f8ff', [(p.rnd() - 0.5) * 2.6 * (30 - z), 0, z], { turn: [-PI / 2, 0, 0], ink: false }); } }, { layer: 'ground' }));
-    p.move((dt, t) => waves.forEach((w, i) => { w.position.x = Math.sin(t * 0.5 + i * 2.1) * 1.6; w.position.y = -0.045 + 0.03 * Math.sin(t * 0.9 + i * 2.1); }));
+    p.move((dt, t) => waves.forEach((w, i) => { w.position.x = Math.sin(t * 0.5 + i * 2.1) * 1.6; w.position.y = seaAt(p) + 0.06 + 0.03 * Math.sin(t * 0.9 + i * 2.1); }));
     p.far({ y: 2.6, ground: false });
     // the lighthouse on its rock, its beam going round
     const lx = 27, lz = -50, S = 1.12;
@@ -254,10 +267,11 @@ export const PLACES = {
     for (const s of [0, PI]) { const c = new THREE.Mesh(new THREE.ConeGeometry(2.6, 24, 16, 1, true).translate(0, -12, 0).rotateZ(PI / 2 + s), p.b.beamMat); beam.add(c); }
     p.move((dt, t) => { beam.rotation.y = t * 0.6; });
     // boats: sails up, bobbing along
-    p.convoy([p.card('yacht1', { x: 4 })], { z: -34, y: -0.35, speed: 1.1, bob: 0.16, from: -60, to: 60 });
-    p.convoy([p.card('yacht2', { x: 20, s: 1.5, flip: true }), p.card('trawler', { x: -58, s: 1.3, flip: true })], { z: -72, y: -0.5, speed: -0.9, bob: 0.2, from: -90, to: 90 });
-    p.convoy([p.card('yacht3', { x: -10, s: 2.2, layer: 'far' }), p.card('yacht1', { x: 70, s: 2, layer: 'far' }), p.card('trawler', { x: -76, s: 2, layer: 'far' })], { z: -122, y: -0.6, speed: 1.2, bob: 0.3, from: -120, to: 120 });
-    p.put([['jetty', 19, -15.6, { y: 0.2, shade: 0 }], ['trawler', 33.5, -22, { y: -0.3, shade: 0, s: 0.95 }], ['jetty', -44, -18, { y: 0.2, shade: 0, flip: true }], ['palm1', -14.6, -10.6], ['palm2', -17.4, -11.4], ['palm1', 37, -11, { flip: true }], ['palm2', 34.8, -10.2, { flip: true, s: 0.85 }], ['palm1', -40, -11, { s: 1.1 }],
+    p.convoy([p.card('yacht1', { x: 4 })], { z: -34, y: -0.3, speed: 1.1, bob: 0.16, from: -60, to: 60, afloat: true });
+    p.convoy([p.card('yacht2', { x: 20, s: 1.5, flip: true }), p.card('trawler', { x: -58, s: 1.3, flip: true })], { z: -72, y: -0.45, speed: -0.9, bob: 0.2, from: -90, to: 90, afloat: true });
+    p.convoy([p.card('yacht3', { x: -10, s: 2.2, layer: 'far' }), p.card('yacht1', { x: 70, s: 2, layer: 'far' }), p.card('trawler', { x: -76, s: 2, layer: 'far' })], { z: -122, y: -0.55, speed: 1.2, bob: 0.3, from: -120, to: 120, afloat: true });
+    p.convoy([p.card('trawler', { x: 33.5, s: 0.95 })], { z: -22, y: -0.25, speed: 0, bob: 0.07, afloat: true });
+    p.put([['jetty', 19, -15.6, { y: 0.2, shade: 0 }], ['jetty', -44, -18, { y: 0.2, shade: 0, flip: true }], ['palm1', -14.6, -10.6], ['palm2', -17.4, -11.4], ['palm1', 37, -11, { flip: true }], ['palm2', 34.8, -10.2, { flip: true, s: 0.85 }], ['palm1', -40, -11, { s: 1.1 }],
       ['hut1', -23, -11], ['hut2', -27, -11], ['hut3', -31, -11], ['beach', 15.2, -9.6], ['gear', 26, -10], ['beach', -36, -8.8, { flip: true }], ['gear', -13.4, -8.4, { s: 0.8 }]]);
   } },
 
@@ -448,8 +462,8 @@ function fire(p, wild) {
   for (const [x, y, s] of craters) { p.smoke(x, y + 3, -208, s, { color: wild ? '#5b4560' : '#7d6478', rise: 34, n: 6, speed: 0.06, drift: 0.5 }); p.smoke(x + 1, y + 1, -207, s * 0.6, { color: wild ? '#b8564a' : '#d98a6c', rise: 12, n: 3, speed: 0.09 }); }
   const mid = p.hill(-108, 3, 3.4, 2.7, wild ? '#62506a' : '#83708a', wild ? '#4e3f58' : '#6d5b76', '#3a2f46', 0.45), near = p.hill(-55, 1.1, 1.8, 0.6, wild ? '#6c5870' : '#8f7a90', wild ? '#57465f' : '#78647e', '#40334a', 0.32);
   p.floor(wild ? '#66546a' : '#89748a', wild ? '#725e74' : '#958096'); p.lay();
-  // pools of lava, crusted at the edges, with bubbles
-  const pools = [[-15, -21, 4.6, 1.7], [18, -30, 7, 2.6], [-33, -30, 6, 2], [33, -16.6, 3.6, 1.2], [2, -45, 6, 1.7], [-26, -12, 2, 0.6]], crust = new Flats(), hot = new Flats();
+  // pools of lava, crusted at the edges, with bubbles (they grow, meet and rise with the game's: see weather.js)
+  const pools = POOLS, crust = new Flats(), hot = new Flats();
   pools.forEach(([x, z, w, d], i) => { crust.blob(x, z, w + 0.8, d + 0.45, i, '#3d3048', -0.03); hot.blob(x, z, w, d, i, '#ff6a2a', -0.02); hot.blob(x, z - 0.1, w * 0.78, d * 0.7, i, '#ff9d2e', -0.012); hot.blob(x + 0.4, z - 0.1, w * 0.4, d * 0.32, i + 1, '#ffd45a', -0.006); });
   // and a river of it, from the foot of the falls to the first pool
   const m = wild ? -1 : 1, river = [[-28, -44], [-24, -39], [-29, -34], [-33, -30], [-26, -25], [-19, -23], [-15, -21]].map(([x, z]) => [x * m, z]);
@@ -457,12 +471,15 @@ function fire(p, wild) {
   crust.ribbon(river, 2.1, '#3d3048', -0.029); hot.ribbon(river, 1.5, '#ff6a2a', -0.019); hot.ribbon(river, 0.95, '#ff9d2e', -0.011); hot.ribbon(river, 0.4, '#ffd45a', -0.005);
   p.g.add(crust.kit.build(p.b.groundMat), hot.kit.build(p.b.brightMat));
   const bubbles = pools.map(() => p.glow((k) => k.ball(0.5, '#ffb03a').ball(0.3, '#ffe08a', [0.1, 0.2, 0.25])));
-  p.move((dt, t) => bubbles.forEach((b, i) => { const [x, z, w, d] = pools[i], n = Math.floor(t * 0.7 + i * 0.37), u = (t * 0.7 + i * 0.37) % 1; b.position.set(x + Math.sin(n * 7 + i) * w * 0.6, 0.05 + u * 0.2, z + Math.sin(n * 3 + i) * d * 0.5); b.scale.setScalar(u < 0.85 ? u * 1.3 : 0.001); }));
+  p.move((dt, t) => bubbles.forEach((b, i) => { const [x, z, w, d] = pools[i], n = Math.floor(t * 0.7 + i * 0.37), u = (t * 0.7 + i * 0.37) % 1; b.position.set(x + Math.sin(n * 7 + i) * w * 0.6, Math.max(0, p.b.weather.height) + 0.05 + u * 0.2, z + Math.sin(n * 3 + i) * d * 0.5); b.scale.setScalar(u < 0.85 ? u * (p.b.weather.height > 0 ? 1.9 : 1.3) : 0.001); }));
+  // slabs of crust: they lie about until the lava lifts them, then drift on it
+  const slabs = [[15, -11.4, 0.8], [-33, -12, 1], [-9, -17, 0.8], [25, -21, 1], [-22, -25, 0.9], [38, -31, 1.2], [-44, -34, 1.2], [6, -36, 1]].map(([x, z, s], i) => [p.card('crust', { x, z, s, flip: i % 2 > 0 }), x]);
+  p.move((dt, t) => slabs.forEach(([m, x], i) => { const y = Math.max(0, p.b.weather.height), k = Math.min(1, y * 2); m.position.set(x + k * 2.2 * Math.sin(t * 0.11 + i * 2), y - k * 0.12 + k * 0.06 * Math.sin(t * 1.1 + i), m.position.z); m.rotation.z = k * 0.05 * Math.sin(t * 0.8 + i * 1.7); }));
   const N = ['spire1', 'basalt1', 'spire2', 'basalt2', 'spire1'];
   p.put(range(17, (i) => { const x = -106 + i * 13 + Math.sin(i * 7) * 3; return [N[(i * 3) % 5], x, -106.6, { y: mid(x) - 1.2, s: 1.3 + ((i * 5) % 3) * 0.25, flip: i % 2 > 0 }]; }), 'far');
   p.put(range(15, (i) => { const x = -78 + i * 11 + Math.sin(i * 5) * 2.6; return [N[(i * 3 + 1) % 4], x, -53.6, { y: near(x) - 0.7, s: 0.62 + (i % 3) * 0.12, shade: 0, flip: i % 2 > 0 }]; }));
   p.put([['falls', wild ? 28 : -28, -45, { s: 1.2, flip: wild }], ['arch', wild ? -28 : 28, -43, { s: 1.15 }], ['hornito', 26, -24, { s: 1.15 }], ['hornito', -40, -40, { s: 1.4 }], ['spire1', 42, -39], ['spire1', -42, -25, { flip: true }], ['spire2', 14.4, -40], ['basalt1', -16, -48, { s: 0.85 }], ['basalt1', 42, -26, { flip: true, s: 0.9 }], ['hut', wild ? 35 : -24, wild ? -22 : -24, { flip: wild }], ['hornito', -20, -29, { s: 0.7 }],
-    ['spire2', -31, -19], ['basalt2', 26.4, -18.4], ['dead', -21.4, -14], ['dead', 21.4, -13.6, { flip: true }], ['dead', -38, -17, { s: 1.2 }], ['crust', 15, -11.4, { s: 0.8 }], ['crust', -33, -12, { flip: true }], ['bombs', -14.2, -11.8], ['vent', 39, -13.4], ['bombs', 28.4, -11.4, { flip: true }], ['vent', -13, -32]]);
+    ['spire2', -31, -19], ['basalt2', 26.4, -18.4], ['dead', -21.4, -14], ['dead', 21.4, -13.6, { flip: true }], ['dead', -38, -17, { s: 1.2 }], ['bombs', -14.2, -11.8], ['vent', 39, -13.4], ['bombs', 28.4, -11.4, { flip: true }], ['vent', -13, -32]]);
   p.row('ridge', -7.4, 12);
   for (const [x, y, z] of [[39, 0.8, -13.6], [-13, 0.8, -32.2]]) p.smoke(x, y, z, 0.55, { color: '#efe2e6', rise: 6, n: 4, speed: 0.16, layer: 'far' });
   if (!wild) return;

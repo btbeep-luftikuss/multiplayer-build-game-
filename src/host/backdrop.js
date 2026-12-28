@@ -8,6 +8,7 @@ import * as TX from './textures.js';
 import { ASSETS, CITY, CLOUDS, Flats, loadTexture, spriteGeometry, hillCurve, addHill, addForest, seeded } from './scenery.js';
 import { Kit } from './shapes.js';
 import { PLACES, buildPlace, placeFor } from './places.js';
+import { Weather } from './weather.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -188,6 +189,7 @@ export class Backdrop {
     const shared = () => ({ uTint: { value: new THREE.Color('#ffffff') }, uWash: { value: new THREE.Color('#ffffff') }, uAmt: { value: 0 } });
     this.layers = { far: shared(), ground: shared(), props: shared(), city: shared(), cloud: shared() };
     this.wind = { value: 0 };
+    this.weather = new Weather(this); // (what the level's dangers do out here)
     this.group = new THREE.Group();
     // haze: far-off things fade a little towards the horizon colour (it follows the camera: see updateCamera
     // in render.js, and starts behind the field, so the play area is never hazy)
@@ -228,6 +230,7 @@ export class Backdrop {
     const u = this.layers[layer];
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
+      this.weather.touch(s, true);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform vec3 uWash; uniform float uAmt;')
         .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight * uTint, uWash, uAmt);\n#include <opaque_fragment>');
@@ -626,7 +629,9 @@ export class Backdrop {
     }
     const su = this.sky.material.uniforms;
     su.time.value = time; su.aspect.value = aspect;
-    const blow = this.now.wind;
+    // the wind: a breeze to the right, or the level's gusts, whichever way they blow
+    const W = this.weather, gusty = W.feel.gust !== null, drift = this.drift = gusty ? W.gust * Math.max(3, this.now.wind) : this.now.wind, blow = gusty ? 0.4 + Math.abs(drift) : drift;
+    W.update(dt, time);
     if (this.next) { // folding away, then up with the new one
       this.rise = (this.rise ?? 1) - dt * 4.5;
       if (this.rise <= 0) { this.wait = 0; this.place = this.next; this.next = null; this.rise = 0; this.showPlace(); } else this.fold();
@@ -637,12 +642,12 @@ export class Backdrop {
       this.fold();
     }
     this.places.get(this.place).update(dt, time, blow);
-    for (const c of this.clouds) { c.position.x += dt * c.userData.speed * blow; if (c.position.x > 165) c.position.x -= 330; }
+    for (const c of this.clouds) { c.position.x += dt * c.userData.speed * drift; if (Math.abs(c.position.x) > 165) c.position.x -= Math.sign(c.position.x) * 330; }
     this.bank.position.x = -20 + 14 * Math.sin(time * 0.012);
     this.balloons.forEach((b, i) => {
-      b.position.x += dt * b.userData.speed * Math.min(blow, 2);
+      b.position.x += dt * b.userData.speed * clamp(drift, -2, 2);
       b.position.y = b.userData.y + Math.sin(time * 0.3 + i * 2) * 2;
-      if (b.position.x > 125) b.position.x = -125;
+      if (Math.abs(b.position.x) > 125) b.position.x *= -0.999;
     });
     for (const b of this.birds) {
       b.position.x += dt * 2.2;

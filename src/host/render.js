@@ -8,6 +8,7 @@ import * as TX from './textures.js';
 import { Backdrop, GROUNDS, groundSlab, tufts, moodFor } from './backdrop.js';
 import { LEVEL_PLACES, PLACES, placeFor } from './places.js';
 import { warmPlace } from './scenery.js';
+import { CALM, feelOf } from './weather.js';
 import { Showpiece } from './showpiece.js';
 import { INK, outlineMaterial, hullOf, extrude, roundedRect } from './shapes.js';
 import { Airlift, makeTruck, easeOut } from './delivery.js';
@@ -1033,6 +1034,7 @@ export class Renderer {
     this.backdrop.setMood(this.title ? 'day' : moodFor(sim, game));
     this.backdrop.setPlace(this.title ? 'meadow' : placeFor(sim, game));
     if (this.time > 4 && this.warmFor !== game.levelId) { this.warmFor = game.levelId; for (const id of [game.levelId, game.levelId + 1]) warmPlace(LEVEL_PLACES[id]); } // (its pictures, and the next level's)
+    this.backdrop.weather.feel = this.title ? CALM : feelOf(sim);
     this.backdrop.update(dt, this.time, this.camera.aspect);
     this.updateParticles(dt);
     this.founder.update(dt, this.title ? this.showpiece.airlift : this.airlift);
@@ -1055,6 +1057,7 @@ export class Renderer {
     if (sim.mods.wind && Math.abs(sim.wind) > 0.15 && Math.random() < dt * 40 * Math.abs(sim.wind) / sim.mods.wind.max) {
       const dir = Math.sign(sim.wind);
       add({ x: dir > 0 ? view.x0 : view.x1, y: rnd(sim.padTop + 0.5, sim.topY - 1), vx: dir * rnd(7, 11), vy: rnd(-0.3, 0.3), life: 3.5, size: 0.07, color: '#ffffff' });
+      add({ x: (dir > 0 ? view.x0 : view.x1) * 1.6, y: rnd(1.5, sim.topY + 6), z: rnd(-38, -9), vx: dir * rnd(13, 20), vy: rnd(-0.4, 0.4), life: 4.5, size: 0.11, color: '#ffffff' }); // (and far behind the field)
     }
     // a conveyor belt: its chevrons run with the belt
     if (this.beltMat) this.beltMat.map.offset.x -= sim.belt * dt;
@@ -1062,6 +1065,7 @@ export class Renderer {
     if (sim.quaking) {
       this.shakeAmt = Math.max(this.shakeAmt, 0.18);
       if (Math.random() < dt * 25) add({ x: rnd(-L.padHalf, L.padHalf), y: 0.05, vx: rnd(-0.6, 0.6), vy: rnd(0.4, 1.2), life: 1.2, size: rnd(0.15, 0.3), color: '#c9b49a', z: rnd(1.1, 1.5) });
+      if (Math.random() < dt * 30) add({ x: rnd(view.x0, view.x1) * 1.7, y: 0.3, vx: rnd(-0.8, 0.8), vy: rnd(0.8, 2.2), life: 1.8, size: rnd(0.3, 0.65), color: '#efe3cc', z: rnd(-44, -10) });
     }
     // the ice: snow drifting down
     if (sim.mods.ice && Math.random() < dt * 30) add({ x: rnd(view.x0, view.x1), y: sim.topY + 1, vx: rnd(-0.3, 0.3), vy: -rnd(0.8, 1.5), life: 12, size: rnd(0.05, 0.11), color: '#ffffff' });

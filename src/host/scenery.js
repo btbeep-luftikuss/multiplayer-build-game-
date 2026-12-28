@@ -71,6 +71,7 @@ export function warmPlace(name) {
 // lit after dark, added on top. b: the backdrop
 const EMBER = ['volcano', 'eruption'];
 
+const SWAYS = /^(pine|tree|oak|birch|palm|cypress|olive|fern|flowers|bent|washing|dead|bunting|floss|hay|topiary)\d*$/; // (what bends in the wind)
 export class PlaceSheet {
   constructor(name, b) {
     this.info = PLACE_ART[name];
@@ -88,6 +89,7 @@ export class PlaceSheet {
   lamp(layer) {
     if (!this.lamps.has(layer)) {
       const m = new THREE.MeshBasicMaterial({ map: this.lights, color: this.tone, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, visible: false });
+      m.onBeforeCompile = (s) => this.b.weather.touch(s); m.customProgramCacheKey = () => 'lamp';
       m.userData.strength = layer === 'city' ? 0.5 : layer === 'far' ? 0.75 : 0.9;
       this.lamps.set(layer, m);
       if (this.lights.image) { this.b.nightMats.add(m); this.b.apply(); }
@@ -106,6 +108,7 @@ export class PlaceSheet {
     g.translate(x + (flip ? -(x0 + w / 2) : x0 + w / 2) * sx, y + (y0 + h / 2) * sy, z);
     const uv = g.attributes.uv, u0 = (px + 0.5) / W, u1 = (px + pw - 0.5) / W, v0 = 1 - (py + ph - 0.5) / H, v1 = 1 - (py + 0.5) / H;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) > 0.5) !== flip ? u1 : u0, uv.getY(i) > 0.5 ? v1 : v0);
+    leans(g, y, SWAYS.test(name) ? 1 : 0);
     return g;
   }
   size(name) { const [, , pw, ph, x0, y0, k] = this.info.pics[name]; return { w: pw / k, h: ph / k, foot: y0, mid: x0 + pw / k / 2 }; }
@@ -117,6 +120,9 @@ export class PlaceSheet {
   }
   sleep() { this.map?.dispose(); this.lights?.dispose(); } // (off the graphics card while we're somewhere else)
 }
+
+// how far each corner leans with the wind: as much as it's up from y (see weather.js)
+function leans(g, y, k) { const p = g.attributes.position; g.setAttribute('sway', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => k * Math.max(0, p.getY(i) - y)), 1)); return g; }
 
 // ---------- the painted hills and the trees on them (the field's backdrop, and the record builds' street) ----------
 
@@ -168,7 +174,7 @@ export function addForest(parent, rnd, z, f, x0, x1, n, h0, h1, mat, { kinds = T
   }
   if (!list.length) return null;
   list.sort((a, b) => a.z - b.z); // (their soft edges blend with what is already drawn: the far ones first)
-  const geos = list.map((t) => spriteGeometry(t.kind, t.h).translate(t.x, t.y, t.z));
+  const geos = list.map((t) => leans(spriteGeometry(t.kind, t.h).translate(t.x, t.y, t.z), t.y, 1));
   const m = new THREE.Mesh(mergeGeometries(geos), mat);
   for (const gg of geos) gg.dispose();
   m.position.z = z;

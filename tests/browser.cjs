@@ -129,6 +129,26 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await tv.screenshot({ path: path.join(out, 'tv-levels.png') });
   ok(await tv.evaluate(() => window.__claw.game.level.name === 'Endless Remix'), 'every level loads and plays on the TV, hazards and all');
   ok(new Set(ids.slice(0, 21).map((id) => places[id])).size === 21 && !Object.values(places).includes('none'), `every level is somewhere else (${Object.values(places).join(', ')})`);
+  // the country behind the field goes along with what the level does: the lava floods it, the wind and the tide reach it
+  const felt = {};
+  for (const [id, key] of [[6, 'lava'], [2, 'wind'], [8, 'tide']]) {
+    felt[key] = await tv.evaluate(async (id) => {
+      const { game: g, renderer: r } = window.__claw, w = r.backdrop.weather;
+      g.toLobby(); g.setLevel(id); g.startRound();
+      const dry = !w.lava?.visible;
+      g.phase = 'play'; g.timeLeft = g.roundTime() * 0.4; g.sim.time = 5.5; // (well into the round; a gust is blowing, and the line is on its way up)
+      const end = Date.now() + 9000; let seen = {};
+      while (Date.now() < end) {
+        await new Promise((d) => setTimeout(d, 200));
+        const s = g.sim;
+        seen = { front: s.lavaY, behind: w.lava?.visible ? w.lava.position.y : null, wind: s.wind, gust: w.gust, line: s.finishHeight - s.finishBase, tide: w.tide, dry };
+        if (id === 6 ? seen.behind > 1 : id === 2 ? w.gust * s.wind > 0.05 : w.tide * seen.line > 0.1) break;
+      }
+      return seen;
+    }, id);
+  }
+  ok(felt.lava.dry && felt.lava.front > 1 && Math.abs(felt.lava.front - felt.lava.behind) < 0.1, `the lava behind the field stands as high as the lava in front (${felt.lava.behind?.toFixed(2)} m, ${felt.lava.front?.toFixed(2)} m)`);
+  ok(felt.wind.gust * felt.wind.wind > 0 && felt.tide.tide * felt.tide.line > 0 && felt.wind.behind === null, `the trees lean with the gusts, and the tide goes with the finish line (${felt.wind.gust.toFixed(2)}, ${felt.tide.tide.toFixed(2)})`);
   // the level select: a helicopter hovers over the current level, flies to the next one picked, and the scenery follows
   const marked = [];
   for (const id of [14, 3, 21]) {
