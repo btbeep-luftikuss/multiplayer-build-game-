@@ -3,6 +3,7 @@ import { Sim, STEP, LAYOUT } from '../src/sim/sim.js';
 import { Game } from '../src/sim/game.js';
 import { LEVELS, levelHeight, remixLevel } from '../src/shared/levels.js';
 import { cleanRecords, keepBuild } from '../src/host/records.js';
+import { tiedTower } from './builder.mjs';
 
 let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
@@ -183,7 +184,7 @@ console.log('Levels: progress');
   g.startRound();
   run(g, 3.1);
   ok(g.roundTime() === LEVELS[0].time && g.timeLeft > LEVELS[0].time - 1 && g.players.get('a').inv[0].id === LEVELS[0].pool[0][0], "the level's time limit and pieces");
-  for (let i = 0; i < 9; i++) g.sim.createPiece('stone-cube', 0, 0, g.sim.padTop + 0.5 + i, 0);
+  tiedTower(g.sim, 0, 7.3);
   run(g, 10);
   const r = g.result;
   ok(g.phase === 'result' && r.success && r.level.id === 1 && r.unlocked === 2 && r.next === 2, `won: Level 2 unlocked (in ${r?.level?.time} s)`);
@@ -198,14 +199,14 @@ console.log('Levels: progress');
   g2.startRound(); run(g2, 3.1);
   ok(g2.sim.mods.wind && g2.sim.mods.tilt && g2.sim.mods.magnets && g2.sim.mods.lava, 'the final level combines wind, the rocking base, magnets and lava');
   ok(g2.sim.rafts && Math.abs(g2.sim.lavaTop - (g2.sim.padTop + g2.sim.finishHeight / 2)) < 0.01, `  its lava rises halfway up the tower (to ${(g2.sim.lavaTop - g2.sim.padTop).toFixed(1)} m of ${g2.sim.finishHeight.toFixed(1)} m), with the shelves on rafts`);
-  for (let i = 0; i < 12; i++) g2.sim.createPiece('stone-cube', 0, 0, g2.sim.padTop + 0.5 + i, 0);
+  tiedTower(g2.sim, 0, g2.sim.finishHeight + 0.3);
   g2.timeLeft = 0.5;
   run(g2, 6);
   const g3 = new Game({ progress: { unlocked: 10, levels: Object.fromEntries(LEVELS.map((l) => [l.id, { done: true, best: 60 }])) } });
   g3.addPlayer('a', 'A');
   ok(g3.setLevel('remix') && g3.level.name === 'Endless Remix' && Object.keys(g3.level.mods).length >= 2, 'with Level 10 beaten the Remix opens');
   g3.startRound(); run(g3, 3.1);
-  for (let i = 0; i < 12; i++) g3.sim.createPiece('stone-cube', 0, 0, g3.sim.padTop + 0.5 + i, 0);
+  tiedTower(g3.sim, 0, g3.sim.finishHeight + 0.3);
   g3.timeLeft = 0.5; run(g3, 6);
   if (g3.result?.success) ok(g3.progress.remix.wins === 1 && g3.result.next === 'remix', 'a won remix counts, and the next one is ready');
   const mix = remixLevel(3, Math.random);
@@ -220,23 +221,23 @@ console.log('Levels: record builds');
   g.startRound();
   run(g, 3.1);
   g.drainEvents();
-  for (let i = 0; i < 9; i++) g.sim.createPiece('stone-cube', 0, 0, g.sim.padTop + 0.5 + i, 0);
+  tiedTower(g.sim, 0, 7.3);
   run(g, 10);
   const ev = g.drainEvents().find((e) => e.type === 'build');
   const b = ev?.build;
   ok(g.result?.success && ev && ev.id === 1 && ev.newBest, 'a won level sends its tower to the TV');
-  ok(b && b.pieces.length === 9 && b.pieces.every(([t, x, y, a]) => t === 'stone-cube' && Math.abs(x) < 0.5 && y > g.sim.padTop && Number.isFinite(a)), `with every piece of the tower and where it stood (${b?.pieces.length})`);
+  ok(b && b.pieces.length === 15 && b.pieces.every(([t, x, y, a]) => /^stone-/.test(t) && Math.abs(x) < 1.2 && y > g.sim.padTop && Number.isFinite(a)), `with every piece of the tower and where it stood (${b?.pieces.length})`);
   ok(b && b.time === g.result.level.time && b.name === LEVELS[0].name && Math.abs(b.height - g.result.height) < 0.01 && b.finish > b.padTop, 'its time, height and finish line');
   ok(b && b.pads.length >= 1 && b.pads.every((p) => p.pts.length >= 3), 'and the outline of what it stood on');
   ok(b && b.players.length === 2 && b.players[0].name === 'Ana' && /^#/.test(b.players[0].color), 'and who was playing');
   ok(JSON.stringify(b).length < 4000, `small enough to keep (${JSON.stringify(b).length} bytes)`);
   // the TV keeps the first one, then only faster ones
   const recs = {};
-  ok(keepBuild(recs, ev) && recs['1'].pieces.length === 9, 'the first win of a level is kept');
+  ok(keepBuild(recs, ev) && recs['1'].pieces.length === 15, 'the first win of a level is kept');
   ok(!keepBuild(recs, { ...ev, newBest: false, build: { ...b, time: b.time + 5 } }) && recs['1'].time === b.time, 'a slower one is not');
   ok(keepBuild(recs, { ...ev, newBest: false, build: { ...b, time: b.time - 5 } }) && recs['1'].time === b.time - 5, 'a faster one replaces it');
   const back = cleanRecords(JSON.parse(JSON.stringify({ ...recs, 2: { pieces: [['nope', 0, 0, 0]], time: 3 }, 99: recs['1'], remix: 'x' })));
-  ok(Object.keys(back).join() === '1' && back['1'].pieces.length === 9, 'what comes back from storage is checked');
+  ok(Object.keys(back).join() === '1' && back['1'].pieces.length === 15, 'what comes back from storage is checked');
   ok(Object.keys(cleanRecords('junk')).length === 0 && Object.keys(cleanRecords(null)).length === 0, 'and junk is ignored');
   // every level's ground can be pictured (pads in place, a base under a rocking or soft one)
   const shapes = [];
@@ -262,8 +263,8 @@ for (const id of [3]) {
   g.addPlayer('a', 'A'); g.addPlayer('b', 'B');
   g.setLevel(id); g.startRound(); run(g, 3.1);
   const s = g.sim;
-  s.createPiece('stone-slab', 0, 0, s.padTop + 0.4, 0);
-  for (let i = 0; i < 10; i++) s.createPiece('wood-cube', 0, 0, s.padTop + 1.3 + i, 0);
+  s.createPiece('wood-raft', 0, 0, s.padTop + 0.2, 0);
+  for (let y = 0.4; y < 9; y += 2.5) for (const [t, x, dy] of [['wood-cube', -0.7, 0.5], ['wood-cube', 0.7, 0.5], ['wood-cube', -0.7, 1.5], ['wood-cube', 0.7, 1.5], ['wood-short', 0, 2.25]]) s.createPiece(t, 0, x, s.padTop + y + dy, 0);
   let false0 = 0, collapses = 0, fails = 0, k = 0;
   run(g, 16, () => {
     // jolt the jelly: pieces dropped on it now and then, away from the tower
@@ -294,11 +295,11 @@ console.log('Level 8: win early above the top of the swing, or at the end');
 {
   const mk = () => { const g = new Game({ progress: { unlocked: 8 } }); g.addPlayer('a', 'A'); g.setLevel(8); g.startRound(); run(g, 3.1); return g; };
   const g = mk(), s = g.sim;
-  for (let i = 0; i < Math.floor(s.finishBase) - 1; i++) s.createPiece('stone-cube', 0, 0, s.padTop + 0.5 + i, 0);
+  tiedTower(s, 0, s.finishBase - 1);
   run(g, 8);
   ok(g.phase === 'play', `a tower inside the swing (${s.tower.height.toFixed(1)} m) gets no early win`);
   const g2 = mk(), s2 = g2.sim;
-  for (let i = 0; i < Math.ceil(s2.finishBase + s2.lineAmp) + 1; i++) s2.createPiece('stone-cube', 0, 0, s2.padTop + 0.5 + i, 0);
+  tiedTower(s2, 0, s2.finishBase + s2.lineAmp + 0.3);
   run(g2, 10);
   ok(g2.phase === 'result' && g2.result.success && g2.result.early, `above the top of the swing (${s2.tower.height.toFixed(1)} m): the hold check runs and the level is won early`);
 }

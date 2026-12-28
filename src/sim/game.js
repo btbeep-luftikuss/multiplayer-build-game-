@@ -2,8 +2,8 @@
 // check, power-ups, refills and the end-of-round results; and VS mode's teams, shared pile of pieces and
 // cannons. Everything physical lives in sim.js.
 import { Sim, STEP, CANNON } from './sim.js';
-import { KITS, PIECES, SPECIAL_IDS, PLAYER_COLORS } from '../shared/pieces.js';
-import { LEVELS, REMIX_AFTER, levelById, levelHeight, remixLevel } from '../shared/levels.js';
+import { KITS, PIECES, LONG, SPECIAL_IDS, PLAYER_COLORS } from '../shared/pieces.js';
+import { LEVELS, REMIX_AFTER, levelById, forCrew, floorLines, remixLevel } from '../shared/levels.js';
 
 export const MAX_PLAYERS = 8;
 export const DEFAULT_SETTINGS = { roundTime: 240, difficulty: 'normal', powerups: true, cannons: true };
@@ -40,7 +40,7 @@ export function teamInfo(teams, t) {
 
 // how high the finish line is, above the build pad
 export function finishHeightFor(players, difficulty) {
-  const n = Math.max(2, players);
+  const n = Math.max(2, Math.min(4, players)); // (a bigger crew gets more floors to tie instead: see floors())
   const [base, per] = { easy: [4.5, 0.5], normal: [6, 0.6], hard: [7.5, 0.8] }[difficulty] || [6, 0.6];
   return Math.round((base + per * n) * 2) / 2;
 }
@@ -50,10 +50,12 @@ export function cleanName(name, fallback) {
   return s || fallback;
 }
 
-// the more players, the fewer pieces each (2 players get the full kit, 8 about half)
-export const kitShare = (players) => Math.max(0.45, 1 - (Math.max(2, players) - 2) * 0.09);
+// the more players, the fewer pieces each (2 players get the full kit, 8 about half, someone on their own extra)
+export const kitShare = (players) => (players < 2 ? 1.5 : Math.max(0.45, 1 - (players - 2) * 0.09));
+// (but long pieces hardly fewer: a bigger crew has more floors to tie)
 const kitInventory = (slot, players = 2, pool = null) => (pool || KITS[slot % KITS.length].items).map(([id, n]) => {
-  const m = Math.max(1, Math.round(n * kitShare(players)));
+  const share = kitShare(players);
+  const m = Math.max(1, LONG.has(PIECES[id].shape) ? Math.ceil(n * (0.4 + 0.6 * share)) : Math.round(n * share));
   return { id, n: m, max: m };
 });
 
@@ -219,7 +221,7 @@ export class Game {
   }
   // VS: a team's power-ups changed: its players' phones need the new list
   bumpTeam(t) { for (const q of this.players.values()) if (this.teamOf(q) === t) q.invVersion++; }
-  freshStats() { return { placed: 0, highest: 0, grabs: 0, lost: 0 }; }
+  freshStats() { return { placed: 0, highest: 0, grabs: 0, lost: 0, tied: 0 }; }
   clock() { return this.t; }
 
   // ---------- controls (from phones) ----------
@@ -324,15 +326,22 @@ export class Game {
   // the level being played (null in free play)
   get level() {
     if (this.mode !== 'levels') return null;
-    if (this.levelId === 'remix') return this.remixDef || (this.remixDef = remixLevel(this.progress.remix.wins, this.random));
-    return levelById(this.levelId);
+    const def = this.levelId === 'remix' ? this.remixDef || (this.remixDef = remixLevel(this.progress.remix.wins, this.random)) : levelById(this.levelId);
+    // fitted to the crew
+    if (this.fitted?.def !== def || this.fitted.players !== this.crew) this.fitted = { def, players: this.crew, level: forCrew(def, this.crew) };
+    return this.fitted.level;
   }
+
+  // how many the level is fitted to: whoever is there, but it doesn't change in the middle of a round
+  get crew() { return this.roundCrew || Math.max(1, this.activeCount); }
 
   roundTime() { return this.level ? this.level.time : this.settings.roundTime; }
   // (in VS they don't go in the shared pile: every team gets the same ones, for that team only)
   powerupsOn() { return this.level ? this.level.powerups : this.settings.powerups; }
-  targetHeight() { return this.level ? levelHeight(this.level, this.activeCount) : finishHeightFor(this.activeCount, this.settings.difficulty); }
-  kitFor(p) { return this.mode === 'vs' ? this.pool : kitInventory(p.slot, this.activeCount, this.level ? this.level.pool : null); }
+  targetHeight() { return this.level ? this.level.height : finishHeightFor(this.crew, this.settings.difficulty); }
+  // the floors to tie on the way up (VS has none: there the taller tower wins, and the cannons see to thin ones)
+  floors() { return this.mode === 'vs' ? [] : this.level ? this.level.floors : floorLines(this.targetHeight(), this.crew); }
+  kitFor(p) { return this.mode === 'vs' ? this.pool : kitInventory(p.slot, this.crew, this.level ? this.level.pool : null); }
 
   // ---------- VS: teams and the shared pile ----------
 
@@ -429,15 +438,18 @@ export class Game {
     }
     const maxLevel = Math.max(0, ...[...this.players.values()].filter((p) => p.present).map((p) => Math.floor(p.slot / 2)));
     if (maxLevel >= this.sim.layout.levels) { this.newSim(); return; }
-    if (h === this.sim.finishHeight) return;
+    const floors = this.floors();
+    if (h === this.sim.finishHeight && floors.join() === this.sim.floors.join()) return;
+    // (the wind, the rocking base and so on are fitted to the crew too)
+    if (this.level && JSON.stringify(this.level.mods) !== JSON.stringify(this.sim.mods)) { this.newSim(); return; }
     const gap = this.sim.topY - (this.sim.finishY - this.sim.finishHeight + h);
     if (gap < 5.5 || gap > 8) this.newSim();
-    else this.sim.setFinishHeight(h);
+    else this.sim.setFinishHeight(h, floors);
   }
 
   newSim() {
     const vs = this.mode === 'vs' ? this.vsSetup() : null;
-    this.sim = new Sim({ finishHeight: this.targetHeight(), players: Math.max(2, this.activeCount), mods: this.level ? this.level.mods : {}, vs });
+    this.sim = new Sim({ finishHeight: this.targetHeight(), players: Math.max(2, this.activeCount), mods: this.level ? this.level.mods : {}, vs, floors: this.floors() });
     for (const p of this.players.values()) if (p.present) this.sim.addPlayer(p.slot);
   }
 
@@ -451,6 +463,7 @@ export class Game {
     if (this.mode === 'levels' && !this.levelAvailable(this.levelId)) this.levelId = 1;
     if (this.levelId === 'remix' && this.phase !== 'lobby') this.remixDef = null; // a fresh mix each go
     this.round++;
+    this.roundCrew = this.activeCount;
     this.newSim();
     this.cannon = null;
     if (this.mode === 'vs') this.refreshPool(this.phase === 'lobby'); // (from the lobby: the pile it showed)
@@ -477,6 +490,7 @@ export class Game {
 
   // back to free play (to change settings, or wait for more players)
   toLobby() {
+    this.roundCrew = 0;
     this.newSim();
     this.cannon = null;
     this.teamPower = null;
@@ -649,6 +663,11 @@ export class Game {
     if (e.type === 'lock') {
       const p = bySlot(e.slot);
       if (p && this.phase === 'play') { p.stats.placed++; p.stats.highest = Math.max(p.stats.highest, e.top); }
+    } else if (e.type === 'floorwarn') {
+      if (this.phase === 'play') for (const p of this.players.values()) if (p.present) this.toast(p, `Floor ${e.floor} isn't tied! Lay a long piece across two others`);
+    } else if (e.type === 'floortied') {
+      const p = bySlot(e.slot);
+      if (p && this.phase === 'play') { p.stats.tied++; this.toast(p, e.all ? 'You tied the last floor! Now reach the line' : `You tied floor ${e.floor}!`); }
     } else if (e.type === 'grab') {
       const p = bySlot(e.slot);
       if (p && this.phase === 'play') p.stats.grabs++;
@@ -810,6 +829,7 @@ export class Game {
         if (best[key] >= min && players.filter((x) => x[key] === best[key]).length === 1) awards.push({ title, slot: best.slot, name: best.name, value: best[key] });
       };
       top('placed', 'Master Builder');
+      top('tied', 'Ties It Together');
       top('highest', 'Sky Reacher', 0.5);
       top('grabs', 'Grabby Hands', 3);
       top('lost', 'Butterfingers');
@@ -850,7 +870,9 @@ export class Game {
     this.best = Math.max(this.best, height);
     const players = [...this.players.values()].map((p) => ({ slot: p.slot, name: p.name, color: p.color, ...p.stats }));
     const awards = this.awardsFor(players);
-    this.result = { success, height, finish, stars, roundTime: this.roundTime(), used: this.elapsed, best: this.best, pieces: this.sim.tower.count, players, awards, round: this.round, early: early && success, timeLeft: this.timeLeft };
+    // (tall enough, but not tied: which floor it came down to)
+    const loose = !success && this.sim.tower.tall >= finish ? this.sim.tower.tied + 1 : 0;
+    this.result = { success, height, finish, loose, tall: this.sim.tower.tall, floors: [this.sim.tower.tied, this.sim.floors.length], stars, roundTime: this.roundTime(), used: this.elapsed, best: this.best, pieces: this.sim.tower.count, players, awards, round: this.round, early: early && success, timeLeft: this.timeLeft };
     if (this.mode === 'levels') this.levelResult(success);
     this.setPhase('result');
     this.emit({ type: 'result', result: this.result });
@@ -912,6 +934,8 @@ export class Game {
       tl: Math.ceil(this.timeLeft),
       cd: this.phase === 'countdown' ? Math.max(1, Math.ceil(COUNTDOWN - this.phaseT)) : this.phase === 'hold' ? Math.max(1, Math.ceil(HOLD_TIME - this.phaseT)) : 0,
       h: Math.round(this.sim.tower.height * 10) / 10,
+      fl: [this.sim.tower.tied, this.sim.floors.length],
+      sk: this.sim.tower.stuck,
       f: Math.round(this.sim.finishHeight * 10) / 10,
       g: !c ? 0 : c.state === 'holding' ? 2 : c.state === 'closed' ? 1 : 0,
       hn: hold ? PIECES[hold.piece.type].name : '',

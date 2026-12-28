@@ -11,7 +11,7 @@ const STEPS = [
   ['Join', 'Scan the code with your phone. It becomes your claw\'s controller.'],
   ['Pick a piece', 'Tap one on your phone and it lands on your truck at the side.'],
   ['Grab it', 'Drag the pad to move and lower the claw, then GRAB. Or tap DROP: it lowers and grabs by itself.'],
-  ['Build up', 'Swing it over, let go, and get the tower over the finish line. Hands off for 5 seconds: does it stand?'],
+  ['Tie it together', 'A column alone doesn\'t count: lay a long piece across two others to tie each floor. Then over the finish line, and hands off for 5 seconds!'],
 ];
 const MODES = [
   ['play', 'Free Play', 'One tower, everyone together.'],

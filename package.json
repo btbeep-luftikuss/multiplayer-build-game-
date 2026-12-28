@@ -9,7 +9,7 @@
     "dev": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs",
-    "test": "node tests/physics.test.mjs && node tests/game.test.mjs && node tests/vs.test.mjs && node tests/levels.test.mjs && node tests/levels-2.test.mjs && node tests/chaos.test.mjs && node tests/chaos-levels.test.mjs"
+    "test": "node tests/physics.test.mjs && node tests/game.test.mjs && node tests/vs.test.mjs && node tests/levels.test.mjs && node tests/levels-2.test.mjs && node tests/crews.test.mjs && node tests/chaos.test.mjs && node tests/chaos-levels.test.mjs"
   },
   "devDependencies": {
     "aedes": "^1.2.0",

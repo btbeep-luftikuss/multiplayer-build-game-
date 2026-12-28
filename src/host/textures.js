@@ -184,6 +184,22 @@ export function checkerTexture() {
 }
 
 // the finish line: a row of round dots (one per 0.6 m tile)
+// a dash, to repeat along a line
+export function dashTexture() {
+  if (cache.has('dash')) return cache.get('dash');
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.strokeStyle = '#1d1d2b'; g.lineWidth = 6;
+  g.beginPath(); g.roundRect(14, 7, 88, 18, 9); g.stroke(); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  cache.set('dash', t);
+  return t;
+}
+
 export function dotsTexture() {
   if (cache.has('dots')) return cache.get('dots');
   const c = document.createElement('canvas');

@@ -128,6 +128,9 @@ export const SHAPES = {
   },
 };
 
+// long pieces with a flat underside: they lie across two others and tie a floor together (the phone marks them)
+export const LONG = new Set(['beam', 'shortbeam', 'plank', 'slab', 'girder', 'raft', 'longbeam', 'pallet', 'big', 'arch']);
+
 // the silhouette of a shape: { pts } for polygons, { r } for circles
 export function outlineOf(shapeId) {
   const s = SHAPES[shapeId];

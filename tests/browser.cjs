@@ -132,13 +132,13 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
     const g = window.__claw.game;
     g.toLobby(); g.setLevel(1); g.startRound();
     for (let i = 0; i < 200; i++) g.step();
-    for (let i = 0; i < 9; i++) g.sim.createPiece('stone-cube', 0, 0, g.sim.padTop + 0.5 + i, 0);
+    for (let y = 0; y < 7.2; y += 1.8) for (const [t, x, dy] of [['stone-cube', -0.7, 0.5], ['stone-cube', 0.7, 0.5], ['stone-slab', 0, 1.4]]) g.sim.createPiece(t, 0, x, g.sim.padTop + y + dy, 0);
     for (let i = 0; i < 60 * 30 && g.phase !== 'result'; i++) g.step();
     return !!g.result?.success;
   });
   await sleep(2400);
   const saved = await tv.evaluate(() => (JSON.parse(localStorage.getItem('claw-records') || '{}')['1'] || {}).pieces?.length || 0);
-  ok(won && saved === 9, `a won level's tower is kept on the TV (${saved} pieces)`);
+  ok(won && saved === 12, `a won level's tower is kept on the TV (${saved} pieces)`);
   ok(await tv.waitForSelector('#results .saved', { state: 'visible', timeout: 30000 }).then(() => true, () => false), 'and the results say so (after the founder\'s visit)');
   await tv.evaluate(() => window.__claw.game.toLobby());
   await ana.waitForSelector('.leader-bar .settings');

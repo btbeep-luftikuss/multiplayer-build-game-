@@ -3,6 +3,7 @@ import { Sim, STEP } from '../src/sim/sim.js';
 import { Game } from '../src/sim/game.js';
 import { LEVELS, REMIX_AFTER, remixLevel, MOD_INFO } from '../src/shared/levels.js';
 import { PIECES } from '../src/shared/pieces.js';
+import { tiedTower } from './builder.mjs';
 
 let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
@@ -197,17 +198,12 @@ for (let id = 11; id <= 21; id++) {
   ok(g.setLevel(id), `Level ${id} can be picked once Level ${id - 1} is beaten`);
   g.startRound(); run(g, 3.1);
   const s = g.sim, goal = s.finishHeight;
-  const tall = (x, type = 'stone-big') => { let i = 0; while (s.tower.height < goal + 0.6 && i++ < 30) { s.createPiece(type, 0, x, s.padTop + s.tower.height + (s.mods.hill ? 1.4 : 0.7), 0); run(g, 0.5); } };
-  if (s.mods.twin) {
-    for (let i = 0; i < 12; i++) { s.createPiece('stone-big', 0, -5, s.padTop + 0.6 + i * 1.05, 0); s.createPiece('stone-big', 0, 5, s.padTop + 0.6 + i * 1.05, 0); }
-    run(g, 4);
-  } else if (s.mods.bridge) {
-    s.createPiece('metal-bridge', 0, 0, s.padTop + 0.3, 0); run(g, 1.5);
-    tall(0);
-  } else if (s.mods.hill) {
-    s.createPiece('stone-shim', 0, -1, s.padTop + 0.6, 0); run(g, 1.5);
-    tall(-1);
-  } else tall(0);
+  const top = goal + (s.lineAmp || 0) + 0.3;
+  if (s.mods.twin) { tiedTower(s, -5, top); tiedTower(s, 5, top); }
+  else if (s.mods.bridge || s.mods.hill) { // a flat start first
+    s.createPiece(s.mods.bridge ? 'metal-bridge' : 'stone-shim', 0, 0, s.padTop + 0.6, 0); run(g, 1.5);
+    tiedTower(s, 0, top, s.tower.tall);
+  } else tiedTower(s, 0, top);
   run(g, 14, () => g.phase !== 'result');
   const r = g.result;
   ok(r && r.success && r.level.id === id && (id < 21 ? r.next === id + 1 : r.allDone && r.next === 'remix'), `Level ${id} won with a ${s.tower.height.toFixed(1)} m tower (goal ${goal} m)${id === 21 ? ': every level beaten, on to the Remix' : ''}`);
@@ -219,15 +215,15 @@ console.log('Level 21, Odd Shapes: only awkward pieces');
   const easy = ['cube', 'brick', 'plank', 'shortbeam', 'beam', 'longbeam', 'slab', 'crate', 'big', 'hex', 'raft', 'pallet', 'post', 'tall', 'barrel', 'shim'];
   ok(lv.pool.every(([id]) => !easy.includes(PIECES[id].shape)), `no easy pieces: ${lv.pool.map(([id]) => PIECES[id].name).join(', ')}`);
   ok(Object.keys(lv.mods).every((k) => MOD_INFO[k]) && lv.powerups, 'no mechanics to fight (just the pieces), and power-ups to help');
-  // its own pieces can reach the line: four cups, two upside-down roofs with a log in each, a cone on top
+  // its own pieces can reach the line: two cups with a third across them, two more, the top one upside down, a cone on that
   const g = new Game({ progress: { unlocked: 21, ...allDone(20) } });
   g.addPlayer('a', 'A'); g.addPlayer('b', 'B');
   g.setLevel(21); g.startRound(); run(g, 3.1);
   const s = g.sim, goal = s.finishHeight;
-  const plan = [['wood-cup', 0], ['wood-cup', 0], ['wood-cup', 0], ['wood-cup', 0], ['clay-roof', 180], ['wood-log', 0], ['clay-roof', 180], ['wood-log', 0], ['candy-spire', 0]];
+  const plan = [['wood-cup', 0, -1.15, 0.5], ['wood-cup', 0, 1.15, 0.5], ['wood-cup', 0, 0, 1.6], ['wood-cup', 0, 0, 2.6], ['wood-cup', 0, 0, 3.7], ['wood-cup', 180, 0, 4.8], ['candy-spire', 0, 0, 6.1]];
   const have = Object.fromEntries(lv.pool);
-  ok(plan.every(([id]) => plan.filter(([j]) => j === id).length <= have[id]), '  (all of them in the level\'s pile)');
-  for (const [id, deg] of plan) { s.createPiece(id, 0, 0, s.padTop + s.tower.height + 1.1, deg * Math.PI / 180); run(g, 1.8); }
+  ok(plan.every(([id]) => plan.filter(([j]) => j === id).length <= 2 * have[id]), '  (all of them in what two players get)');
+  for (const [id, deg, x, y] of plan) { s.createPiece(id, 0, x, s.padTop + y, deg * Math.PI / 180); run(g, 1.8); }
   run(g, 14, () => g.phase !== 'result');
   ok(g.result?.success, `a tower of its own pieces wins it (${s.tower.height.toFixed(2)} m, goal ${goal} m)`);
 }
@@ -238,7 +234,7 @@ console.log('Progress');
   ok(g.progress.unlocked === 11 && g.levelAvailable(11) && g.remixUnlocked, 'progress saved with ten levels opens Level 11 (and the Remix stays open)');
   const g2 = new Game({ progress: { unlocked: 10, ...allDone(9) } });
   g2.addPlayer('a', 'A'); g2.setLevel(10); g2.startRound(); run(g2, 3.1);
-  for (let i = 0; i < 14; i++) g2.sim.createPiece('stone-cube', 0, 0, g2.sim.padTop + 0.5 + i, 0);
+  tiedTower(g2.sim, 0, g2.sim.finishHeight + 0.3);
   g2.timeLeft = 0.5; run(g2, 6);
   if (g2.result?.success) ok(g2.result.unlocked === 11 && g2.result.remixOpen && g2.remixUnlocked && REMIX_AFTER === 10, 'beating Level 10 opens Level 11 and the Remix');
   let pads = 0;

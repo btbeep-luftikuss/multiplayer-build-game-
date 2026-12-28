@@ -282,6 +282,8 @@ const UI_ART = {
   tv: () => rect(2, 4, 20, 13, '#5b5470', 2.4) + rect(4.4, 6.2, 15.2, 8.6, '#8fd0ff', 0.8) + rect(8, 19, 8, 2.4, '#5b5470', 1) + stroke('M12 17 V19', INK, 2.4),
   flag: () => stroke('M5 3 V21.5', INK, 2.6) + shape('M5 4 H19.5 L16 8.5 L19.5 13 H5 Z', '#2fd27a', 2),
   smash: () => shape('M12 1.5 L14.5 7 L20.5 4.5 L18.5 10.5 L23 13.5 L17.5 15.5 L18.5 21.5 L12.8 18 L8 22.5 L7.5 16.5 L1.5 15 L6 11 L3.5 5 L9.5 7 Z', '#ff9d2e', 2),
+  // a long piece across two others
+  tie: () => rect(3.5, 11.5, 6.5, 8.5, M('stone'), 1) + rect(14, 11.5, 6.5, 8.5, M('stone'), 1) + rect(1.8, 5.5, 20.4, 6, '#ffc93c', 1.4),
   medal: () => shape('M7 2 H17 L14.5 10 H9.5 Z', '#4a9dff', 1.8) + circle(12, 15, 6.3, '#ffc928', 2) + shape(star5(12, 15.2, 3.4, 1.5), '#fff', 1),
   phone: () => rect(6.5, 2, 11, 20, '#5b5470', 2.6) + rect(8.6, 5, 6.8, 12, '#8fd0ff', 0.6) + dot(12, 19.5, 1, '#fff'),
   restart: () => stroke('M19.5 12 a7.5 7.5 0 1 1 -2.6 -5.7', INK, 2.8) + shape('M13.5 6.8 L20.6 8 L20 1.6 Z', INK, 1),

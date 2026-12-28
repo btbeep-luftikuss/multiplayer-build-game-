@@ -1,5 +1,6 @@
 // Round and player rules, run in Node: `npm test`.
 import { Game, finishHeightFor, kitShare } from '../src/sim/game.js';
+import { tiedTower } from './builder.mjs';
 import { STEP, LAYOUT } from '../src/sim/sim.js';
 
 let failures = 0;
@@ -36,10 +37,11 @@ run(g, 3.1);
 const ev = g.drainEvents();
 ok(ev.filter((e) => e.type === 'count').map((e) => e.n).join() === '2,1', 'counts down');
 ok(ev.some((e) => e.type === 'go') && g.phase === 'play', 'GO!');
-ok(g.spawn('aa', 0, 0) && a.inv[0].n === before - 1, 'spawning during the round uses up a piece');
+const full = a.inv[0].n;
+ok(g.spawn('aa', 0, 0) && a.inv[0].n === full - 1, 'spawning during the round uses up a piece');
 const st = g.statusFor('aa');
 ok(st.ph === 'play' && st.sb === true && st.ld === true, 'the cube waits on the shelf, and the phone knows');
-ok(!g.spawn('aa', 0, 0) && a.inv[0].n === before - 1, 'no second piece while the first is still on the shelf');
+ok(!g.spawn('aa', 0, 0) && a.inv[0].n === full - 1, 'no second piece while the first is still on the shelf');
 run(g, 0.5);
 // pick the cube up (as if the claw had come down for it)
 const cube = [...g.sim.pieces].find((x) => x.owner === 0);
@@ -48,24 +50,22 @@ ok(g.statusFor('aa').sb === false && g.statusFor('aa').g === 2, 'once it is pick
 g.input('aa', 0, 1);
 run(g, 1.5);
 g.input('aa', 0, 0);
-ok(g.spawn('aa', 0, 0) && a.inv[0].n === before - 2, 'and the next piece can come');
+ok(g.spawn('aa', 0, 0) && a.inv[0].n === full - 2, 'and the next piece can come');
 // build a tower over the line, straight onto the pad
 const finish = g.sim.finishHeight;
-const n = Math.ceil(finish + 1);
-const tower = [];
-for (let i = 0; i < n; i++) tower.push(g.sim.createPiece('stone-cube', 0, 0, LAYOUT.padTop + 0.5 + i, 0));
+const tower = tiedTower(g.sim, 0, finish + 0.5);
 run(g, 2);
 ok(g.drainEvents().some((e) => e.type === 'crossed'), 'crossing the line is announced');
 run(g, 1.5);
 ok(g.phase === 'hold', 'over the line for 3 s: the hold check starts');
 ok([...g.sim.claws.values()].every((c) => !c.enabled && c.state === 'open'), 'the claws let go and stop');
 // knock it down during the hold: back to building
-tower[1].body.applyLinearImpulse({ x: 40, y: 0 }, tower[1].body.getWorldCenter(), true);
+tower[4].body.applyLinearImpulse({ x: 90, y: 0 }, tower[1].body.getWorldCenter(), true);
 run(g, 3);
 ok(g.drainEvents().some((e) => e.type === 'holdfail') && g.phase === 'play', 'it falls: everyone keeps building');
 ok([...g.sim.claws.values()].every((c) => c.enabled), 'with their claws back');
 for (const p of [...g.sim.pieces]) g.sim.removePiece(p, 'test');
-for (let i = 0; i < n; i++) g.sim.createPiece('stone-cube', 0, 0, LAYOUT.padTop + 0.5 + i, 0);
+tiedTower(g.sim, 0, finish + 0.5);
 run(g, 4);
 ok(g.phase === 'hold', 'over the line again: another hold');
 run(g, 5.2);
@@ -156,7 +156,7 @@ console.log('Fewer pieces each with more players');
   const g8 = new Game(); for (let i = 0; i < 8; i++) g8.addPlayer('p' + i, 'P' + i); g8.startRound();
   const t2 = total(g2.players.get('x')), t8 = total(g8.players.get('p0'));
   console.log(`   the Lumberyard kit: ${t2} pieces with 2 players, ${t8} with 8 (share ${kitShare(8).toFixed(2)})`);
-  ok(t8 < t2 * 0.6 && t8 > 0, 'with 8 players each kit is about half');
+  ok(t8 < t2 * 0.7 && t8 > 0, 'with 8 players each kit is about half (but with nearly all its long pieces)');
   ok(g8.players.get('p7').inv.every((it) => it.n >= 1), 'but every kind of piece is still there');
 }
 
