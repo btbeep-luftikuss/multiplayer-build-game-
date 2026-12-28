@@ -101,7 +101,7 @@ export class Cutscenes {
       this.met.add(key);
       f.ride(6.4); // (clear of the level's name and the big numbers)
       this.sound.ring();
-      if (!first) { this.start('again', this.pick(LINES.again)); return false; }
+      if (!first) { this.start('again', this.pick(LINES.again), { right: true }); return false; }
       const [line, mood] = game.mode === 'levels' ? LINES.levels[key] || LINES.free : LINES[key] || LINES.free;
       this.start('open', [line.replace('#', game.sim.vs?.teams === 3 ? 'three' : 'two'), mood], { event: e });
       return true;
@@ -177,7 +177,7 @@ export class Cutscenes {
     if (!this.scene) return;
     const f = this.r.founder, b = this.bubble, W = innerWidth, H = innerHeight, w = b.offsetWidth, h = b.offsetHeight, edge = H * 0.02;
     const left = this.r.project(f.p.x - 1.0, f.p.y + 2.0, f.p.z), right = this.r.project(f.p.x + 1.0, f.p.y + 2.0, f.p.z);
-    const flip = this.scene.right ? right.x + w + H * 0.04 < W - edge : left.x - w - H * 0.04 < edge; // (right: the tower is on their other side)
+    const flip = this.scene.right ? right.x + w + H * 0.04 < W - edge : left.x - w - H * 0.04 < edge; // (right: the tower, or the timer, is on their other side)
     const x = flip ? right.x + H * 0.03 : left.x - w - H * 0.03;
     b.classList.toggle('flip', flip);
     b.style.transform = `translate(${Math.round(Math.min(W - w - edge, Math.max(edge, x)))}px, ${Math.round(Math.max(edge, Math.min(H - h - edge, left.y - h * 0.6)))}px)`;
