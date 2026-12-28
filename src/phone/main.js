@@ -1,7 +1,7 @@
 // The phone: a touch controller for one claw. It shows your pieces, sends your moves to the TV,
 // and shows what your claw is doing. Nothing is simulated here.
 import { joinRoom, cleanCode } from '../net/net.js';
-import { PIECES, LONG } from '../shared/pieces.js';
+import { PIECES } from '../shared/pieces.js';
 import { pieceIcon } from '../shared/icon.js';
 import { REMIX_AFTER } from '../shared/levels.js';
 import { levelArt, heliArt, lockIcon, logoArt, sceneArt, uiIcon, howArt } from '../shared/art.js';
@@ -181,8 +181,7 @@ function onStatus(s) {
     $('#pad .me .tm').textContent = tm ? `${tm.name} team` : '';
     $('#pad .me .tm').style.background = tm ? tm.color : '';
   } else {
-    const [tied, floors] = s.fl || [0, 0];
-    $('#pad .hgt').innerHTML = `<b>${s.h.toFixed(1)}</b>/${s.f} m` + (floors ? `<span class="fl">${Array.from({ length: floors }, (_, i) => `<i class="${s.sk === i + 1 ? 'stuck' : i < tied ? 'tied' : ''}"></i>`).join('')}</span>` : '');
+    $('#pad .hgt').innerHTML = `<b>${s.h.toFixed(1)}</b>/${s.f} m`;
     $('#pad .hgt').classList.toggle('over', s.h >= s.f);
     $('#pad .me .tm').textContent = '';
   }
@@ -251,7 +250,7 @@ function renderCards() {
     b.className = 'card' + (it.sp ? ' special' : '') + (def.special === 'boost' ? ' boost' : '') + (!free && it.n <= 0 ? ' empty' : '');
     // (VS: a power-up with a TEAM tag is your team's own; the other teams got the same one)
     const tc = it.tm && st?.tms ? st.tms[st.tm]?.color : '';
-    b.innerHTML = `${pieceIcon(it.id, spawnAngle)}<span class="nm">${esc(def.name)}</span><span class="n">${free ? '∞' : '×' + it.n}</span>${it.tm ? `<span class="tg" style="--tc:${tc || '#1e1533'}">TEAM</span>` : ''}${LONG.has(def.shape) && st?.fl?.[1] ? `<span class="ties">${uiIcon('tie')}</span>` : ''}`;
+    b.innerHTML = `${pieceIcon(it.id, spawnAngle)}<span class="nm">${esc(def.name)}</span><span class="n">${free ? '∞' : '×' + it.n}</span>${it.tm ? `<span class="tg" style="--tc:${tc || '#1e1533'}">TEAM</span>` : ''}`;
     b.onclick = () => {
       if (!free && it.n <= 0) { toast(`No ${def.name} left`); return; }
       // (the Super Claw doesn't go on the shelf, so it never has to wait)
@@ -480,15 +479,13 @@ function renderLeaderBar() {
 }
 
 // how to play: the pictures, then the finer points
-const HOW = [['Join', 'You\'re in! More players can scan the code on the TV.'], ['Pick a piece', 'Tap one: it lands on your truck. One at a time.'], ['Grab it', 'Drag the big pad to move the claw and the rope, then GRAB. DROP does it by itself.'], ['Tie it together', 'Lay a long piece across two others to tie each floor, then get over the line. It has to stand!']];
+const HOW = [['Join', 'You\'re in! More players can scan the code on the TV.'], ['Pick a piece', 'Tap one: it lands on your truck. One at a time.'], ['Grab it', 'Drag the big pad to move the claw and the rope, then GRAB. DROP does it by itself.'], ['Build up', 'Everyone builds the same tower. Get it over the line, and it has to stand!']];
 const helpHtml = () => `<div class="help"><h3>How to play</h3><div class="how">${HOW.map(([t, d], i) => `<div>${howArt(i)}<b>${t}</b><p>${d}</p></div>`).join('')}</div>` +
   '<p><b>⟲ ⟳</b> turn the new piece on your truck. Once it\'s been picked up, it can\'t be turned any more, not even back on the truck.</p>' +
-  `<p><b>Floors</b>: a column alone doesn't count, however tall. Each floor line has to be tied: a long piece (marked ${uiIcon('tie')}) lying across two others below it. The more players, the more floors.</p>` +
-  '<p><b>VS</b>: your team builds its own tower from one pile of random pieces that everyone shares, a new mix every round. You get a piece every 5 seconds. Power-ups tagged TEAM are your team\'s alone (the other team gets the same ones). The taller tower wins.</p>' +
+  '<p><b>Columns</b> and long pieces go up fast when you stand them on end, but there are only a few for the whole crew: never enough to reach the line. Build with blocks!</p>' +
+  '<p><b>VS</b>: your team builds its own tower from one pile of random pieces that everyone shares, a new mix every round, with only a few columns and long pieces. You get a piece every 5 seconds. Power-ups tagged TEAM are your team\'s alone (the other team gets the same ones). The taller tower wins.</p>' +
   '<p><b>Cannons</b> (VS): when the time is up, everyone gets a shot at the other towers. ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece that\'s holding a tower up!</p>' +
   '<p class="keys-hint"><b>On a computer</b>: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.</p></div>';
-
-const loose = (r) => (r.lo ? `Tall enough, but floor ${r.lo} wasn't tied: lay a long piece across two others there` : '');
 
 function renderOverlay() {
   const o = $('#overlay');
@@ -525,7 +522,7 @@ function renderOverlay() {
     const L = result.lv;
     html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'LEVEL COMPLETE!' : 'LEVEL FAILED'}</h2>` +
       `<div class="lvbig">${levelArt(L.id)}</div><p>${L.id === 'remix' ? esc(L.name) : `Level ${L.id}: ${esc(L.name)}`}</p>` +
-      (result.ok ? `<p>in <b>${fmtTime(L.time)}</b>${L.best ? ' · <b>new best!</b>' : ''}</p>` : `<p>${loose(result) || `${result.h.toFixed(1)} m of ${result.f.toFixed(1)} m`}</p>`) +
+      (result.ok ? `<p>in <b>${fmtTime(L.time)}</b>${L.best ? ' · <b>new best!</b>' : ''}</p>` : `<p>${result.h.toFixed(1)} m of ${result.f.toFixed(1)} m</p>`) +
       (L.unlocked ? `<p class="awards">🔓 ${L.unlocked === 'remix' ? 'Endless Remix' : 'Level ' + L.unlocked}${L.remixOpen ? ' and the Endless Remix' : ''} unlocked!</p>` : '') +
       (L.allDone ? `<p class="awards">${uiIcon('trophy')} Every level beaten!</p>` : '') +
       (st.ld
@@ -541,8 +538,7 @@ function renderOverlay() {
       (st.ld ? `<button class="big" data-act="again">Rematch</button><button data-act="lobby">Change settings</button>` : `<p class="small">Waiting for the leader…</p>`) +
       `<button data-act="hide">${uiIcon('smash')} Smash the towers</button>`;
   } else if (st?.ph === 'result' && result && !resultHidden) {
-    html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'THE TOWER STANDS!' : result.lo ? 'NOT TIED TOGETHER' : 'NOT TALL ENOUGH'}</h2>` +
-      (result.lo ? `<p>${loose(result)}</p>` : '') +
+    html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'THE TOWER STANDS!' : 'NOT TALL ENOUGH'}</h2>` +
       (result.ok ? `<div class="stars">${[1, 2, 3].map((i) => `<span class="${i <= result.stars ? 'on' : ''}">★</span>`).join('')}</div>` : '') +
       (result.early ? `<p><b>Finished with ${fmtTime(result.left)} to spare!</b></p>` : '') + `<p>${result.h.toFixed(1)} m of ${result.f} m · you placed ${result.placed} piece${result.placed === 1 ? '' : 's'}</p>` +
       (result.awards.length ? `<p class="awards">${result.awards.map((a) => `${uiIcon('medal')} ${esc(a)}`).join('<br>')}</p>` : '') +

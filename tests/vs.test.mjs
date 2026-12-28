@@ -1,6 +1,7 @@
 // VS mode, run in Node: `npm test`. Teams, the walls between them, the shared pile of pieces, each team's
 // tower, and the cannon round.
 import { Game, vsPlayable, randomPile, pileKind, PILE_PIECES } from '../src/sim/game.js';
+import { isTall, onEnd } from '../src/sim/kits.js';
 import { PIECES, KITS } from '../src/shared/pieces.js';
 import { STEP, CANNON, GRAVITY } from '../src/sim/sim.js';
 
@@ -72,18 +73,24 @@ console.log('One shared pile, of random pieces');
   ok(sum(g.pool) === kitTotal, `as many pieces as two kits (${sum(g.pool)})`);
   ok(g.pool.every((it) => PILE_PIECES.includes(it.id) && !PIECES[it.id].special && !PIECES[it.id].pole), 'all ordinary pieces: no power-ups, magnets, meteors or cannonballs');
   // a different mix every time (checked over many piles, from 2 to 6 players)
-  let fine = true, mixes = new Set(), staples = 1;
+  let fine = true, mixes = new Set(), staples = 1, columns = 0, seen = 0, high = 0, talls = 0;
   for (let k = 0; k < 300; k++) {
     const players = [2, 3, 4, 6][k % 4], total = 20 * players + (k % 7);
     const pile = randomPile(total, players);
     const kinds = pile.map((it) => pileKind(it.id));
     if (sum(pile) !== total || pile.length < 7 || pile.length > 12 || kinds.filter((x) => x === 'staple').length < 4
       || kinds.filter((x) => x === 'awkward').length > 2 || pile.some((it) => pileKind(it.id) === 'awkward' && it.n > 3)) fine = false;
+    const posts = pile.filter((it) => ['post', 'tall'].includes(PIECES[it.id].shape)).reduce((t, it) => t + it.n, 0);
+    const teams = players === 3 ? 3 : 2, tall = pile.filter((it) => isTall(it.id));
+    columns = Math.max(columns, posts / teams); seen += posts > 0;
+    high = Math.max(high, tall.reduce((t, it) => t + it.n * onEnd(it.id), 0) / teams); talls += tall.length > 0;
     staples = Math.min(staples, pile.filter((it) => pileKind(it.id) === 'staple').reduce((t, it) => t + it.n, 0) / total);
     mixes.add(pile.map((it) => it.id).join());
   }
   ok(fine, 'every pile has all its pieces, 7 to 12 kinds, at least 4 of them good building pieces and at most 2 awkward ones (3 each at most)');
   ok(staples > 0.3, `  and building pieces are always at least a third of it (${Math.round(staples * 100)}% at the least)`);
+  ok(columns <= 1 && seen > 30, `  never more columns than teams, all kinds of column together (${seen} of 300 piles have some)`);
+  ok(high <= 3.5 && talls > 250, `  and all columns and long pieces together, stood on end one on another, make ${high.toFixed(1)} m a team at most (${talls} of 300 piles have some)`);
   ok(mixes.size > 290, `piles come out different (${mixes.size} different mixes in 300)`);
   const lobby = JSON.stringify(g.pool);
   ok(g.setSetting('difficulty', 'hard') && JSON.stringify(g.pool) === lobby, 'the lobby keeps its pile when a setting changes');

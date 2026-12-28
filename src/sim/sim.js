@@ -4,7 +4,6 @@
 // the TV draws it in 3D. Units: metres, kilograms, seconds; y points up.
 import { World, Vec2, AABB, Box, Polygon, Circle, Transform, RopeJoint, RevoluteJoint, WeldJoint, PrismaticJoint, testOverlap } from 'planck';
 import { SHAPES, PIECES, MATERIALS, extentsOf } from '../shared/pieces.js';
-import { TIE } from '../shared/levels.js';
 
 export const STEP = 1 / 60;
 export const GRAVITY = 10;
@@ -543,7 +542,7 @@ export class Claw {
 export class Sim {
   // mods: the level's mechanics (see shared/levels.js); none in free play
   // vs: VS mode's teams ({ teams, size, seats }; see makeVsLayout)
-  constructor({ finishHeight = 8, players = 2, mods = {}, vs = null, floors = [] } = {}) {
+  constructor({ finishHeight = 8, players = 2, mods = {}, vs = null } = {}) {
     this.world = new World({ gravity: Vec2(0, -GRAVITY), allowSleep: true });
     this.time = 0;
     this.stepCount = 0;
@@ -574,9 +573,7 @@ export class Sim {
     this.platforms = new Map();  // slot -> static body
     this.events = [];
     this.queue = [];             // work that can't happen inside a physics callback
-    this.floors = vs ? [] : floors; // the floor lines (m above the pad): see bond()
-    this.tower = { height: 0, tall: 0, tied: 0, stuck: 0, count: 0, top: null, set: new Set(), x: 0, teams: null };
-    this.tiesTold = [0, 1].map(() => ({ n: 0, t: 0, stuckT: 0, stuckTold: -99 })); // what's been announced (for each of two towers)
+    this.tower = { height: 0, count: 0, top: null, set: new Set(), x: 0, teams: null };
     this.ropes = [];             // finished ropes, each tying two blocks together (see tieRope)
     this.towerLog = [];          // recent heights, for spotting collapses
     this.fallLog = [];           // pieces that recently fell off the tower
@@ -687,8 +684,7 @@ export class Sim {
   }
 
   // moves the finish line (in the lobby, as players join); the top bar stays put until the next round
-  setFinishHeight(h, floors = []) {
-    this.floors = floors;
+  setFinishHeight(h) {
     this.finishBase = h;
     this.finishHeight = h;
     this.finishY = this.padTop + h;
@@ -1268,75 +1264,6 @@ export class Sim {
     };
   }
 
-  // Which floors are tied, for every piece of the tower. A tie is a piece that lies across two others (or across the
-  // chasm, from cliff to cliff). Going up from the ground, each piece takes over the floors tied under it, and a tie
-  // below the next floor's line (or a block above it) ties that floor too. So what one stack ties is no use to
-  // another that doesn't stand on it, and a column that nothing ties has no floors at all, however tall.
-  bond(set) {
-    const now = this.time, F = this.floors, list = [];
-    for (const p of set) {
-      const under = new Map(); // what it rests on: from where to where
-      for (let ce = p.body.getContactList(); ce; ce = ce.next) {
-        const c = ce.contact;
-        if (!c.isTouching()) continue;
-        const ud = ce.other.getUserData();
-        const o = ud?.kind === 'piece' ? (set.has(ud.piece) ? ud.piece : null) : this.mods.bridge && this.padBodies.some((pb) => pb.body === ce.other) ? ce.other : null;
-        if (!o) continue;
-        const wm = c.getWorldManifold(null);
-        if (!wm || !wm.pointCount) continue;
-        // (the normal points from the first body to the second)
-        if ((c.getFixtureA().getBody() === p.body ? -wm.normal.y : wm.normal.y) < 0.5) continue;
-        const u = under.get(o) || { x0: Infinity, x1: -Infinity, y: 0 };
-        for (let i = 0; i < wm.pointCount; i++) { const q = wm.points[i]; u.x0 = Math.min(u.x0, q.x); u.x1 = Math.max(u.x1, q.x); u.y = q.y; }
-        under.set(o, u);
-      }
-      // (a springy or rocking base can break a contact for an instant: what it lay on a moment ago still holds)
-      if (under.size || now - (p.underAt ?? -9) > 0.6) { p.under = [...under.keys()]; p.underAt = now; }
-      let span = 0, y = 0;
-      const rests = [...under.values()];
-      for (const a of rests) for (const b of rests) if (a !== b && b.x1 - a.x0 > span) { span = b.x1 - a.x0; y = Math.max(a.y, b.y); }
-      if (span >= TIE.span) { p.tieAt = now; p.tieY = y - this.padTop; }
-      p.tied = 0; p.ties = 0;
-      list.push(p);
-    }
-    list.sort((a, b) => a.body.getPosition().y - b.body.getPosition().y);
-    for (let pass = 0, more = true; more && pass < 6; pass++) {
-      more = false;
-      for (const p of list) {
-        let n = 0;
-        for (const o of p.under) if (o.tied > n && set.has(o)) n = o.tied;
-        let ties = 0;
-        if (n < F.length && now - (p.tieAt ?? -9) < 0.6 && p.tieY <= F[n] + TIE.slack && p.tieY >= (n ? F[n - 1] - 0.5 : -1)) { ties = ++n; }
-        if (n > p.tied) { p.tied = n; p.ties = ties; more = true; }
-      }
-    }
-  }
-
-  // how high a piece counts: no higher than the first floor line that isn't tied under it
-  countedTop(p) {
-    const F = this.floors;
-    return p.tied < F.length ? Math.min(p.top, this.padTop + F[p.tied]) : p.top;
-  }
-
-  // says when a floor gets tied (or comes apart), and when a tower has grown past a floor that isn't
-  tellTies(i, tied, tall, x, top) {
-    const s = this.tiesTold[i], now = this.time, F = this.floors;
-    if (tied === s.n) s.t = now;
-    else if (now - s.t > (tied > s.n ? 0.3 : 1.2)) {
-      const up = tied > s.n;
-      s.n += up ? 1 : -1;
-      const floor = up ? s.n : s.n + 1;
-      let by = null;
-      if (up) for (const p of this.tower.set) if (p.ties === floor && (!this.mods.twin || (p.body.getPosition().x < 0 ? 0 : 1) === i)) by = p;
-      const q = by?.body.getPosition();
-      this.emit({ type: up ? 'floortied' : 'floorloose', floor, side: this.mods.twin ? i : -1, x: q ? q.x : x, y: q ? q.y : this.padTop + F[floor - 1], slot: by ? by.releasedBy : -1, all: up && floor === F.length });
-    }
-    const under = top ? top.tied : 0, stuck = under < F.length && tall > F[under] + 0.3; // (under the tallest part)
-    s.stuckT = stuck ? s.stuckT || now : 0;
-    if (stuck && now - s.stuckT > 1 && now - s.stuckTold > 14) { s.stuckTold = now; this.emit({ type: 'floorwarn', floor: under + 1, side: this.mods.twin ? i : -1, x }); }
-    return stuck ? under + 1 : 0;
-  }
-
   measureTower() {
     const set = new Set();
     const queue = [];
@@ -1365,10 +1292,7 @@ export class Sim {
       for (const w of p.welds) if (ok(w.other) && !set.has(w.other)) { set.add(w.other); queue.push(w.other); }
       for (const t of p.ropes) { const o = t.a === p ? t.b : t.a; if (ok(o) && !set.has(o)) { set.add(o); queue.push(o); } }
     }
-    const floors = this.floors.length > 0;
-    if (floors) this.bond(set);
-    // topY: how high the tower counts; tallY: how high it is
-    let top = null, topY = this.padTop, tallY = this.padTop, sx = 0;
+    let top = null, topY = this.padTop, sx = 0;
     for (const p of set) if (!graced.has(p)) p.inTowerAt = this.time; // (the grace runs out half a second after a real contact)
     let sides = null, teams = null;
     if (this.vs) {
@@ -1385,22 +1309,19 @@ export class Sim {
         topX: side.top ? side.top.body.getWorldCenter().x : side.x, topY: side.y,
       }));
       const hi = s.reduce((a, b) => (b.y > a.y ? b : a), s[0]);
-      topY = tallY = hi.y; top = hi.top;
+      topY = hi.y; top = hi.top;
     } else if (this.mods.twin) {
       // two towers: the lower one's height is what counts (each piece belongs to the rooftop it's over)
-      const s = [-1, 1].map((k) => ({ y: this.padTop, tall: this.padTop, tied: 0, top: null, x: (k * this.layout.padHalf) / 2, n: 0, sx: 0 }));
+      const s = [{ y: this.padTop, top: null, x: -this.layout.padHalf / 2, n: 0, sx: 0 }, { y: this.padTop, top: null, x: this.layout.padHalf / 2, n: 0, sx: 0 }];
       for (const p of set) {
         const c = p.body.getWorldCenter(), side = s[c.x < 0 ? 0 : 1];
-        const t = p.top, y = floors ? this.countedTop(p) : t;
         side.n++; side.sx += c.x;
-        if (y > side.y) side.y = y;
-        if (t > side.tall) { side.tall = t; side.top = p; }
-        if (p.tied > side.tied) side.tied = p.tied;
+        if (p.top > side.y) { side.y = p.top; side.top = p; }
       }
       for (const side of s) if (side.n) side.x = side.sx / side.n;
-      sides = s.map((side) => ({ x: side.x, h: Math.max(0, side.y - this.padTop), tall: Math.max(0, side.tall - this.padTop), tied: side.tied, n: side.n, top: side.top }));
+      sides = s.map((side) => ({ x: side.x, h: Math.max(0, side.y - this.padTop), n: side.n }));
       const low = s[0].y <= s[1].y ? s[0] : s[1];
-      topY = low.y; tallY = low.tall; top = low.top;
+      topY = low.y; top = low.top;
       for (const p of set) sx += p.body.getWorldCenter().x;
     } else if (this.mods.bridge) {
       // over the chasm: only pieces whose middle is above the gap count towards the height
@@ -1408,17 +1329,13 @@ export class Sim {
       for (const p of set) {
         const c = p.body.getWorldCenter();
         sx += c.x;
-        if (Math.abs(c.x) >= g) continue;
-        const t = p.top, y = floors ? this.countedTop(p) : t;
-        if (y > topY) topY = y;
-        if (t > tallY) { tallY = t; top = p; }
+        if (Math.abs(c.x) < g && p.top > topY) { topY = p.top; top = p; }
       }
     } else {
       for (const p of set) {
-        const t = p.top, y = floors ? this.countedTop(p) : t;
+        const t = p.top;
         sx += p.body.getWorldCenter().x;
-        if (y > topY) topY = y;
-        if (t > tallY) { tallY = t; top = p; }
+        if (t > topY) { topY = t; top = p; }
       }
     }
     // pieces that were in the tower and now aren't (and nobody picked them up) fell off
@@ -1426,25 +1343,17 @@ export class Sim {
       if (!set.has(p) && !p.heldBy.size && !p.dead) this.fallLog.push({ t: this.time, id: p.id });
     }
     const prevCount = this.tower.count;
-    const tied = !floors ? 0 : sides ? Math.min(sides[0].tied, sides[1].tied) : Math.max(0, ...[...set].map((p) => p.tied));
-    this.tower = {
-      height: Math.max(0, topY - this.padTop), tall: Math.max(0, tallY - this.padTop), tied, stuck: 0,
-      count: set.size, top, set, x: set.size ? sx / set.size : 0, topX: top ? top.body.getWorldCenter().x : 0, topY: tallY, sides, teams,
-    };
-    if (floors) {
-      if (sides) { sides.forEach((s, i) => { s.stuck = this.tellTies(i, s.tied, s.tall, s.x, s.top); }); this.tower.stuck = Math.max(sides[0].stuck, sides[1].stuck); }
-      else this.tower.stuck = this.tellTies(0, tied, this.tower.tall, this.tower.x, top);
-    }
+    this.tower = { height: Math.max(0, topY - this.padTop), count: set.size, top, set, x: set.size ? sx / set.size : 0, topX: top ? top.body.getWorldCenter().x : 0, topY, sides, teams };
 
     // collapse: a good part of a decent tower falling at once
-    this.towerLog.push({ t: this.time, h: this.tower.tall, n: set.size });
+    this.towerLog.push({ t: this.time, h: this.tower.height, n: set.size });
     while (this.towerLog.length && this.towerLog[0].t < this.time - 3) this.towerLog.shift();
     while (this.fallLog.length && this.fallLog[0].t < this.time - 2) this.fallLog.shift();
     const peak = this.towerLog.reduce((m, e) => (e.h > m.h ? e : m), { h: 0, n: 0 });
     const fell = new Set(this.fallLog.map((f) => f.id)).size;
-    if (this.time - this.lastCollapse > 5 && peak.n >= 5 && fell >= Math.max(3, peak.n * 0.3) && peak.h - this.tower.tall > 1.5) {
+    if (this.time - this.lastCollapse > 5 && peak.n >= 5 && fell >= Math.max(3, peak.n * 0.3) && peak.h - this.tower.height > 1.5) {
       this.lastCollapse = this.time;
-      this.emit({ type: 'collapse', from: peak.h, to: this.tower.tall, fell, x: this.tower.x });
+      this.emit({ type: 'collapse', from: peak.h, to: this.tower.height, fell, x: this.tower.x });
       this.fallLog = [];
     }
     return prevCount;

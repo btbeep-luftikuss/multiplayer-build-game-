@@ -34,8 +34,8 @@ Claw Inc. is a couch party game for 1 to 8 players. Everyone gets a claw on a ro
 Put the game on a TV or a laptop and scan the code with your phones. There's no app and no account.
 
 - **Free Play**: one tower, everyone together. Pick the time, the height and the power-ups.
-- **Tie it together**: a stack of blocks isn't a tower. Lay beams and planks across to tie every floor, or it doesn't count.
-- **Fits your crew**: from 1 to 8 players, each level sets its height, its floors and its hazards to match.
+- **Real building**: only a few columns and beams to go round, so nobody wins by standing one on another. Stack blocks, bricks and crates.
+- **Fits your crew**: from 1 to 8 players, each level sets its height, its time and its hazards to match.
 - **21 levels**: wind, jelly ground, magnets, rising lava, ice, earthquakes, meteors, a bottomless gap, mixed-up controls and lights out. Each one is built somewhere else: at a funfair, on the moon, by the sea, on a volcano, in candy land… Then the Endless Remix.
 - **VS**: two or three teams build side by side from one pile of random pieces. Then come the cannons.
 - **Real physics**: every block has weight, grip and balance. Two claws can lift a heavy one together.
@@ -50,8 +50,7 @@ No phone at hand? One player can use the keyboard, so you can also play alone.
 1. **Join**: scan the QR code with your phone.
 2. **Pick a piece**: tap it on your phone and it lands on your truck.
 3. **Grab it**: drag the pad to move and lower your claw, then press GRAB. Or press DROP: the claw lowers and grabs by itself.
-4. **Tie the floors**: lay a long piece across two others below each floor line. A column alone doesn't count.
-5. **Build up**: get the tower over the finish line and hold still for five seconds.
+4. **Build up**: get the tower over the finish line and hold still for five seconds.
 
 | On the keyboard | |
 |---|---|

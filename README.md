@@ -16,7 +16,7 @@ A mad scientist builder has founded a new company, and its success is in its wor
 - **Tap a piece** on your phone to get it. It appears on your truck, one at a time: pick it up before you take the next.
 - Swing it over to the build pad and **let go**. Pieces stack, slide, tip and topple, all fully simulated.
 - Grab anything, anywhere: your pieces, other people's, even pieces already in the tower. Two claws can lift a heavy base together.
-- **Tie it together.** Dashed **floor lines** cross the field below the finish line. A floor is tied when a long piece (a beam, plank, slab, girder, raft or pallet, marked on your phone) lies across two others somewhere below its line, or a little above it. Until then nothing above that line counts, so a tower of plain columns can never win. The next floor line is yellow, a tied one turns green, and one your tower has outgrown without a tie turns red.
+- **Mostly blocks.** Columns, and long pieces stood on end (beams, planks, girders, heavy bases, wide boards), are the quickest way up, so there are only a few for the whole crew: all of them on top of each other never reach the finish line. The rest is blocks, bricks, crates and odder shapes. Refills are blocks too.
 - Once the tower has been over the finish line for **3 seconds**, a **5-second hold** starts: every claw lets go and pulls up, and the helpers vanish. If the tower is still over the line at the end, **everyone wins** right away. If it falls, the claws come back and you keep building.
 - When the clock hits zero the same check happens one last time. Stars are for speed: finish within the first half of the time for 3 stars, within three quarters for 2, and any win gets 1.
 
@@ -26,7 +26,7 @@ Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play*
 
 **Record builds**: the TV keeps the tower that beat each level fastest, exactly as it stood at the end, with who built it. Open the gallery with **Record builds** on the title screen or under the level select (or from the leader's phone, in the ⚙ Levels list): it's one long street where every level has its own plot, with its record tower standing on it (or a board and barriers while it's still empty), in front of the game's hills and skyline. Scroll or drag along it, click a plot or a number in the map along the bottom, or step from plot to plot with ◀ ▶ (on the phone, or the arrow keys). A faster win replaces the tower kept. Like progress, the records are saved on the TV.
 
-**Fitted to your crew.** More hands also mean more claws swinging into the tower. So for each extra player a level asks for more floors to tie and only a little more height (at most half a metre), gives everyone their share of long pieces, and calms its own wind, rocking, quakes and belt. Someone alone gets a tower a quarter lower, half as much time again and extra pieces. The crew is counted when the round starts: joining or leaving halfway doesn't change it.
+**Fitted to your crew.** More hands also mean more claws swinging into the tower. So for each extra player a level asks for only a little more height (at most half a metre), and calms its own wind, rocking, quakes and belt. Someone alone gets a tower a quarter lower, half as much time again and extra pieces. The crew is counted when the round starts: joining or leaving halfway doesn't change it.
 
 | # | Level | What's new |
 |---|---|---|
@@ -44,13 +44,13 @@ Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play*
 | 12 | Hillside | The ground slopes uphill to the right: Levellers (sloped underneath to match) give the tower a flat start, and balls roll away |
 | 13 | Conveyor Belt | The pad is a belt that runs one way, slows and runs back, carrying the tower with it (and anything left near the ends off them) |
 | 14 | Earthquake | A warning, then a few seconds of shaking every 20 seconds or so: wide, heavy, neat towers ride it out, towers on stilts don't |
-| 15 | Double Trouble | Two rooftops, and BOTH towers have to be tied and reach the line (the TV shows each one's height) |
+| 15 | Double Trouble | Two rooftops, and BOTH towers have to reach the line (the TV shows each one's height) |
 | 16 | Meteor Shower | A red target shows where each fireball will land: it burns wood and knocks whatever it hits, unless a claw is held over the target to block it |
-| 17 | Bridge the Gap | Two cliffs and a bottomless chasm; only what's built over the gap counts, so bridge it (that ties the first floor) and build up from the middle (pieces that fall in come back to your kit) |
+| 17 | Bridge the Gap | Two cliffs and a bottomless chasm; only what's built over the gap counts, so bridge it and build up from the middle (pieces that fall in come back to your kit) |
 | 18 | Lights Out | Night: claws carry lamps, glow blocks light up the tower, and lightning flashes now and then |
 | 19 | Mixed-Up Claws | Every so often someone's controls flip (left is right, sometimes up is down) for nine seconds; their phone shows it |
 | 20 | Grand Finale | Night, earthquakes, meteors and mixed-up controls all at once |
-| 21 | Odd Shapes | No cubes, bricks or planks: only awkward pieces (cups, logs, balls, stars, cones, wedges, roofs, pyramids, ramps). Lay a cup across two others to tie the floor, turn roofs upside down into trays, pair up wedges |
+| 21 | Odd Shapes | No cubes, bricks or planks: only awkward pieces (cups, logs, balls, stars, cones, wedges, roofs, pyramids, ramps). Stack the cups, turn roofs upside down into trays, pair up wedges |
 
 Every level is built somewhere else, too: on a ridge between wind turbines, in a mushroom wood, at a funfair, a scrapyard, a volcano, on the moon, by the sea, below a castle, on a frozen lake, in the mountains, at a factory, among ruins, on city rooftops, in the desert, over a canyon, at a camp in the woods, in candy land, in front of Claw Inc.'s own tower and between a giant's toys. In the level select a Claw Inc. helicopter hovers over the current level, and that level's place shows behind the menu.
 
@@ -66,10 +66,10 @@ Switch the TV lobby (or the leader's ⚙) to **VS** and the players split into t
 
 - **2, 4 or 6 players**: two teams (Left and Right) of 1, 2 or 3. **3 players**: three teams of one (Left, Middle and Right). VS can't start with 1, 5, 7 or 8 players; the lobby says so.
 - The field is split into one section per team with a **wall** between them: claws and pieces can't cross it. Each team has its own build pad, and the teams' trucks stand against the outer edges of the field (with three teams, the middle team's truck stands against its left wall).
-- Everyone takes from **one shared pile of random pieces**, a new mix every round: as many pieces as everyone's kits put together, of 7 to 12 kinds (more with more players) from all the ordinary pieces in the game. There are always plenty of good building pieces (blocks, bricks, planks, beams) and only a few awkward ones (balls, stars, spires). The lobby shows the pile the round will use. A piece one team takes is gone for everybody, and every phone shows what's left. When the pile is nearly empty, a piece comes back to it every few seconds.
+- Everyone takes from **one shared pile of random pieces**, a new mix every round: as many pieces as everyone's kits put together, of 7 to 12 kinds (more with more players) from all the ordinary pieces in the game. There are always plenty of good building pieces (blocks, bricks, crates) and only a few awkward ones (balls, stars, spires). There are also only a few columns and long pieces, about 3.5 m of them a team if they're stood on end, so nobody wins with those alone. The lobby shows the pile the round will use. A piece one team takes is gone for everybody, and every phone shows what's left. When the pile is nearly empty, a piece comes back to it every few seconds.
 - Each player gets **one piece every 5 seconds** (only in VS): after taking one, the phone counts down to the next.
 - **Power-ups** (on or off in the settings): every 35–55 seconds every team gets the same one, in that team's own list (tagged TEAM on its phones). Any player on the team can use it, and the other teams can't. A team's magnets, balloons and ropes don't reach over the wall either. There are no rescue power-ups in VS.
-- There's no finish line and there are no floors to tie: build as tall as you can until the clock runs out. Each phone shows its team, and the TV shows each team's height (👑 on the tallest).
+- There's no finish line: build as tall as you can until the clock runs out. Each phone shows its team, and the TV shows each team's height (👑 on the tallest).
 - **Cannons** (on by default, a VS setting): when the time is up, each tower in turn is shown, and every player on the other teams gets a shot at it from a cannon on the wall beside it. In a 1v1, each player gets **two** shots. Every phone shows whose turn it is (**YOUR TURN!** in big letters on the shooter's), and in a 1v1 a counter shows how many of your shots are left. The shooter holds **▲ ▼** to move the cannon up and down its wall, and uses the **joystick** to set the direction (which way it's pushed) and the power (how far: the knob stays where it's left), then presses the big **FIRE** button. The TV shows the cannon turning, a power bar, and the first stretch of the shot's arc in dots: where it lands is for the shooter to judge. After 12 seconds it fires by itself. A player's second shot in a 1v1 starts where their first one was aimed. On a computer: ▲ ▼ move the cannon, ◀ ▶ tilt it, Q / E less or more power, Space fires. One cannonball isn't very strong, but a hit in the right place does real damage: knock the support out from under a stilt or a wide plank and everything on it comes down. A blast also pops any balloon close by, and snaps a rope right next to it.
 - The **tallest tower still standing** at the end wins (within 5 cm is a draw). The results show each team's height, and what it was before the cannons.
 
@@ -101,7 +101,7 @@ Touch-screen computers and tablets ask when the game opens: **Show the game on t
 
 The phone shows your claw's state, the **rope** strain and how hard your **grip** is working (an off-centre grab on a heavy beam slips). On the TV your claw, its name tag and the outline of whatever you're holding are in your colour, and a dotted line shows where your piece will land.
 
-The more players there are, the wider the build pad and the fewer pieces each player gets (2 players get their full kit, 8 players about half each, but nearly all of its long pieces). The TV camera zooms in when the claws are close together and out as they spread across the field.
+The more players there are, the wider the build pad and the fewer pieces each player gets (2 players get their full kit, 8 players about half each). The TV camera zooms in when the claws are close together and out as they spread across the field.
 
 ### Power-ups
 
@@ -116,7 +116,7 @@ When time runs out, balloons go (and any rope still waiting for its second end):
 
 ### Settings (TV lobby, or the leader's phone)
 
-Round time (2–6 minutes), finish line height (low, medium, high; up to 4 players it also rises a little with each one, and bigger crews get more floors to tie instead), power-ups on or off. In VS: round time, power-ups on or off, and cannons on or off.
+Round time (2–6 minutes), finish line height (low, medium, high; up to 4 players it also rises a little with each one), power-ups on or off. In VS: round time, power-ups on or off, and cannons on or off.
 
 The TV's own **Settings** (title screen or menu) have the volume of the sounds and the music, high or low graphics (low for a slow computer), and full screen.
 

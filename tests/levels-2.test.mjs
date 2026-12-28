@@ -3,7 +3,7 @@ import { Sim, STEP } from '../src/sim/sim.js';
 import { Game } from '../src/sim/game.js';
 import { LEVELS, REMIX_AFTER, remixLevel, MOD_INFO } from '../src/shared/levels.js';
 import { PIECES } from '../src/shared/pieces.js';
-import { tiedTower } from './builder.mjs';
+import { solidTower } from './builder.mjs';
 
 let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
@@ -199,11 +199,11 @@ for (let id = 11; id <= 21; id++) {
   g.startRound(); run(g, 3.1);
   const s = g.sim, goal = s.finishHeight;
   const top = goal + (s.lineAmp || 0) + 0.3;
-  if (s.mods.twin) { tiedTower(s, -5, top); tiedTower(s, 5, top); }
+  if (s.mods.twin) { solidTower(s, -5, top); solidTower(s, 5, top); }
   else if (s.mods.bridge || s.mods.hill) { // a flat start first
     s.createPiece(s.mods.bridge ? 'metal-bridge' : 'stone-shim', 0, 0, s.padTop + 0.6, 0); run(g, 1.5);
-    tiedTower(s, 0, top, s.tower.tall);
-  } else tiedTower(s, 0, top);
+    solidTower(s, 0, top, s.tower.tall);
+  } else solidTower(s, 0, top);
   run(g, 14, () => g.phase !== 'result');
   const r = g.result;
   ok(r && r.success && r.level.id === id && (id < 21 ? r.next === id + 1 : r.allDone && r.next === 'remix'), `Level ${id} won with a ${s.tower.height.toFixed(1)} m tower (goal ${goal} m)${id === 21 ? ': every level beaten, on to the Remix' : ''}`);
@@ -234,7 +234,7 @@ console.log('Progress');
   ok(g.progress.unlocked === 11 && g.levelAvailable(11) && g.remixUnlocked, 'progress saved with ten levels opens Level 11 (and the Remix stays open)');
   const g2 = new Game({ progress: { unlocked: 10, ...allDone(9) } });
   g2.addPlayer('a', 'A'); g2.setLevel(10); g2.startRound(); run(g2, 3.1);
-  tiedTower(g2.sim, 0, g2.sim.finishHeight + 0.3);
+  solidTower(g2.sim, 0, g2.sim.finishHeight + 0.3);
   g2.timeLeft = 0.5; run(g2, 6);
   if (g2.result?.success) ok(g2.result.unlocked === 11 && g2.result.remixOpen && g2.remixUnlocked && REMIX_AFTER === 10, 'beating Level 10 opens Level 11 and the Remix');
   let pads = 0;

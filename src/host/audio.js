@@ -315,8 +315,6 @@ export class Sound {
       case 'weld': this.weld(); break;
       case 'ropeend': case 'rope': this.tie(); break;
       case 'powerup': case 'teampowerup': this.powerup(); break;
-      case 'floortied': (e.all ? [67, 72, 76, 79] : [67, 74]).forEach((n, i) => this.tone({ type: 'triangle', f: NOTE(n), dur: 0.2, vol: 0.16, when: i * 0.08 })); break;
-      case 'floorwarn': this.warn(); break;
       case 'count': this.count(e.n); break;
       case 'phase': if (e.phase === 'countdown') { this.count(3); this.delivery(); } this.fast = false; this.calm = e.phase === 'lobby' || e.phase === 'result'; break;
       case 'go': this.go(); break;

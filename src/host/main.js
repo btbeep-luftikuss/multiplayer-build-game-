@@ -239,7 +239,7 @@ function resultFor(p) {
   const lv = r.level ? { id: r.level.id, name: r.level.name, time: r.level.time, best: !!r.newBest, unlocked: r.unlocked || null, next: r.next || null, remixOpen: !!r.remixOpen, allDone: !!r.allDone } : null;
   // VS: every team's tower, who won, and which team this player was on
   const vs = r.vs ? { teams: r.teams.map((t) => ({ name: t.name, color: t.color, h: t.h, before: t.before })), winner: r.winner, mine: me ? me.team : -1, cannons: r.cannons } : null;
-  return { t: 'res', lv, vs, lo: r.loose || 0, ok: r.success, early: r.early, left: Math.ceil(r.timeLeft), h: r.height, f: Math.round(r.finish * 10) / 10, stars: r.stars, placed: me?.placed || 0, awards: r.awards.filter((a) => a.slot === p.slot).map((a) => a.title) };
+  return { t: 'res', lv, vs, ok: r.success, early: r.early, left: Math.ceil(r.timeLeft), h: r.height, f: Math.round(r.finish * 10) / 10, stars: r.stars, placed: me?.placed || 0, awards: r.awards.filter((a) => a.slot === p.slot).map((a) => a.title) };
 }
 
 const BUZZ = { grab: [25, 30, 25], miss: [70], release: [15], lock: [10, 25, 10] };

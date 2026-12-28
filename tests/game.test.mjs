@@ -1,6 +1,7 @@
 // Round and player rules, run in Node: `npm test`.
-import { Game, finishHeightFor, kitShare } from '../src/sim/game.js';
-import { tiedTower } from './builder.mjs';
+import { Game, finishHeightFor } from '../src/sim/game.js';
+import { kitShare } from '../src/sim/kits.js';
+import { solidTower } from './builder.mjs';
 import { STEP, LAYOUT } from '../src/sim/sim.js';
 
 let failures = 0;
@@ -53,7 +54,7 @@ g.input('aa', 0, 0);
 ok(g.spawn('aa', 0, 0) && a.inv[0].n === full - 2, 'and the next piece can come');
 // build a tower over the line, straight onto the pad
 const finish = g.sim.finishHeight;
-const tower = tiedTower(g.sim, 0, finish + 0.5);
+const tower = solidTower(g.sim, 0, finish + 0.5);
 run(g, 2);
 ok(g.drainEvents().some((e) => e.type === 'crossed'), 'crossing the line is announced');
 run(g, 1.5);
@@ -65,7 +66,7 @@ run(g, 3);
 ok(g.drainEvents().some((e) => e.type === 'holdfail') && g.phase === 'play', 'it falls: everyone keeps building');
 ok([...g.sim.claws.values()].every((c) => c.enabled), 'with their claws back');
 for (const p of [...g.sim.pieces]) g.sim.removePiece(p, 'test');
-tiedTower(g.sim, 0, finish + 0.5);
+solidTower(g.sim, 0, finish + 0.5);
 run(g, 4);
 ok(g.phase === 'hold', 'over the line again: another hold');
 run(g, 5.2);
@@ -156,8 +157,8 @@ console.log('Fewer pieces each with more players');
   const g8 = new Game(); for (let i = 0; i < 8; i++) g8.addPlayer('p' + i, 'P' + i); g8.startRound();
   const t2 = total(g2.players.get('x')), t8 = total(g8.players.get('p0'));
   console.log(`   the Lumberyard kit: ${t2} pieces with 2 players, ${t8} with 8 (share ${kitShare(8).toFixed(2)})`);
-  ok(t8 < t2 * 0.7 && t8 > 0, 'with 8 players each kit is about half (but with nearly all its long pieces)');
-  ok(g8.players.get('p7').inv.every((it) => it.n >= 1), 'but every kind of piece is still there');
+  ok(t8 < t2 * 0.7 && t8 > 0, 'with 8 players each kit is about half ');
+  ok(g8.players.get('p7').inv.every((it) => it.n >= 1) && g8.players.get('p7').inv.length >= 4, 'but still of several kinds');
 }
 
 console.log('Back to the lobby');

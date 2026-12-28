@@ -2,8 +2,9 @@
 // check, power-ups, refills and the end-of-round results; and VS mode's teams, shared pile of pieces and
 // cannons. Everything physical lives in sim.js.
 import { Sim, STEP, CANNON } from './sim.js';
-import { KITS, PIECES, LONG, SPECIAL_IDS, PLAYER_COLORS } from '../shared/pieces.js';
-import { LEVELS, REMIX_AFTER, levelById, forCrew, floorLines, remixLevel } from '../shared/levels.js';
+import { dealKits, isTall, onEnd, SHORT_BY } from './kits.js';
+import { KITS, PIECES, COLUMNS, SPECIAL_IDS, PLAYER_COLORS } from '../shared/pieces.js';
+import { LEVELS, REMIX_AFTER, levelById, forCrew, remixLevel } from '../shared/levels.js';
 
 export const MAX_PLAYERS = 8;
 export const DEFAULT_SETTINGS = { roundTime: 240, difficulty: 'normal', powerups: true, cannons: true };
@@ -40,7 +41,7 @@ export function teamInfo(teams, t) {
 
 // how high the finish line is, above the build pad
 export function finishHeightFor(players, difficulty) {
-  const n = Math.max(2, Math.min(4, players)); // (a bigger crew gets more floors to tie instead: see floors())
+  const n = Math.max(2, Math.min(4, players)); // (a bigger crew isn't asked for more: more claws knock into more things)
   const [base, per] = { easy: [4.5, 0.5], normal: [6, 0.6], hard: [7.5, 0.8] }[difficulty] || [6, 0.6];
   return Math.round((base + per * n) * 2) / 2;
 }
@@ -50,53 +51,41 @@ export function cleanName(name, fallback) {
   return s || fallback;
 }
 
-// the more players, the fewer pieces each (2 players get the full kit, 8 about half, someone on their own extra)
-export const kitShare = (players) => (players < 2 ? 1.5 : Math.max(0.45, 1 - (players - 2) * 0.09));
-// (but long pieces hardly fewer: a bigger crew has more floors to tie)
-const kitInventory = (slot, players = 2, pool = null) => (pool || KITS[slot % KITS.length].items).map(([id, n]) => {
-  const share = kitShare(players);
-  const m = Math.max(1, LONG.has(PIECES[id].shape) ? Math.ceil(n * (0.4 + 0.6 * share)) : Math.round(n * share));
-  return { id, n: m, max: m };
-});
-
 // VS: a random pile of pieces, a different mix every round. `total` pieces of 7 to 12 kinds (more with
 // more players), from every ordinary piece in the game (no magnets, meteors, cannonballs or power-ups).
-// At least four of the kinds are good to build with (blocks, bricks, planks, beams…), and there are more of
-// each of those; at most two kinds are awkward ones (balls, stars, spires), three of each at most.
-const PILE_STAPLE = new Set(['cube', 'brick', 'plank', 'shortbeam', 'beam', 'slab', 'crate', 'big', 'hex', 'raft', 'pallet']);
+// At least four of the kinds are good to build with (blocks, bricks, crates…), and there are more of each of those; at
+// most two kinds are awkward ones (balls, stars, spires), three of each at most. And there are few columns and long
+// pieces (see kits.js): stood on end, all of them together come to `limit` metres, with one column for each team at most.
+const PILE_STAPLE = new Set(['cube', 'brick', 'crate', 'hex']);
 const PILE_AWKWARD = new Set(['ball', 'star', 'spire']);
 const PILE_SKIP = new Set(['magN', 'magS', 'meteor', 'iron']);
 export const PILE_PIECES = Object.keys(PIECES).filter((id) => !PIECES[id].special && !PILE_SKIP.has(PIECES[id].mat));
-export const pileKind = (id) => (PILE_STAPLE.has(PIECES[id].shape) ? 'staple' : PILE_AWKWARD.has(PIECES[id].shape) ? 'awkward' : 'other');
-const PILE_PICK = { staple: 2, other: 2, awkward: 1 }, PILE_SHARE = { staple: 3, other: 2, awkward: 1 };
+export const pileKind = (id) => (PILE_STAPLE.has(PIECES[id].shape) ? 'staple' : PILE_AWKWARD.has(PIECES[id].shape) ? 'awkward' : isTall(id) ? 'tall' : 'other');
+const PILE_PICK = { staple: 2, other: 2, awkward: 1, tall: 2 }, PILE_SHARE = { staple: 3, other: 2, awkward: 1, tall: 2 };
+export const pileLimit = (players) => vsTeamCount(players) * 3.5; // (so for two teams, no more than a finish line for two)
 export function randomPile(total, players, random = Math.random) {
-  const kinds = Math.max(7, Math.min(12, 5 + players));
+  const kinds = Math.max(7, Math.min(12, 5 + players)), teams = vsTeamCount(players);
   const pick = (list) => list.splice(Math.floor(random() * list.length), 1)[0];
-  const staples = PILE_PIECES.filter((id) => pileKind(id) === 'staple'), rest = PILE_PIECES.filter((id) => pileKind(id) !== 'staple');
-  const chosen = [];
-  for (let i = 0; i < 4; i++) chosen.push(pick(staples));
-  // the rest at random (awkward ones half as likely), no more than two awkward kinds
-  let awkward = 0;
-  while (chosen.length < kinds) {
-    const bag = [...staples, ...rest].filter((id) => pileKind(id) !== 'awkward' || awkward < 2);
-    const sum = bag.reduce((t, id) => t + PILE_PICK[pileKind(id)], 0);
-    let r = random() * sum, id = bag[bag.length - 1];
-    for (const c of bag) { r -= PILE_PICK[pileKind(c)]; if (r <= 0) { id = c; break; } }
-    chosen.push(id);
-    if (pileKind(id) === 'awkward') awkward++;
-    for (const list of [staples, rest]) { const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); }
+  const count = new Map();
+  const isColumn = (id) => COLUMNS.has(PIECES[id].shape), sum = (f) => [...count].reduce((t, [id, n]) => t + f(id, n), 0);
+  // is there room for one more of a tall piece?
+  const fits = (id) => !isTall(id) || (onEnd(id) <= pileLimit(players) - sum((q, n) => (isTall(q) ? onEnd(q) * n : 0)) && !(isColumn(id) && sum((q, n) => (isColumn(q) ? n : 0)) >= teams));
+  const draw = (bag, weight) => { let r = random() * bag.reduce((t, id) => t + weight[pileKind(id)], 0); for (const id of bag) { r -= weight[pileKind(id)]; if (r <= 0) return id; } return bag[bag.length - 1]; };
+  const staples = PILE_PIECES.filter((id) => pileKind(id) === 'staple');
+  for (let i = 0; i < 4; i++) count.set(pick(staples), 1);
+  // the rest at random (awkward ones half as likely, and no more than two kinds of them)
+  while (count.size < kinds) {
+    const awkward = sum((id) => (pileKind(id) === 'awkward' ? 1 : 0));
+    count.set(draw(PILE_PIECES.filter((id) => !count.has(id) && fits(id) && !(awkward >= 2 && pileKind(id) === 'awkward')), PILE_PICK), 1);
   }
   // one of each, then the rest handed out at random, building pieces three times as likely as awkward ones
   // and others twice (up to a cap for each kind, that grows with the pile)
   const grow = Math.max(1, total / (kinds * 5));
-  const cap = { staple: Math.round(10 * grow), other: Math.round(6 * grow), awkward: 3 };
-  const count = new Map(chosen.map((id) => [id, 1]));
-  for (let left = total - chosen.length; left > 0; left--) {
-    const open = chosen.filter((id) => count.get(id) < cap[pileKind(id)]);
+  const cap = { staple: Math.round(12 * grow), other: Math.round(6 * grow), awkward: 3, tall: 3 };
+  for (let left = total - count.size; left > 0; left--) {
+    const open = [...count.keys()].filter((id) => count.get(id) < cap[pileKind(id)] && fits(id));
     if (!open.length) break;
-    const sum = open.reduce((t, id) => t + PILE_SHARE[pileKind(id)], 0);
-    let r = random() * sum, id = open[open.length - 1];
-    for (const c of open) { r -= PILE_SHARE[pileKind(c)]; if (r <= 0) { id = c; break; } }
+    const id = draw(open, PILE_SHARE);
     count.set(id, count.get(id) + 1);
   }
   // listed in the game's own order of pieces (wood, then stone, metal…)
@@ -173,7 +162,7 @@ export class Game {
     if (slot < 0) return null;
     const p = {
       id, slot, name: cleanName(name, `Player ${slot + 1}`), color: PLAYER_COLORS[slot].hex, colorName: PLAYER_COLORS[slot].name,
-      kit: KITS[slot % KITS.length], inv: this.mode === 'vs' && this.pool ? this.pool : kitInventory(slot, this.activeCount + 1, this.level ? this.level.pool : null), connected: true, leftAt: -1, present: false,
+      kit: KITS[slot % KITS.length], inv: this.mode === 'vs' && this.pool ? this.pool : dealKits([slot], { players: this.activeCount + 1, pool: this.level?.pool })[0] /* (someone who comes in the middle of a round brings no tall pieces) */, connected: true, leftAt: -1, present: false,
       joinedAt: this.clock(), stats: this.freshStats(), specialsGot: 0, lastRestock: 0, invVersion: 1, nextSpawn: 0,
     };
     this.players.set(id, p);
@@ -221,7 +210,7 @@ export class Game {
   }
   // VS: a team's power-ups changed: its players' phones need the new list
   bumpTeam(t) { for (const q of this.players.values()) if (this.teamOf(q) === t) q.invVersion++; }
-  freshStats() { return { placed: 0, highest: 0, grabs: 0, lost: 0, tied: 0 }; }
+  freshStats() { return { placed: 0, highest: 0, grabs: 0, lost: 0 }; }
   clock() { return this.t; }
 
   // ---------- controls (from phones) ----------
@@ -339,9 +328,14 @@ export class Game {
   // (in VS they don't go in the shared pile: every team gets the same ones, for that team only)
   powerupsOn() { return this.level ? this.level.powerups : this.settings.powerups; }
   targetHeight() { return this.level ? this.level.height : finishHeightFor(this.crew, this.settings.difficulty); }
-  // the floors to tie on the way up (VS has none: there the taller tower wins, and the cannons see to thin ones)
-  floors() { return this.mode === 'vs' ? [] : this.level ? this.level.floors : floorLines(this.targetHeight(), this.crew); }
-  kitFor(p) { return this.mode === 'vs' ? this.pool : kitInventory(p.slot, this.crew, this.level ? this.level.pool : null); }
+  // everyone's pieces, dealt out anew (see kits.js; in VS they share one pile)
+  dealAll() {
+    const list = this.presentPlayers(), mods = this.level?.mods || {};
+    // (a line that drifts: from its lowest point)
+    const limit = this.targetHeight() - (mods.moveLine?.amp || 0) - SHORT_BY;
+    const kits = this.mode === 'vs' ? null : dealKits(list.map((p) => p.slot), { players: this.crew, pool: this.level?.pool, limit, bridge: !!mods.bridge });
+    list.forEach((p, i) => { p.inv = kits ? kits[i] : this.pool; p.invVersion++; });
+  }
 
   // ---------- VS: teams and the shared pile ----------
 
@@ -436,20 +430,20 @@ export class Game {
       this.refreshPool(true); // (a new one when someone comes or goes)
       return;
     }
+    this.dealAll();
     const maxLevel = Math.max(0, ...[...this.players.values()].filter((p) => p.present).map((p) => Math.floor(p.slot / 2)));
     if (maxLevel >= this.sim.layout.levels) { this.newSim(); return; }
-    const floors = this.floors();
-    if (h === this.sim.finishHeight && floors.join() === this.sim.floors.join()) return;
     // (the wind, the rocking base and so on are fitted to the crew too)
     if (this.level && JSON.stringify(this.level.mods) !== JSON.stringify(this.sim.mods)) { this.newSim(); return; }
+    if (h === this.sim.finishHeight) return;
     const gap = this.sim.topY - (this.sim.finishY - this.sim.finishHeight + h);
     if (gap < 5.5 || gap > 8) this.newSim();
-    else this.sim.setFinishHeight(h, floors);
+    else this.sim.setFinishHeight(h);
   }
 
   newSim() {
     const vs = this.mode === 'vs' ? this.vsSetup() : null;
-    this.sim = new Sim({ finishHeight: this.targetHeight(), players: Math.max(2, this.activeCount), mods: this.level ? this.level.mods : {}, vs, floors: this.floors() });
+    this.sim = new Sim({ finishHeight: this.targetHeight(), players: Math.max(2, this.activeCount), mods: this.level ? this.level.mods : {}, vs });
     for (const p of this.players.values()) if (p.present) this.sim.addPlayer(p.slot);
   }
 
@@ -468,9 +462,8 @@ export class Game {
     this.cannon = null;
     if (this.mode === 'vs') this.refreshPool(this.phase === 'lobby'); // (from the lobby: the pile it showed)
     this.teamPower = this.mode === 'vs' ? Array.from({ length: this.sim.vs.teams }, () => []) : null;
+    this.dealAll();
     for (const p of this.players.values()) {
-      p.inv = this.kitFor(p);
-      p.invVersion++;
       p.stats = this.freshStats();
       p.specialsGot = 0;
       p.lastRestock = 0;
@@ -495,7 +488,7 @@ export class Game {
     this.cannon = null;
     this.teamPower = null;
     if (this.mode === 'vs') this.refreshPool();
-    for (const p of this.players.values()) { p.inv = this.kitFor(p); p.invVersion++; }
+    this.dealAll();
     this.result = null;
     this.timeLeft = this.roundTime();
     this.setPhase('lobby');
@@ -593,12 +586,12 @@ export class Game {
       this.givePowerup(null, false);
       this.nextPower = this.elapsed + 35 + this.random() * 20;
     }
-    // a trickle of refills for anyone nearly out
+    // a trickle of refills for anyone nearly out (blocks, not columns or long pieces)
     for (const p of this.players.values()) {
       if (!p.present) continue;
       const left = p.inv.reduce((s, it) => s + (it.special ? 0 : it.n), 0);
       if (left <= 2 && this.elapsed - p.lastRestock >= 10) {
-        const short = p.inv.filter((it) => !it.special && it.n < it.max);
+        const short = p.inv.filter((it) => !it.special && !isTall(it.id) && it.n < it.max);
         if (!short.length) continue;
         const it = short[Math.floor(this.random() * short.length)];
         it.n++;
@@ -614,7 +607,7 @@ export class Game {
     if (!this.pool) return;
     const left = this.pool.reduce((s, it) => s + (it.special ? 0 : it.n), 0);
     if (left > 2 || this.elapsed - this.poolRestock < 8) return;
-    const short = this.pool.filter((it) => !it.special && it.n < it.max);
+    const short = this.pool.filter((it) => !it.special && !isTall(it.id) && it.n < it.max);
     if (!short.length) return;
     const it = short[Math.floor(this.random() * short.length)];
     it.n++;
@@ -663,11 +656,6 @@ export class Game {
     if (e.type === 'lock') {
       const p = bySlot(e.slot);
       if (p && this.phase === 'play') { p.stats.placed++; p.stats.highest = Math.max(p.stats.highest, e.top); }
-    } else if (e.type === 'floorwarn') {
-      if (this.phase === 'play') for (const p of this.players.values()) if (p.present) this.toast(p, `Floor ${e.floor} isn't tied! Lay a long piece across two others`);
-    } else if (e.type === 'floortied') {
-      const p = bySlot(e.slot);
-      if (p && this.phase === 'play') { p.stats.tied++; this.toast(p, e.all ? 'You tied the last floor! Now reach the line' : `You tied floor ${e.floor}!`); }
     } else if (e.type === 'grab') {
       const p = bySlot(e.slot);
       if (p && this.phase === 'play') p.stats.grabs++;
@@ -829,7 +817,6 @@ export class Game {
         if (best[key] >= min && players.filter((x) => x[key] === best[key]).length === 1) awards.push({ title, slot: best.slot, name: best.name, value: best[key] });
       };
       top('placed', 'Master Builder');
-      top('tied', 'Ties It Together');
       top('highest', 'Sky Reacher', 0.5);
       top('grabs', 'Grabby Hands', 3);
       top('lost', 'Butterfingers');
@@ -870,9 +857,7 @@ export class Game {
     this.best = Math.max(this.best, height);
     const players = [...this.players.values()].map((p) => ({ slot: p.slot, name: p.name, color: p.color, ...p.stats }));
     const awards = this.awardsFor(players);
-    // (tall enough, but not tied: which floor it came down to)
-    const loose = !success && this.sim.tower.tall >= finish ? this.sim.tower.tied + 1 : 0;
-    this.result = { success, height, finish, loose, tall: this.sim.tower.tall, floors: [this.sim.tower.tied, this.sim.floors.length], stars, roundTime: this.roundTime(), used: this.elapsed, best: this.best, pieces: this.sim.tower.count, players, awards, round: this.round, early: early && success, timeLeft: this.timeLeft };
+    this.result = { success, height, finish, stars, roundTime: this.roundTime(), used: this.elapsed, best: this.best, pieces: this.sim.tower.count, players, awards, round: this.round, early: early && success, timeLeft: this.timeLeft };
     if (this.mode === 'levels') this.levelResult(success);
     this.setPhase('result');
     this.emit({ type: 'result', result: this.result });
@@ -934,8 +919,6 @@ export class Game {
       tl: Math.ceil(this.timeLeft),
       cd: this.phase === 'countdown' ? Math.max(1, Math.ceil(COUNTDOWN - this.phaseT)) : this.phase === 'hold' ? Math.max(1, Math.ceil(HOLD_TIME - this.phaseT)) : 0,
       h: Math.round(this.sim.tower.height * 10) / 10,
-      fl: [this.sim.tower.tied, this.sim.floors.length],
-      sk: this.sim.tower.stuck,
       f: Math.round(this.sim.finishHeight * 10) / 10,
       g: !c ? 0 : c.state === 'holding' ? 2 : c.state === 'closed' ? 1 : 0,
       hn: hold ? PIECES[hold.piece.type].name : '',

@@ -243,7 +243,6 @@ export class Renderer {
       topLine.position.set(0, sim.padTop + sim.finishBase + sim.lineAmp, -1.15);
       w.add(topLine);
     }
-    this.floorViews = null; // (see showFloors)
     this.finishFlags = [];
     for (const sx of [-1, 1]) {
       const flag = new THREE.Group();
@@ -871,7 +870,6 @@ export class Renderer {
         this.puff(e.x, e.y, { n: 26, color: '#5b5560', size: 0.5, speed: 2.4, life: 1.3, up: 1.4 });
         this.shake(0.45);
         break;
-      case 'floortied': this.confettiBurst(e.x, e.y, e.all ? 60 : 26, ['#4be27f', '#ffd23d', '#ffffff']); break;
       case 'crossed': this.confettiBurst(this.sim ? this.sim.tower.x : 0, this.sim ? this.sim.finishY : 8, 90); break;
       case 'grab': case 'release': { const v = view(e.piece); if (v) v.wobble = Math.min(1, v.wobble + 0.35); break; }
       default: break;
@@ -1018,7 +1016,6 @@ export class Renderer {
     // the level's moving parts
     for (const v of this.padViews) { const p = v.body.getWorldPoint({ x: v.cx, y: v.cy }); v.mesh.position.set(p.x, p.y, 0); v.mesh.rotation.z = v.body.getAngle(); }
     this.finishGroup.position.y = sim.finishY - this.finishBuiltY;
-    this.showFloors(sim);
     this.updateLevelEffects(dt, sim);
     this.topMarker.visible = sim.tower.height > 0.2;
     this.topMarker.material.color.set(over ? '#5dff8a' : '#ffffff');
@@ -1040,33 +1037,6 @@ export class Renderer {
     this.updateParticles(dt);
     this.founder.update(dt, this.title ? this.showpiece.airlift : this.airlift);
     this.updateCamera(dt, game);
-  }
-
-  // the floors to tie on the way up: a dashed line for each across the pad (across each rooftop, with two towers). The
-  // next one to tie is yellow, a tied one green, and red means the tower has outgrown it and nothing above counts.
-  showFloors(sim) {
-    const key = sim.floors.join();
-    if (this.floorViews?.key !== key || this.floorViews.sim !== sim) {
-      if (this.floorViews) for (const v of this.floorViews.list) { v.mesh.removeFromParent(); v.mesh.geometry.dispose(); v.mesh.material.map.dispose(); v.mesh.material.dispose(); }
-      const L = sim.layout, sides = sim.mods.twin ? [-1, 1] : [0], list = [];
-      sim.floors.forEach((y, i) => sides.forEach((s, k) => {
-        const w = s ? L.padHalf - sim.split / 2 + 1 : L.padHalf * 2 + 1.6, map = TX.dashTexture().clone();
-        map.repeat.set(Math.round(w / 0.9), 1);
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.2), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false }));
-        mesh.position.set((s * (L.padHalf + sim.split / 2)) / 2, sim.padTop + y, 0);
-        mesh.renderOrder = 4;
-        this.world.add(mesh);
-        list.push({ mesh, i, k });
-      }));
-      this.floorViews = { key, sim, list };
-    }
-    for (const v of this.floorViews.list) {
-      v.mesh.visible = !this.shot; // (not across the founder's face in a cut scene)
-      const t = sim.tower.sides ? sim.tower.sides[v.k] : sim.tower, m = v.mesh.material;
-      const state = t.stuck === v.i + 1 ? 'stuck' : v.i < t.tied ? 'tied' : v.i === t.tied ? 'next' : 'later';
-      m.color.set({ stuck: '#ff4d5e', tied: '#4be27f', next: '#ffd23d', later: '#ffffff' }[state]);
-      m.opacity = { stuck: 0.75 + 0.25 * Math.sin(this.time * 9), tied: 0.6, next: 0.9, later: 0.4 }[state];
-    }
   }
 
   updateLevelEffects(dt, sim) {

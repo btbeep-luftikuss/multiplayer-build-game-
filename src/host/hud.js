@@ -12,7 +12,6 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const m1 = (v) => String(Math.round(v * 10) / 10); // metres to one decimal place
-const floorsText = (n) => `${n} floor${n === 1 ? '' : 's'}`;
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // (modes: which game modes have the setting)
@@ -36,8 +35,7 @@ export class Hud {
       <div id="hud">
         <div id="join-chip"><canvas width="160" height="160"></canvas><div><div class="small">Join on your phone</div><div class="code"></div><div class="url"></div></div></div>
         <div id="timer"><span class="t">4:00</span><span class="sub"></span></div>
-        <div id="meter"><div class="track"><div class="loose"></div><div class="fill"></div><div class="floors"></div><div class="goal"><span>FINISH</span></div><div class="best"></div></div><div class="label"></div></div>
-        <div id="floor-labels"></div>
+        <div id="meter"><div class="track"><div class="fill"></div><div class="goal"><span>FINISH</span></div><div class="best"></div></div><div class="label"></div></div>
         <div id="finish-label">FINISH <b></b></div>
         <div id="height-label"></div>
         <div id="team-labels"></div>
@@ -71,7 +69,7 @@ export class Hud {
         <div class="body">
           <p class="tagline">Build one tower together and get it over the finish line before the clock runs out.</p>
           <div class="vs-box">
-            <p class="small">Teams build side by side from <b>one shared pile of random pieces</b> (a new mix every round), a piece every 5 seconds each. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers.</p>
+            <p class="small">Teams build side by side from <b>one shared pile of random pieces</b> (a new mix every round, with only a few columns and long pieces), a piece every 5 seconds each. The taller tower wins. With cannons on, everyone then gets a shot at the other teams' towers.</p>
             <div class="teams"></div>
           </div>
           <div class="levels-box">
@@ -181,8 +179,6 @@ export class Hud {
     $('.best', meter).style.display = game.best > 0 ? '' : 'none';
     $('.label', meter).innerHTML = `<b>${h.toFixed(1)}</b> / ${m1(sim.finishHeight)} m`;
     meter.classList.toggle('over', h >= sim.finishHeight);
-    $('.loose', meter).style.height = `${Math.min(100, (sim.tower.tall / top) * 100)}%`; // (what's there, but doesn't count yet)
-    this.showFloors(game, r, vs, top);
 
     // labels on the finish line and the tower top
     const fl = $('#finish-label', this.root);
@@ -197,9 +193,7 @@ export class Hud {
       const hp = r.project((lowSide ? lowSide.x : sim.mods.bridge ? sim.tower.topX : sim.tower.x) + 3.6, sim.padTop + h, -1);
       hl.style.display = '';
       hl.style.transform = `translate(${hp.x}px, ${hp.y}px) translate(0, -50%)`;
-      const text = sim.tower.stuck ? `counts ${h.toFixed(1)} m: tie floor ${sim.tower.stuck}!` : `${h.toFixed(1)} m`;
-      if (hl._text !== text) { hl._text = text; hl.textContent = text; }
-      hl.classList.toggle('stuck', !!sim.tower.stuck);
+      hl.textContent = `${h.toFixed(1)} m`;
     } else hl.style.display = 'none';
 
     // name tags over each trolley
@@ -253,7 +247,7 @@ export class Hud {
     intro.classList.toggle('show', showIntro);
     if (showIntro && intro._lv !== lv) {
       intro._lv = lv;
-      intro.innerHTML = `<div class="t">${levelArt(game.levelId)}<span>${game.levelId === 'remix' ? esc(lv.name) : `Level ${game.levelId}: ${esc(lv.name)}`}</span></div><div>${esc(lv.blurb)}</div><div class="goal">Reach <b>${sim.finishHeight.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b> · ${uiIcon('tie')} tie <b>${floorsText(lv.floors.length)}</b>${Object.keys(lv.mods).length ? ' · ' + Object.keys(lv.mods).map((k) => `${modIcon(k)} ${esc(MOD_INFO[k].label)}`).join(' · ') : ''}</div>`;
+      intro.innerHTML = `<div class="t">${levelArt(game.levelId)}<span>${game.levelId === 'remix' ? esc(lv.name) : `Level ${game.levelId}: ${esc(lv.name)}`}</span></div><div>${esc(lv.blurb)}</div><div class="goal">Reach <b>${sim.finishHeight.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b>${Object.keys(lv.mods).length ? ' · ' + Object.keys(lv.mods).map((k) => `${modIcon(k)} ${esc(MOD_INFO[k].label)}`).join(' · ') : ''}</div>`;
     }
     const gl = $('#gap-label', this.root);
     gl.classList.toggle('show', !!sim.mods.bridge && phase !== 'result' && !showIntro); // (the card would be under it)
@@ -455,7 +449,7 @@ export class Hud {
     const pr = game.levelId === 'remix' ? null : game.progress.levels[game.levelId];
     $('.level-info', this.lobby).innerHTML = `<div class="t">${levelArt(game.levelId)}<span>${game.levelId === 'remix' ? `Endless Remix <span class="small">(${game.progress.remix.wins} won)</span>` : `Level ${game.levelId}: ${esc(lv.name)}`}</span></div>` +
       `<div class="small">${esc(lv.blurb)}</div>` +
-      `<div class="goal">Reach <b>${lv.height.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b> · ${uiIcon('tie')} tie <b>${floorsText(lv.floors.length)}</b>${pr?.best != null ? ` · best ${fmtTime(pr.best)}` : ''}</div>` +
+      `<div class="goal">Reach <b>${lv.height.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b>${pr?.best != null ? ` · best ${fmtTime(pr.best)}` : ''}</div>` +
       `<div class="mods">${Object.keys(lv.mods).map((k) => `<span>${modIcon(k)} ${esc(MOD_INFO[k].label)}</span>`).join('') || `<span>${modIcon('build')} Just building</span>`}</div>`;
   }
 
@@ -477,7 +471,7 @@ export class Hud {
     R.classList.remove('vs');
     R.classList.toggle('win', res.success);
     const lvl = res.level;
-    $('.verdict', R).innerHTML = lvl ? (res.success ? 'LEVEL COMPLETE!' : 'LEVEL FAILED') : res.success ? 'THE TOWER STANDS!' : res.height < 0.5 ? 'NO TOWER…' : res.loose ? 'NOT TIED TOGETHER' : 'NOT TALL ENOUGH';
+    $('.verdict', R).innerHTML = lvl ? (res.success ? 'LEVEL COMPLETE!' : 'LEVEL FAILED') : res.success ? 'THE TOWER STANDS!' : res.height < 0.5 ? 'NO TOWER…' : 'NOT TALL ENOUGH';
     $('.level-line', R).innerHTML = !lvl ? '' : `${levelArt(lvl.id)} ${lvl.id === 'remix' ? esc(lvl.name) : `Level ${lvl.id}: ${esc(lvl.name)}`}` +
       (res.success ? ` · in <b>${fmtTime(lvl.time)}</b>${res.newBest ? ' <span class="best">New best!</span>' : ''}` : '') +
       (res.success && this.gallery?.saved(res) ? '<div class="saved">📸 This tower is now in the record builds gallery</div>' : '') +
@@ -497,7 +491,7 @@ export class Hud {
     button('Smash the tower 😈', '', () => this.actions.smash(true));
     $('.stars', R).innerHTML = res.success ? [1, 2, 3].map((i) => `<span class="${i <= res.stars ? 'on' : ''}">★</span>`).join('') : '';
     $('.numbers', R).innerHTML = (res.early ? `<div class="early">Finished with ${fmtTime(Math.ceil(res.timeLeft))} to spare!</div>` : '') + `Height <b>${res.height.toFixed(1)} m</b> · finish line ${m1(res.finish)} m · ${res.pieces} piece${res.pieces === 1 ? '' : 's'} in the tower` +
-      (res.loose ? `<div class="small">It was ${res.tall.toFixed(1)} m tall, but floor ${res.loose} wasn't tied: lay a long piece across two others there</div>` : res.success ? (res.stars < 3 ? `<div class="small">Finish within ${fmtTime(Math.floor(res.roundTime * (res.stars === 1 ? 0.75 : 0.5)))} for ${res.stars + 1} stars</div>` : '<div class="small">Top speed!</div>') : `<div class="small">${Math.max(0, res.finish - res.height).toFixed(1)} m short. So close… try again!</div>`);
+      (res.success ? (res.stars < 3 ? `<div class="small">Finish within ${fmtTime(Math.floor(res.roundTime * (res.stars === 1 ? 0.75 : 0.5)))} for ${res.stars + 1} stars</div>` : '<div class="small">Top speed!</div>') : `<div class="small">${Math.max(0, res.finish - res.height).toFixed(1)} m short. So close… try again!</div>`);
     $('.awards', R).innerHTML = res.awards.map((a) => `<div class="award"><span class="title">${esc(a.title)}</span> ${esc(a.name)}</div>`).join('');
     const rows = res.players.sort((a, b) => b.placed - a.placed).map((p) => `<tr><td><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</td><td>${p.placed}</td><td>${p.highest.toFixed(1)} m</td><td>${p.lost}</td></tr>`).join('');
     $('.table', R).innerHTML = `<tr><th></th><th>placed</th><th>highest</th><th>dropped</th></tr>${rows}`;
@@ -527,27 +521,7 @@ export class Hud {
     button('Smash the towers 😈', '', () => this.actions.smash(true));
   }
 
-  // a label at the left end of each floor line, and a tick for it on the meter
-  showFloors(game, r, vs, top) {
-    const { sim } = game, box = $('#floor-labels', this.root), ticks = $('#meter .floors', this.root), F = vs ? [] : sim.floors;
-    while (box.children.length < F.length) { box.appendChild(el('div', 'fl')); ticks.appendChild(el('i')); }
-    while (box.children.length > F.length) { box.lastChild.remove(); ticks.lastChild.remove(); }
-    F.forEach((y, i) => {
-      const d = box.children[i], p = r.project(-sim.layout.padHalf - 1.2, sim.padTop + y, -1.1);
-      const state = sim.tower.stuck === i + 1 ? 'stuck' : i < sim.tower.tied ? 'tied' : i === sim.tower.tied ? 'next' : 'later';
-      if (d._state !== state) {
-        d._state = state;
-        d.className = 'fl ' + state;
-        d.innerHTML = `${uiIcon('tie')}<span>Floor ${i + 1}${{ stuck: ' isn\'t tied!', tied: ' tied', next: ': tie it', later: '' }[state]}</span>`;
-        ticks.children[i].className = state;
-      }
-      d.style.transform = `translate(${Math.max(p.x, d.offsetWidth + 12)}px, ${p.y}px) translate(-100%, -50%)`;
-      ticks.children[i].style.bottom = `${(y / top) * 100}%`;
-    });
-  }
-
   banner(text, kind = '', seconds = 2.2) {
-    this.askTie = false;
     const b = $('#banner', this.root);
     b.className = 'show ' + kind;
     b.innerHTML = text;
@@ -602,17 +576,6 @@ export class Hud {
       case 'hold': this.banner(`${e.n}<div class="small">Hands off! Will it stand?</div>`, 'count', 1); break;
       case 'holdcount': this.banner(`${e.n}<div class="small">Hands off! Will it stand?</div>`, 'count', 1); break;
       case 'holdfail': this.banner(game.phase === 'play' ? 'IT FELL!<div class="small">Keep building!</div>' : 'IT FELL!', 'bad', 2.2); break;
-      case 'floortied':
-        this.pop(r, e.x, e.y + 0.8, `floor ${e.floor} tied!`, '#7dff9e');
-        if (this.askTie) { this.bannerTimer = 0; $('#banner', this.root).className = ''; this.askTie = false; } // (done what it asked)
-        if (e.all && game.phase === 'play') this.feed('✅ Every floor is tied. On to the finish line!');
-        break;
-      case 'floorwarn':
-        if (game.phase !== 'play') break;
-        this.banner(`TIE FLOOR ${e.floor}!<div class="small">Lay a long piece across two others. Columns alone don't count!</div>`, 'warn', 3);
-        this.askTie = true;
-        break;
-      case 'floorloose': if (game.phase === 'play') this.feed(`⚠️ Floor ${e.floor} came apart!`); break;
       case 'uncrossed': this.feed('⚠️ The tower dropped below the line!'); break;
       case 'collapse': this.banner('COLLAPSE!', 'bad', 1.8); break;
       case 'teampowerup': this.feed(`🎁 Every team got a <b>${esc(PIECES[e.piece].name)}</b>`); break;

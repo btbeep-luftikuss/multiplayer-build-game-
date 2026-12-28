@@ -128,7 +128,8 @@ export const SHAPES = {
   },
 };
 
-// long pieces with a flat underside: they lie across two others and tie a floor together (the phone marks them)
+// columns, and the long pieces that make one when they're stood on end: see sim/kits.js for how few there are
+export const COLUMNS = new Set(['post', 'tall']);
 export const LONG = new Set(['beam', 'shortbeam', 'plank', 'slab', 'girder', 'raft', 'longbeam', 'pallet', 'big', 'arch']);
 
 // the silhouette of a shape: { pts } for polygons, { r } for circles
@@ -248,14 +249,14 @@ export const SPECIAL_IDS = ['sp-goo', 'sp-magnet', 'sp-balloon', 'sp-rope', 'sp-
 
 // one kit per player slot: [piece id, how many]
 export const KITS = [
-  { name: 'Lumberyard', icon: '🪵', items: [['wood-cube', 5], ['wood-beam', 2], ['wood-short', 3], ['wood-plank', 3], ['wood-wedge', 2], ['wood-post', 3], ['crate', 2]] },
-  { name: 'Quarry', icon: '🪨', items: [['stone-slab', 2], ['stone-brick', 6], ['stone-cube', 3], ['stone-arch', 2], ['stone-post', 2], ['wood-plank', 2]] },
-  { name: 'Steel Mill', icon: '🔩', items: [['metal-girder', 3], ['metal-l', 3], ['metal-t', 3], ['metal-beam', 3], ['metal-ramp', 2], ['gold-spire', 1]] },
-  { name: 'Toy Box', icon: '🧸', items: [['foam-cube', 4], ['rubber-cube', 3], ['rubber-ball', 2], ['foam-star', 2], ['foam-roof', 2], ['foam-plank', 2], ['wood-log', 2]] },
-  { name: 'Ice Palace', icon: '❄️', items: [['ice-cube', 4], ['ice-wedge', 3], ['ice-post', 3], ['glass-plank', 3], ['glass-cube', 3]] },
-  { name: 'Brickworks', icon: '🧱', items: [['clay-brick', 8], ['clay-beam', 3], ['clay-arch', 2], ['clay-roof', 2]] },
-  { name: 'Junkyard', icon: '🛞', items: [['crate', 2], ['wood-log', 2], ['metal-girder', 1], ['stone-slab', 1], ['metal-l', 2], ['wood-plank', 3], ['metal-t', 1], ['rubber-ball', 1]] },
-  { name: 'Candy Shop', icon: '🍬', items: [['candy-cube', 4], ['candy-beam', 3], ['candy-post', 3], ['candy-roof', 2], ['rubber-cube', 2], ['candy-spire', 1]] },
+  { name: 'Lumberyard', icon: '🪵', items: [['wood-cube', 7], ['crate', 3], ['wood-short', 2], ['wood-plank', 2], ['wood-beam', 1], ['wood-post', 1], ['wood-hex', 2], ['wood-wedge', 2]] },
+  { name: 'Quarry', icon: '🪨', items: [['stone-brick', 7], ['stone-cube', 5], ['stone-slab', 1], ['stone-arch', 1], ['stone-post', 1], ['stone-hex', 2]] },
+  { name: 'Steel Mill', icon: '🔩', items: [['metal-crate', 4], ['metal-l', 3], ['metal-t', 3], ['metal-girder', 1], ['metal-beam', 1], ['metal-ramp', 2], ['gold-spire', 1]] },
+  { name: 'Toy Box', icon: '🧸', items: [['foam-cube', 4], ['rubber-cube', 4], ['rubber-ball', 2], ['foam-star', 2], ['foam-roof', 2], ['foam-plank', 1], ['wood-log', 2]] },
+  { name: 'Ice Palace', icon: '❄️', items: [['ice-cube', 6], ['glass-cube', 5], ['ice-wedge', 3], ['ice-post', 1], ['glass-plank', 1]] },
+  { name: 'Brickworks', icon: '🧱', items: [['clay-brick', 11], ['clay-beam', 1], ['clay-arch', 1], ['clay-roof', 2]] },
+  { name: 'Junkyard', icon: '🛞', items: [['crate', 4], ['wood-log', 2], ['metal-girder', 1], ['stone-slab', 1], ['metal-l', 2], ['wood-plank', 1], ['metal-t', 1], ['rubber-ball', 1]] },
+  { name: 'Candy Shop', icon: '🍬', items: [['candy-cube', 8], ['rubber-cube', 3], ['candy-beam', 1], ['candy-post', 1], ['candy-roof', 2], ['candy-spire', 1]] },
 ];
 
 export const PLAYER_COLORS = [

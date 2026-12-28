@@ -1,4 +1,5 @@
-// A stand-in crew for the tests: it builds a tied tower (two legs, a long piece across, two more legs…) out of the
+// A stand-in crew for the tests: it builds a solid tower (two stacks of blocks side by side, and what long pieces there are laid across them,
+// evenly on the way up) out of the
 // pieces the players were really given, at about the pace people manage with the claws, a few centimetres off each
 // time, while the level's own mechanics run. Its claws knock into the tower too: the more players, the more often.
 // So it tells whether every level can be won, with its own pieces and time, by a crew of any size.
@@ -12,11 +13,11 @@ const PACE = 16;        // seconds one player needs for a piece
 const CROWD = 5;        // and at least this long between two pieces, however many players: they wait for each other
 const KNOCK = 50;       // each player bumps the tower about this often (s)
 
-// a tied tower, all at once: storeys of two stone cubes with a slab across them, up to at least `height` m
-export const TIED = 1.8;
-export function tiedTower(sim, x, height, y0 = 0) {
+// a solid tower, all at once: storeys of two stone cubes with a slab across them, up to at least `height` m
+const STOREY = 1.8;
+export function solidTower(sim, x, height, y0 = 0) {
   const out = [];
-  for (let y = y0; y < height; y += TIED) {
+  for (let y = y0; y < height; y += STOREY) {
     for (const [id, dx, dy] of [['stone-cube', -0.7, 0.5], ['stone-cube', 0.7, 0.5], ['stone-slab', 0, 1.4]]) out.push(sim.createPiece(id, 0, x + dx, sim.padTop + y + dy, 0));
   }
   return out;
@@ -27,7 +28,10 @@ const size = (id, a = 0) => { const e = extentsOf(PIECES[id].shape, a); return {
 const grip = (id) => MATERIALS[PIECES[id].mat].friction;
 
 class Plan {
-  constructor(g, x, rnd) { Object.assign(this, { g, x, rnd, placed: [], falls: 0 }); this.restart(); }
+  // (share: how many towers there are to build; single: one stack of blocks on the widest piece there is, instead of two)
+  constructor(g, x, rnd, share = 1, single = false) {
+    Object.assign(this, { g, x, rnd, share, single, placed: [], falls: 0 });
+    this.restart(); }
 
   restart() { this.steps = []; this.next = 0; }
 
@@ -72,7 +76,7 @@ class Plan {
 
   // lay the next piece: a pair of legs, or something long across the last pair
   step() {
-    const s = this.g.sim, F = s.floors;
+    const s = this.g.sim;
     if (this.fallen()) { this.falls++; this.clear(); return 6; } // (picking up the bits takes a while)
     const y = this.top - s.padTop, x = this.at();
     if (this.half) { const h = this.half; this.half = null; if (this.stock(() => true).has(h.id)) this.put(h.id, x + h.dx); else this.fill(h.id, x + h.dx, h.y); return; }
@@ -84,18 +88,23 @@ class Plan {
     // (a raft first on jelly)
     if (s.mods.soft && !this.placed.length && longs.length) { this.put(longs.sort((a, b) => size(b).w - size(a).w)[0], x); this.kind = 'legs'; return; }
     if (kind === 'long' && longs.length) { this.put(s.mods.ice ? longs[0] : longs.sort((a, b) => Math.abs(size(a).w - 2.6) - Math.abs(size(b).w - 2.6))[0], x); this.kind = 'legs'; return; }
-    // legs: two of the same height, no taller than the next floor allows
-    const tied = s.tower.tied, room = tied < F.length ? F[tied] + 0.6 - y : 9;
+    if (this.single) {
+      if (!this.placed.length && longs.length) { this.put(longs.sort((a, b) => size(b).w - size(a).w)[0], x); return; }
+      const all = [...this.stock((id) => LEGS.has(PIECES[id].shape) && size(id).h >= 0.8 && size(id).h <= 1.3 && fits(id)).keys()].sort((a, b) => (s.mods.ice ? grip(b) - grip(a) : 0) || size(b).w - size(a).w);
+      if (all.length) this.put(all[0], x);
+      return;
+    }
+    // legs: two of the same height
     const legs = this.stock((id) => LEGS.has(PIECES[id].shape) && size(id).w <= 1.3 && !(PIECES[id].pole && size(id).h > 1.1) && fits(id)); // (two magnet posts pull or push each other over)
-    const pairs = [...legs].filter(([id, n]) => n >= 2 && size(id).h <= Math.max(1, room)).sort((a, b) => (s.mods.ice ? grip(b[0]) - grip(a[0]) : 0) || size(b[0]).h - size(a[0]).h);
+    const pairs = [...legs].filter(([id, n]) => n >= 2).sort((a, b) => (s.mods.ice ? grip(b[0]) - grip(a[0]) : 0) || size(b[0]).h - size(a[0]).h);
     const id = pairs.find(([q]) => size(q).h <= 2.1)?.[0] ?? pairs[0]?.[0] ?? [...legs.keys()][0];
     if (!id) { if (longs.length) this.put(longs[0], x); return; }
     this.put(id, x - 0.7);
     this.half = { id, dx: 0.7, y };
-    // (low blocks: two of them to a storey, if there's enough to do it with)
+    // the few long pieces, evenly on the way up
     this.high = (this.high || 0) + size(id).h;
-    this.kind = this.high >= 1.7 || longs.length > 0 && this.stock((q) => longs.includes(q)).size > 2 ? 'long' : 'legs';
-    if (tied < F.length && y + 2 * size(id).h > F[tied] + 1.2) this.kind = 'long'; // (or it'd be too late to tie this floor)
+    const left = [...this.stock((q) => longs.includes(q)).values()].reduce((a, b) => a + b, 0) / this.share;
+    this.kind = left > 0 && this.high >= Math.max(1.7, (this.g.earlyGoal() - (y + size(id).h)) / (left + 1)) ? 'long' : 'legs';
     if (this.kind === 'long') this.high = 0;
   }
 
@@ -141,7 +150,7 @@ export function playLevel(id, players, seed = 1, { knocks = true } = {}) {
     g.setLevel(id);
     g.startRound();
     const s = g.sim, at = s.mods.twin ? [-1, 1].map((q) => q * (s.split / 2 + (s.layout.padHalf - s.split / 2) / 2)) : [s.mods.gravity ? -2.5 : 0];
-    const plans = at.map((x) => new Plan(g, x, rnd));
+    const plans = at.map((x) => new Plan(g, x, rnd, at.length, seed % 2 === 0));
     const pace = Math.max(CROWD, PACE / players);
     let next = 4 + pace, knock = KNOCK / players, collapses = 0, bumps = 0, most = 0;
     for (let n = 0; g.phase !== 'result' && n < 60 * 420; n++) {
@@ -159,6 +168,6 @@ export function playLevel(id, players, seed = 1, { knocks = true } = {}) {
       for (const e of g.drainEvents()) if (e.type === 'collapse') collapses++;
     }
     const r = g.result;
-    return { id, players, won: !!r?.success, used: r ? r.used / r.roundTime : 1, most, goal: g.earlyGoal(), tied: s.tower.tied, floors: s.floors.length, collapses, bumps, falls: plans.reduce((q, p) => q + p.falls, 0) };
+    return { id, players, won: !!r?.success, used: r ? r.used / r.roundTime : 1, most, goal: g.earlyGoal(), collapses, bumps, falls: plans.reduce((q, p) => q + p.falls, 0) };
   } finally { Math.random = real; }
 }

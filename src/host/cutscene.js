@@ -8,7 +8,7 @@ const LINES = {
   story: [['You order it. We stack it. Claw\u00a0Inc. delivers towers anywhere, no matter what!', 'ride']],
   // the first time a level is played: what's been ordered this time
   levels: {
-    1: ['Our very first order! Two stacks, a plank across, and up it goes!', 'pitch'],
+    1: ['Our very first order! Nice and easy. Stack it up!', 'pitch'],
     2: ['A tower in a storm? No problem! Hold on to your hats!', 'pitch'],
     3: ['They want it on jelly. JELLY! I love this job.', 'scheme'],
     4: ['The ground rocks? Then we rock too!', 'pitch'],
@@ -21,7 +21,7 @@ const LINES = {
     11: ['A tower on ice. Cool! Careful, it\'s slippery.', 'pitch'],
     12: ['It\'s a bit crooked here. Make it straight!', 'pitch'],
     13: ['The ground is running away! Catch that tower!', 'fret'],
-    14: ['Is that my tummy, or an earthquake? Tie it all together!', 'fret'],
+    14: ['Is that my tummy, or an earthquake? Build it wide!', 'fret'],
     15: ['Two roofs, two towers! Split up, crew!', 'pitch'],
     16: ['Rocks from the sky! Block them with your claws!', 'fret'],
     17: ['A tower over a hole? We never say no!', 'scheme'],
@@ -38,7 +38,6 @@ const LINES = {
   won: ['It stands! IT STANDS! Ha ha haaa!', 'Another happy delivery! What a crew!', 'My genius! And your claws. Mostly your claws.', 'The company is growing, thanks to you!'],
   allDone: 'Every order delivered! Claw Inc. is famous, thanks to you!',
   short: ['Too short! But I\'ve had worse ideas.', 'Hmm. Towers should be taller than that.', 'A bit small. Like my office!'],
-  loose: ['Tall, but wobbly! Lay a beam across, crew!', 'A column is not a tower! Tie it together!'], // (a floor wasn't tied)
   close: ['So close! Don\'t tell anyone.', 'Argh! One more block!'],
   none: 'Um… where is the tower?',
   fell: ['My beautiful tower!', 'It was standing a minute ago!', 'Oh no. Quick, order more blocks!'],
@@ -136,7 +135,7 @@ export class Cutscenes {
       const win = tw.teams?.[res.winner];
       if (win) { x = win.x; y = sim.padTop + win.h; line = `The ${res.teams[res.winner].name} crew wins the order!`; } else [line, mood] = [LINES.draw, 'fret'];
     } else if (res.success) line = res.allDone && res.level?.id !== 'remix' ? LINES.allDone : this.pick(LINES.won);
-    else [line, mood] = [game.best < 1.5 ? LINES.none : this.pick(res.loose ? LINES.loose : res.height < game.best * 0.5 ? LINES.fell : res.height > res.finish * 0.8 ? LINES.close : LINES.short), 'sad'];
+    else [line, mood] = [game.best < 1.5 ? LINES.none : this.pick(res.height < game.best * 0.5 ? LINES.fell : res.height > res.finish * 0.8 ? LINES.close : LINES.short), 'sad'];
     // next to the top of a tower that stands; on the ground by one that doesn't
     let edge = x;
     for (const q of tw.set) { const p = q.body.getPosition(); if (Math.abs(p.x - x) < 5) edge = Math.max(edge, p.x); }
