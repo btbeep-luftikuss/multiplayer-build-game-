@@ -33,7 +33,6 @@ export class Screens {
       <div id="title">
         <div class="side">
           <div class="biglogo">${logoArt()}</div>
-          <p class="strap"><b>You order it. We stack it.</b>Claw Inc. delivers towers anywhere, no matter what!</p>
           <nav>
             <button class="go main" data-go="free">${uiIcon('play')}<span>Play</span></button>
             <button class="go" data-go="levels">${uiIcon('levels')}<span>Levels</span><i class="done"></i></button>

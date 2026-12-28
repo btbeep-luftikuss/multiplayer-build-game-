@@ -60,7 +60,7 @@ const serve = (dir, port, extra) => new Promise((done) => {
     await sleep(3000);
     await page.screenshot({ path: path.join(out, 'embed-title.png'), clip: { x: 0, y: 0, width: 960, height: 540 } });
     const inside = () => frame.evaluate(() => [...document.querySelectorAll('#title button, #title .joincard, #title .logo-art, .panel.show')].filter((b) => b.offsetParent || b.tagName === 'svg').every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.top >= -30 && r.right <= innerWidth && r.bottom <= innerHeight; }));
-    ok(await inside() && /no matter what!/.test(await frame.textContent('#title .strap')), 'with the company\'s promise on it, and all of it fits');
+    ok(await inside() && !/stack it|no matter what/.test(await frame.textContent('#title')), 'just the logo and the buttons on it, and all of it fits');
     await frame.click('#title [data-go=help]');
     await sleep(500);
     ok(await frame.isVisible('#help .steps') && await inside(), 'how to play opens over it');
