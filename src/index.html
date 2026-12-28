@@ -56,7 +56,7 @@ html,body{margin:0;height:100%;background:#8fd0ff;color:#1e1533;font-family:syst
     if (!document.body.className) say('Something went wrong: ' + (e.message || e));
   });
   if (q.has('join') || q.has('phone')) return load('phone');
-  if (q.has('tv') || !touch) return load('tv');
+  if (q.has('tv') || q.has('dev') || !touch) return load('tv');
   if (small && mm('(pointer: coarse)')) return load('phone');
   // a touch screen big enough to be either: ask
   var msg = document.getElementById('boot-msg'), ask = document.getElementById('choose').content.cloneNode(true).firstChild;

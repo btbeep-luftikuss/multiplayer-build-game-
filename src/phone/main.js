@@ -254,7 +254,7 @@ function renderCards() {
     b.onclick = () => {
       if (!free && it.n <= 0) { toast(`No ${def.name} left`); return; }
       // (the Super Claw doesn't go on the shelf, so it never has to wait)
-      if (def.special !== 'boost' && st?.sb) { toast('Pick up the piece on your truck first'); buzz(40); return; }
+      if (def.special !== 'boost' && st?.sb) { toast(`Pick up the piece on your ${st.hb ? 'hover boat' : 'truck'} first`); buzz(40); return; }
       if (def.special !== 'boost' && st?.nx > 0) { toast(`Your next piece is ready in ${Math.ceil(st.nx)} s`); buzz(40); return; }
       send({ t: 'spawn', k, a: spawnAngle * Math.PI / 4 });
       buzz(12);

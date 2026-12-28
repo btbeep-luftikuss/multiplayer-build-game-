@@ -194,10 +194,11 @@ export class Sound {
     this.tone({ type: 'triangle', f: f * 2.02, dur: 0.07, vol: 0.05, attack: 0.012 });
   }
 
-  // the helicopters come, and the trucks back up
-  delivery() {
+  // the helicopters come, and the trucks back up (or the hover boats glide in)
+  delivery(boats) {
     for (let i = 0; i < 26; i++) this.noise({ dur: 0.07, vol: 0.05 + 0.13 * Math.sin(Math.min(1, i / 16) * Math.PI / 2), type: 'lowpass', freq: 260, when: 0.2 + i * 0.095 });
-    for (let i = 0; i < 4; i++) this.tone({ type: 'square', f: 1050, dur: 0.2, vol: 0.035, lp: 2400, when: 0.75 + i * 0.42 });
+    if (boats) for (let i = 0; i < 16; i++) this.tone({ type: 'sawtooth', f: 150 - i * 4, dur: 0.2, vol: 0.05 * Math.sin(((i + 1) / 17) * Math.PI), lp: 520, when: 0.4 + i * 0.12 });
+    else for (let i = 0; i < 4; i++) this.tone({ type: 'square', f: 1050, dur: 0.2, vol: 0.035, lp: 2400, when: 0.75 + i * 0.42 });
   }
 
   go() {
@@ -316,7 +317,7 @@ export class Sound {
       case 'ropeend': case 'rope': this.tie(); break;
       case 'powerup': case 'teampowerup': this.powerup(); break;
       case 'count': this.count(e.n); break;
-      case 'phase': if (e.phase === 'countdown') { this.count(3); this.delivery(); } this.fast = false; this.calm = e.phase === 'lobby' || e.phase === 'result'; break;
+      case 'phase': if (e.phase === 'countdown') { this.count(3); this.delivery(e.boats); } this.fast = false; this.calm = e.phase === 'lobby' || e.phase === 'result'; break;
       case 'go': this.go(); break;
       case 'tick': this.tick(e.n); break;
       case 'warn': this.warn(); if (e.n === 30) this.fast = true; break;

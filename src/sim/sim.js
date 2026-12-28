@@ -27,8 +27,8 @@ export const LAYOUT = {
 // of open top for its pieces. The TV camera zooms out as far as the claws spread.
 // (Some levels raise everything: `lift` puts the pad up on a mesa and the shelves with it; a rocking
 // base is narrower, `padHalf`.)
-// (On a lava level with rafts, `raftTop` gives the shelves' height as the lava rises; the rafts sit side
-// by side rather than as steps.)
+// (Where there's lava the shelves are hover boats: `raftTop` gives their height, always just above its surface;
+// they hover side by side rather than as steps.)
 export function makeLayout(topY, players, { padHalf: padOverride = 0, lift = 0, raftTop = null, vs = null } = {}) {
   if (vs) return makeVsLayout(vs, lift);
   const n = Math.max(2, players);
@@ -550,13 +550,14 @@ export class Sim {
     // some mechanics need the pad raised: a sinking jelly base, a rocking base on a pivot, a mesa above the lava
     this.softTravel = mods.soft ? 0.75 : 0;
     // lava that rises part way up the tower (`upTo`, a share of the finish height) leaves the pad on the
-    // ground and floats the shelves as rafts; lava that stays low raises the pad onto a mesa above it
-    this.rafts = !!(mods.lava && mods.lava.upTo);
+    // ground; lava that stays low raises the pad onto a mesa above it. Either way the shelves are hover boats
+    this.rafts = !!mods.lava;
+    this.flooded = !!(mods.lava && mods.lava.upTo);
     // two pads with a gap between: two rooftops (Double Trouble) or two cliffs over a chasm (Bridge the Gap)
     this.split = mods.twin ? mods.twin.gap : mods.bridge ? mods.bridge.gap : 0;
     // a sloping pad (Hillside) is narrower, and raised so its low end is at the usual height
     const padHalf = mods.tilt ? 7 + players * 0.3 : mods.hill ? 8.5 + players * 0.4 : 0;
-    const lift = (mods.soft ? 0.8 : 0) + (mods.tilt ? 1.0 : 0) + (mods.lava && !this.rafts ? 1.4 : 0)
+    const lift = (mods.soft ? 0.8 : 0) + (mods.tilt ? 1.0 : 0) + (mods.lava && !this.flooded ? 1.4 : 0)
       + (mods.hill ? mods.hill.slope * padHalf : 0) + (mods.twin ? 0.9 : 0) + (mods.bridge ? 1.7 : 0);
     this.padTop = LAYOUT.padTop + lift;
     this.finishBase = finishHeight;
@@ -581,7 +582,7 @@ export class Sim {
     this.wind = 0;               // now: sideways push, m/s² at the finish line (+ is to the right)
     this.tilt = 0;               // now: the rocking base's angle
     // the lava: the game raises it over the round, up to just under the pad
-    this.lavaTop = this.rafts ? this.padTop + mods.lava.upTo * finishHeight : this.padTop - 0.25 - this.softTravel - (mods.tilt ? Math.sin((mods.tilt.amp * Math.PI) / 180) * this.layout.padHalf : 0);
+    this.lavaTop = this.flooded ? this.padTop + mods.lava.upTo * finishHeight : this.padTop - 0.25 - this.softTravel - (mods.tilt ? Math.sin((mods.tilt.amp * Math.PI) / 180) * this.layout.padHalf : 0);
     this.lavaY = mods.lava ? -0.6 : -Infinity;
     // the dangers that come and go (earthquakes, meteors, mixed-up controls) only happen while the game
     // says so: during building, not in the lobby, the countdown or the hands-off checks
@@ -705,9 +706,9 @@ export class Sim {
     const L = this.layout.slot(slot);
     let plat;
     if (L.raft) {
-      // a raft riding on the lava
+      // a hover boat, on the lava's surface (solid down to just above it, so nothing gets caught underneath)
       plat = this.world.createBody({ type: 'kinematic', position: Vec2((L.x0 + L.x1) / 2, L.top - 0.25) });
-      plat.createFixture({ shape: new Box(LAYOUT.shelfW / 2, 0.25), friction: 0.95, filterCategoryBits: CAT.STATIC });
+      plat.createFixture({ shape: new Box(LAYOUT.shelfW / 2, 0.4, Vec2(0, -0.15), 0), friction: 0.95, filterCategoryBits: CAT.STATIC });
     } else {
       plat = this.world.createBody({ type: 'static' });
       // a solid step from the ground up (the higher steps, further out, overlap its outer part)
@@ -909,8 +910,8 @@ export class Sim {
     return null;
   }
 
-  // rafts float on the lava (and sit on the ground until it reaches them)
-  raftTop() { return Math.max(0.55, this.lavaY + 0.35); }
+  // the hover boats' decks: always the same height above the lava's surface (over the ground, until it gets there)
+  raftTop() { return Math.max(1, this.lavaY + 0.9); }
 
   // where to try putting a piece on a shelf: in the middle of the turntable first, then slid further
   // and further in towards the pad (a big piece waiting on a small shelf just overhangs its edge,
@@ -1390,7 +1391,7 @@ export class Sim {
       this.finishHeight = this.finishBase + this.lineAmp * Math.sin((2 * Math.PI * t) / m.moveLine.period);
       this.finishY = this.padTop + this.finishHeight;
     }
-    // the rafts ride up with the lava, carrying the pieces waiting on them
+    // the hover boats ride up with the lava, carrying the pieces waiting on them
     if (this.rafts) {
       const want = this.raftTop() - 0.25;
       for (const [slot, raft] of this.platforms) {

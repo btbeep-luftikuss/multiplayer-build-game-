@@ -9,15 +9,18 @@ import { Screens } from './screens.js';
 import { Sound } from './audio.js';
 import { Gallery } from './gallery.js';
 import { Cutscenes } from './cutscene.js';
+import { DevMenu } from './dev.js';
 import css from '../styles/tv.css';
 
 const KEYS = 'keyboard'; // the player on this computer's own keyboard
 
 const params = new URLSearchParams(location.search);
 const local = params.has('local');
+const devMode = params.has('dev'); // (the developer's menu: see dev.js)
+const KEPT = ['progress', 'records', 'mode', 'level', 'settings']; // what a dev session leaves as it was
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('claw-' + k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem('claw-' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+  set(k, v) { if (devMode && KEPT.includes(k)) return; try { localStorage.setItem('claw-' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 const session = {
   get(k) { try { return sessionStorage.getItem('claw-' + k); } catch { return null; } },
@@ -366,6 +369,8 @@ function keyboardInput() {
   game.input(KEYS, mx, ry);
 }
 
+const dev = devMode ? new DevMenu(ui, { game, renderer, scenes, screens, keysPlayer: () => setKeysPlayer(true), version: __APP_VERSION__ }) : null;
+
 // ---------- the loop ----------
 addEventListener('resize', () => renderer.resize());
 let last = performance.now(), acc = 0, creakT = 0;
@@ -374,12 +379,13 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   keyboardInput();
-  acc += dt;
+  const speed = dev ? dev.speed : 1, most = 5 * Math.max(1, speed);
+  acc += dt * speed;
   let steps = 0;
   const still = paused() || scenes.holding; // (the opening scene comes before the 3-2-1)
   if (still) acc = 0;
-  while (acc >= STEP && steps < 5) { game.step(STEP); acc -= STEP; steps++; }
-  if (steps === 5) acc = 0;
+  while (acc >= STEP && steps < most) { game.step(STEP); acc -= STEP; steps++; }
+  if (steps >= most) acc = 0;
   sound.setDucked(paused());
   for (const e of game.drainEvents()) {
     renderer.onEvent(e, game);
@@ -400,9 +406,10 @@ function frame(now) {
   scenes.place();
   screens.update(game, gallery.count);
   gallery.update(dt);
+  dev?.update(dt);
   if (!gallery.isOpen) renderer.render(); // (the gallery covers the screen, and draws its own street)
 }
 requestAnimationFrame(frame);
 
 // for automated tests and the curious
-window.__claw = { game, renderer, hud, screens, sound, net, gallery, scenes, PIECES };
+window.__claw = { game, renderer, hud, screens, sound, net, gallery, scenes, dev, PIECES };

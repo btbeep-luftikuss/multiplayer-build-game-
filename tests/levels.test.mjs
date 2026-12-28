@@ -131,14 +131,14 @@ console.log('Raised pad above the lava');
 {
   const sim = new Sim({ finishHeight: 6, mods: { lava: { rise: 0.8 } } });
   sim.addPlayer(0);
-  ok(sim.padTop > 1.5 && sim.lavaTop < sim.padTop - 0.2 && sim.layout.slot(0).top > sim.lavaTop + 0.5, 'the pad and the shelves sit above the highest the lava gets');
+  ok(sim.padTop > 1.5 && sim.lavaTop < sim.padTop - 0.2, 'the pad sits above the highest the lava gets');
   const dropped = sim.createPiece('wood-cube', 0, 10, 0.5, 0), onPad = piece(sim, 'wood-cube', 0, 0.5);
   sim.lavaY = sim.lavaTop;
   run(sim, 1);
   ok(dropped.dead && !onPad.dead, 'the lava burns a piece on the ground, not one on the pad');
 }
 
-console.log('Level 6: lava halfway up, rafts, wood burns');
+console.log('Level 6: lava halfway up, hover boats, wood burns');
 {
   const sim = new Sim({ finishHeight: 10, players: 2, mods: { lava: { rise: 0.85, upTo: 0.5 } } });
   const claw = sim.addPlayer(0); sim.addPlayer(1);
@@ -150,7 +150,7 @@ console.log('Level 6: lava halfway up, rafts, wood burns');
   sim.lavaY = 3;
   run(sim, 3);
   const raft = sim.platforms.get(0), raftTop = raft.getPosition().y + 0.25;
-  ok(Math.abs(raftTop - 3.35) < 0.05, `the rafts float on the lava (top at ${raftTop.toFixed(2)} m)`);
+  ok(Math.abs(raftTop - sim.lavaY - 0.9) < 0.05, `the hover boats stay on the lava's surface (deck at ${raftTop.toFixed(2)} m)`);
   ok(!waiting.dead && waiting.parked && Math.abs(waiting.body.getPosition().y - (raftTop + 0.525)) < 0.06, 'and carry the waiting piece up with them');
   ok(wood.dead && !stone.dead, 'the lava burns the wooden cube, not the stone one');
   // over open lava (the pad is under it), all the way down
@@ -172,7 +172,24 @@ console.log('Level 6: lava halfway up, rafts, wood burns');
   claw.input.mx = 0;
   claw.drop();
   run(sim, 6, () => (claw.state === 'holding' && !claw.auto ? false : undefined));
-  ok(claw.hold?.piece === waiting, 'DROP still grabs the piece off the raft');
+  ok(claw.hold?.piece === waiting, 'DROP still grabs the piece off the hover boat');
+}
+
+console.log('Hover boats: on the lava\'s surface in every level that has lava');
+for (const l of LEVELS.filter((q) => q.mods.lava)) {
+  const g = new Game();
+  g.addPlayer('a', 'A'); g.addPlayer('b', 'B');
+  g.levelAvailable = () => true;
+  g.setMode('levels'); g.setLevel(l.id); g.startRound();
+  for (let i = 0; i < 300; i++) g.step(1 / 60);
+  let off = 0, lo = 99, hi = -99, over = -99;
+  for (let i = 0; i < 60 * 200 && g.phase === 'play'; i++) {
+    g.step(1 / 60);
+    const y = g.sim.lavaY, want = Math.max(1, y + 0.9);
+    lo = Math.min(lo, y); hi = Math.max(hi, y);
+    for (const b of g.sim.platforms.values()) { off = Math.max(off, Math.abs(b.getPosition().y + 0.25 - want)); over = Math.max(over, y - (b.getPosition().y - 0.55)); }
+  }
+  ok(g.sim.rafts && off < 0.08 && over < 0, `level ${l.id}: never more than ${off.toFixed(3)} m off, never under (lava from ${lo.toFixed(1)} to ${hi.toFixed(1)} m)`);
 }
 
 console.log('Levels: progress');

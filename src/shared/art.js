@@ -77,12 +77,12 @@ const LEVEL_ART = {
     rect(10, 30, 16, 16, M('magN'), 1.8) + text(18, 42.5, 'N', 13) + rect(38, 30, 16, 16, M('magS'), 1.8) + text(46, 42.5, 'S', 13) +
     stroke('M18 26 C18 12 46 12 46 26', '#7c6bd9', 2, ' stroke-dasharray="3 3"') + stroke('M24 24 C26 17 38 17 40 24', '#7c6bd9', 2, ' stroke-dasharray="3 3"') +
     stroke('M28 38 h3', INK, 2.2) + arrowHead(31.5, 38, 0, 3) + stroke('M36 38 h-3', INK, 2.2) + arrowHead(32.5, 38, 180, 3)),
-  // Lava Rising: a stone tower standing in rising lava, a raft floating by
+  // Lava Rising: a stone tower standing in rising lava, a hover boat beside it
   6: () => tile('#ffd8ad',
     block(24, 8, 16, 11, 'stone') + block(22, 19, 20, 12, 'stone') + block(24, 31, 16, 12, 'stone') +
     bottom(40, M('meteor'), 'M0 40 Q8 36 16 40 T32 40 T48 40 T64 40') +
     dot(12, 50, 2.5, '#ffc93c') + dot(48, 54, 2, '#ffc93c') + dot(36, 48, 1.6, '#ffc93c') +
-    block(4, 38, 14, 3, 'wood') + block(7, 31, 7, 7, 'stone')),
+    block(8, 27, 7, 7, 'stone') + `<path d="M19 34 H4 L1.5 31.5 L4.5 39 H17 Z" fill="#4a9dff" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>` + dot(7, 41, 1.7, '#8ff4ff') + dot(14, 41, 1.7, '#8ff4ff')),
   // Dual Gravity Zones: normal on the left, floaty space on the right
   7: () => tile('#bfe6ff',
     fill('M32 0 H52 A12 12 0 0 1 64 12 V52 A12 12 0 0 1 52 64 H32 Z', '#3b2f73') +

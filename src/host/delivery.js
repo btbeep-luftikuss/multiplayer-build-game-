@@ -129,12 +129,20 @@ export class Airlift {
   }
 }
 
+// the same again, see-through: for when a claw or a piece is where the cab is
+const ghosted = (r, front) => (on) => {
+  if (!front || front.userData.ghost === on) return;
+  front.userData.ghost = on;
+  mats.ghost ||= new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: r.ramp, transparent: true, opacity: 0.3, depthWrite: false });
+  front.traverse((o) => { if (o.isMesh) { if (o.material === inkMat()) o.visible = !on; else o.material = on ? mats.ghost : mats.kit; } });
+};
+
 // ---------- a delivery truck: a player's shelf ----------
 
 // A flatbed, and on it as many containers as it takes to reach the shelf's height. It backs up to the pad, so
 // its cab is on the outside; the next truck further out stands right behind it, and then there's no room for one.
 const DECK = 1.0, WHEEL = 0.33;
-export function makeTruck(r, { x0, side, w, top, color, text, cab = true, floats = false }) {
+export function makeTruck(r, { x0, side, w, top, color, text, cab = true }) {
   const group = new THREE.Group(), xc = x0 + side * w / 2, dark = shade(color, 0.72);
   const k = new Kit();
   k.box(w - 0.1, 0.16, 1.5, '#2e2b3a', [xc, 0.5, 0]);
@@ -149,8 +157,6 @@ export function makeTruck(r, { x0, side, w, top, color, text, cab = true, floats
     if (h > 0.7) for (let j = 0; j < ribs; j++) k.box(0.1, h - 0.45, 0.05, shade(body, 0.86), [xc + ((j + 0.5) / ribs - 0.5) * (w - 0.4), y + h / 2, 1.0], { ink: false });
   }
   k.box(w + 0.12, 0.14, 2.12, CREAM, [xc, top - 0.07, 0]);
-  // (on the lava: a float along each side)
-  if (floats) for (const z of [-1.02, 1.02]) k.tube(0.2, 0.2, w + 0.1, '#ff9f1c', [xc, 0.42, z], { turn: [0, 0, Math.PI / 2] }).tube(0.21, 0.21, 0.3, CREAM, [xc, 0.42, z], { turn: [0, 0, Math.PI / 2], ink: false });
   k.box(0.1, 0.14, 0.06, '#ff3b46', [x0 + side * 0.14, 0.7, 1.02], { ink: false }); // a tail light
   const body = build(r, k);
   body.children[0].receiveShadow = true;
@@ -188,12 +194,64 @@ export function makeTruck(r, { x0, side, w, top, color, text, cab = true, floats
     group.add(front);
     front.userData = { x: c + side * 0.2, exhaust: c - side * 0.5 };
   }
-  // the same again, see-through: for when a claw or a piece is where the cab is
-  const ghost = (on) => {
-    if (!front || front.userData.ghost === on) return;
-    front.userData.ghost = on;
-    mats.ghost ||= new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: r.ramp, transparent: true, opacity: 0.3, depthWrite: false });
-    front.traverse((o) => { if (o.isMesh) { if (o.material === inkMat()) o.visible = !on; else o.material = on ? mats.ghost : mats.kit; } });
-  };
+  const ghost = ghosted(r, front);
   return { group, sign, wheels, front, ghost, roll: (dx) => { for (const m of wheels) m.rotation.z = -dx / WHEEL; } };
+}
+
+// ---------- a hover boat: the shelf where there's lava ----------
+
+// The deck's top is at 1 m, and the lava (or the ground) about 0.9 m below that: the hull never touches it, but rides
+// on three jets, each with a bright patch under it. The bow, with the cabin, is on the outside, where a truck has its cab.
+export function makeHoverBoat(r, { x0, side, w, top, color, text, cab = true }) {
+  const group = new THREE.Group(), xc = x0 + side * w / 2, dark = shade(color, 0.66), k = new Kit();
+  // a slice of hull through the points [out from the pad, up], with a flat bottom part that's narrower
+  const slab = (pts, d, y = 0) => {
+    const s = new THREE.Shape(pts.map(([x, h]) => new THREE.Vector2(side * x, h + y)));
+    return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(x0, 0, -d / 2);
+  };
+  k.add(slab([[0, top - 0.42], [0, top - 0.06], [w, top - 0.06], [w, top - 0.42]], 2.06), color);
+  k.add(slab([[0.28, top - 0.62], [0.05, top - 0.4], [w, top - 0.4], [w, top - 0.62]], 1.7), dark);
+  k.box(w + 0.06, 0.12, 2.16, CREAM, [xc, top - 0.06, 0]);
+  k.box(0.1, 0.14, 0.06, '#ff3b46', [x0 + side * 0.16, top - 0.24, 1.05], { ink: false }); // a tail light
+  // the jets under it
+  const at = [0.2, 0.5, 0.8].map((u) => x0 + side * w * u);
+  for (const x of at) k.tube(0.3, 0.36, 0.16, DARK, [x, top - 0.67, 0]);
+  const body = build(r, k);
+  body.children[0].receiveShadow = true;
+  group.add(body);
+  const signH = 0.31, signW = w - 0.6, sign = TX.signTexture(text, color, '#ffffff', 512, Math.round(512 * signH / signW));
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), new THREE.MeshBasicMaterial({ map: sign }));
+  plate.position.set(xc + side * 0.08, top - 0.26, 1.045);
+  group.add(plate);
+  mats.jet ||= new THREE.MeshBasicMaterial({ color: '#8ff4ff', transparent: true, opacity: 0.9, depthWrite: false });
+  mats.patch ||= new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.55, depthWrite: false });
+  const jets = at.map((x) => {
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.12, 0.17, 14, 1, true).translate(0, -0.085, 0), mats.jet), patch = new THREE.Mesh(new THREE.CircleGeometry(0.62, 22).rotateX(-Math.PI / 2), mats.patch);
+    jet.position.set(x, top - 0.74, 0); patch.position.set(x, top - 0.875, 0);
+    group.add(jet, patch);
+    return { jet, patch };
+  });
+  let front = null;
+  if (cab) {
+    front = new THREE.Group();
+    const q = new Kit(), c = x0 + side * (w + 0.62);
+    q.add(slab([[w, top - 0.42], [w, top], [w + 2.15, top + 0.3], [w + 1.5, top - 0.42]], 1.96), color);
+    q.add(slab([[w, top - 0.62], [w, top - 0.4], [w + 1.52, top - 0.4], [w + 1.2, top - 0.62]], 1.6), dark);
+    q.add(slab([[w, top - 0.03], [w, top + 0.1], [w + 2.22, top + 0.41], [w + 2.18, top + 0.27]], 2.08), CREAM);
+    // the cabin: its windscreen leans back, and it has a lamp on its roof
+    q.add(slab([[w + 0.1, top], [w + 0.1, top + 0.98], [w + 0.92, top + 0.98], [w + 1.3, top + 0.15]], 1.5), color);
+    q.add(slab([[w + 0.3, top + 0.42], [w + 0.3, top + 0.86], [w + 0.84, top + 0.86], [w + 1.04, top + 0.42]], 1.56), GLASS, [0, 0, 0], { ink: false });
+    q.add(slab([[w + 0.98, top + 0.9], [w + 1.04, top + 0.93], [w + 1.3, top + 0.36], [w + 1.24, top + 0.33]], 1.3), GLASS, [0, 0, 0], { ink: false });
+    q.box(1.06, 0.13, 1.66, CREAM, [x0 + side * (w + 0.52), top + 1.03, 0]);
+    q.ball(0.13, '#ffb52e', [c - side * 0.1, top + 1.17, 0]);
+    q.ball(0.12, '#fff3a0', [x0 + side * (w + 1.98), top + 0.1, 0.55]);
+    // a life ring on the side of the bow
+    q.add(new THREE.TorusGeometry(0.2, 0.08, 8, 18), '#ff7a2e', [x0 + side * (w + 0.62), top - 0.2, 1.02]);
+    front.add(build(r, q));
+    group.add(front);
+    front.userData = { x: c + side * 0.2, exhaust: x0, exhaustY: top - 0.6 };
+  }
+  // (called every frame, like a truck's wheels: the jets flicker and the patches under them breathe)
+  const roll = () => jets.forEach(({ jet, patch }, i) => { const t = r.time * 17 + i * 2.1; jet.scale.set(1 + 0.08 * Math.sin(t), 1 + 0.12 * Math.sin(t * 1.3), 1); patch.scale.setScalar(0.9 + 0.12 * Math.sin(r.time * 5 + i * 2)); });
+  return { group, sign, wheels: [], front, ghost: ghosted(r, front), roll };
 }

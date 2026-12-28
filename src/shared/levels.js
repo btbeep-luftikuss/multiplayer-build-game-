@@ -62,7 +62,7 @@ export const LEVELS = [
   },
   {
     id: 6, name: 'Lava Rising', time: 270, height: 10, powerups: true,
-    blurb: 'Lava rises halfway up the tower and burns wood (stone and metal don\'t burn): build the bottom half fireproof. Your trucks float on the lava.',
+    blurb: 'Lava rises halfway up the tower and burns wood (stone and metal don\'t burn): build the bottom half fireproof. Hover boats bring your pieces, and always stay on its surface.',
     mods: { lava: { rise: 0.85, upTo: 0.5 } },
     pool: [['stone-cube', 10], ['clay-brick', 5], ['stone-slab', 1], ['metal-girder', 1], ['stone-post', 1], ['metal-plus', 1], ['metal-l', 2], ['wood-cube', 7], ['wood-short', 1], ['crate', 3]],
   },

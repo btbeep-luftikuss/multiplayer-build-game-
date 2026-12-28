@@ -11,7 +11,7 @@ import { warmPlace } from './scenery.js';
 import { CALM, feelOf } from './weather.js';
 import { Showpiece } from './showpiece.js';
 import { INK, outlineMaterial, hullOf, extrude, roundedRect } from './shapes.js';
-import { Airlift, makeTruck, easeOut } from './delivery.js';
+import { Airlift, makeTruck, makeHoverBoat, easeOut } from './delivery.js';
 import { Founder } from './founder.js';
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
@@ -591,10 +591,10 @@ export class Renderer {
     const hasHigher = this.sim.platforms.has(slot + 2);
     // (three teams: the middle team's shelves stand against a wall, with no way in by road)
     const byAir = this.sim.vs?.teams === 3 && L.team === 1;
-    // (on the lava the trucks float, side by side, riding up as it rises: drawn round the middle of the deck)
+    // (on the lava they're hover boats, side by side, riding up as it rises: drawn round the middle of the deck)
     const body = L.raft ? this.sim.platforms.get(slot) : null, ox = body ? (L.x0 + L.x1) / 2 : 0;
-    const truck = makeTruck(this, {
-      x0: L.x0 - ox, side: L.side, w: hasHigher && !body ? 1.8 : LAYOUT.shelfW, top: body ? 1 : L.top, color, cab: !hasHigher && !byAir, floats: !!body,
+    const truck = (body ? makeHoverBoat : makeTruck)(this, {
+      x0: L.x0 - ox, side: L.side, w: hasHigher && !body ? 1.8 : LAYOUT.shelfW, top: body ? 1 : L.top, color, cab: !hasHigher && !byAir,
       text: `${player?.kit?.icon || ''} ${player?.name || ''}`.trim(),
     });
     // the turntable where new pieces arrive (it spins when a piece on it is turned)
@@ -1305,7 +1305,7 @@ export class Renderer {
         for (const c of sim.claws.values()) if (near(c.body.getPosition(), c.hold ? 1.2 : 0.6)) busy = true;
         for (const q of sim.pieces) if (!q.parked && near(q.body.getPosition(), 0.3)) busy = true;
         v.ghost(busy && a.t === 1);
-        if (gone > 0.02 && !this.title && Math.random() < dt * 14) this.puff(v.front.userData.exhaust + p.x + v.dx, p.y + 2.75, { n: 1, color: '#d9d5dd', size: 0.22, speed: 0.5, life: 0.7, up: 1 });
+        if (gone > 0.02 && !this.title && Math.random() < dt * 14) this.puff(v.front.userData.exhaust + p.x + v.dx, p.y + (v.front.userData.exhaustY ?? 2.75), { n: 1, color: '#d9d5dd', size: 0.22, speed: 0.5, life: 0.7, up: 1 });
       }
     }
   }

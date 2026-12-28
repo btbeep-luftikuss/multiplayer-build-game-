@@ -271,6 +271,24 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await sleep(1000);
   await tv.screenshot({ path: path.join(out, 'tv-vs-result.png') });
 
+  // the developer's menu: only with ?dev, and nothing done there is kept
+  ok(await tv.evaluate(() => !document.querySelector('#dev') && !window.__claw.dev), 'no dev menu for players');
+  for (const p of phones) await p.close();
+  await tv.evaluate(() => localStorage.setItem('claw-progress', JSON.stringify({ unlocked: 3, levels: {} })));
+  const kept = () => tv.evaluate(() => JSON.stringify(['progress', 'records', 'mode', 'level', 'settings'].map((k) => localStorage.getItem('claw-' + k))));
+  await tv.goto(base + '?local&dev');
+  await tv.waitForFunction(() => window.__claw && window.__claw.dev);
+  const was = await kept();
+  await tv.keyboard.press('F2');
+  await tv.click('#dev [data-do=go][data-v="14"]');
+  await tv.click('#dev [data-do=speed][data-v="4"]');
+  ok(await tv.waitForFunction(() => { const g = window.__claw.game; return g.phase === 'play' && g.levelId === 14; }, null, { timeout: 15000 }).then(() => true, () => false), '?dev: jumps straight into a locked level');
+  await tv.click('#dev [data-do=go][data-v="6"]');
+  await tv.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 15000 });
+  await tv.screenshot({ path: path.join(out, 'tv-dev.png') });
+  await tv.click('#dev [data-do=win]');
+  ok(await tv.evaluate(() => { const g = window.__claw.game; return g.phase === 'result' && !!g.progress.levels[6]?.done; }) && was === await kept(), 'and wins it, but saves nothing');
+
   ok(errors.length === 0, `no errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`);
   await browser.close();
   console.log(failures ? `\n${failures} check(s) failed` : '\nbrowser test passed');
