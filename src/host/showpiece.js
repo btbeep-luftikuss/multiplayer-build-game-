@@ -77,6 +77,8 @@ export class Showpiece {
       if (this.out === 0) for (const p of this.pieces) this.r.puff(p.x, p.y, { n: 3, color: '#fff6e0', size: 0.2, speed: 2.4, life: 0.5 });
       this.out = Math.min(1, this.out + dt * 3.2);
     }
+    // (at the side of the screen's join card on a wide picture, over the middle on an upright phone)
+    (this.r.sheet ? [-4.6, 6.6] : [-7.4, -0.6]).forEach((x, i) => { this.airlift.helis[i].x = x; });
     this.airlift.update(dt, this.r.time);
     this.place();
   }

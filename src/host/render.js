@@ -1278,7 +1278,7 @@ export class Renderer {
   // and for the title screen: the whole showpiece tower, drifting a little
   titleTarget() {
     const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), aspect = this.camera.aspect * (1 - this.insetNow);
-    const y0 = -1.6, y1 = 17.3, h = Math.max(y1 - y0, 15 / aspect);
+    const y0 = -1.6, y1 = 17.9, h = Math.max(y1 - y0, 15 / aspect);
     const cx = 0.7 + 0.5 * Math.sin(this.time * 0.13);
     if (this.sheet) {
       // between the logo and the buttons
@@ -1351,6 +1351,16 @@ export class Renderer {
     if (this.insetNow > 0.002 || this.insetBNow > 0.002) this.camera.setViewOffset(W, H, -this.insetNow * W / 2, this.insetBNow * H / 2, W, H);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+  }
+
+  // the bottom right corner of the picture (above the title's sheet of buttons, on an upright phone), a little in front
+  // of the ground: where the founder stands there, and how big they are
+  cornerSpot() {
+    const el = this.renderer.domElement, W = el.clientWidth || 1, H = el.clientHeight || 1, z = 5;
+    const tall = this.sheet ? Math.min(0.2 * H, 0.42 * W) : 0.38 * H, foot = this.sheet ? H * (1 - this.sheet.bottom) + tall * 0.03 : H * 0.985;
+    const eye = this.camera.position, to = tmpP.set(((W - tall * 0.53) / W) * 2 - 1, 1 - (foot / H) * 2, 0.5).unproject(this.camera).sub(eye);
+    const k = (z - eye.z) / to.z, x = eye.x + to.x * k, y = eye.y + to.y * k;
+    return { x, y, z, size: tall / (3.6 * Math.max(1, this.project(x, y, z).y - this.project(x, y + 1, z).y)) };
   }
 
   // where a point in the world is on screen, in CSS pixels

@@ -340,7 +340,7 @@ export class Founder {
     this.off();
   }
 
-  off() { this.act = null; this.root.visible = false; }
+  off() { this.act = null; this.size = 1; this.root.visible = false; }
 
   // on the helicopters' bar, x along it from the middle
   ride(x) { this.act = 'ride'; this.x = x; this.mood = 'ride'; }
@@ -349,6 +349,9 @@ export class Founder {
   visit(goal, hover) {
     Object.assign(this, { act: 'visit', goal, hover, from: { x: goal.x + 6, y: goal.y + 9, z: goal.z }, u: 0 });
   }
+
+  // in the bottom right corner of the picture, in front of everything (the title screen)
+  corner() { Object.assign(this, { act: 'corner', u: -0.6 }); }
 
   // and away
   leave() { if (this.act) { this.drift = this.act === 'ride' ? -0.12 : 0.4; this.act = 'leave'; this.v = 0; this.talking = false; this.mood = 'ride'; } }
@@ -365,6 +368,13 @@ export class Founder {
       flying = this.hover || this.u < 0.9;
       if (this.hover) up = 0.16 * Math.sin(t * 2.1);
       else if (this.mood === 'happy' && this.u === 1) up = Math.abs(Math.sin(t * 6.3)) * 0.5;
+    } else if (this.act === 'corner') {
+      const c = this.r.cornerSpot();
+      this.u = Math.min(1, this.u + dt / 0.95);
+      const k = (1 - Math.max(0, this.u)) ** 3;
+      this.size = c.size;
+      Object.assign(p, { x: c.x + 3 * c.size * k, y: c.y + 9 * c.size * k, z: c.z });
+      flying = this.u < 0.9;
     } else {
       this.v += dt * 22;
       p.y += this.v * dt;
@@ -374,7 +384,7 @@ export class Founder {
     }
     root.visible = true;
     root.position.set(p.x, p.y + up, p.z);
-    root.scale.setScalar(1.12);
+    root.scale.setScalar(1.12 * this.size);
     this.figure.body.rotation.y = this.act === 'leave' && this.drift > 0 ? 0.5 : -0.12; // (towards what's on their left: the tower, and what they say)
     this.figure.pose(this.mood, dt, t, { flying, talk: this.talking && Math.sin(t * 24) > -0.2, look: this.mood === 'fret' ? 0.6 * Math.sin(t * 3) : -0.15 });
   }

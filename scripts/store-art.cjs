@@ -129,7 +129,7 @@ const SHOTS = {
     await p.evaluate(() => { const d = document.createElement('div'); d.id = 'cover'; d.appendChild(document.querySelector('#title .logo-art').cloneNode(true)); document.body.appendChild(d);
       const R = __claw.renderer; Object.defineProperty(R, 'inset', { get: () => 0.4, set() {} }); R.insetNow = 0.4; });
     await landed(p);
-    await p.evaluate(() => { __claw.scenes.end(); __claw.renderer.founder.ride(0.9); }); // (waving)
+    await p.evaluate(() => { __claw.scenes.end(); __claw.renderer.founder.corner(); }); // (waving)
     await sleep(700);
     await p.screenshot({ path: path.join(out, scale === 1 ? 'cover-630x500.png' : 'cover-1260x1000.png') });
     await p.context().close();

@@ -271,14 +271,14 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await sleep(1000);
   await tv.screenshot({ path: path.join(out, 'tv-vs-result.png') });
 
-  // the home screen on a phone that shows the game itself, both ways up: every button is on the screen, big enough for a
-  // thumb, and nothing lies over it
-  for (const [w, h] of [[390, 760], [360, 560], [760, 360]]) {
+  // the home screen, on a TV and on a phone that shows the game itself, both ways up: every button is on the screen, big
+  // enough for a thumb, and nothing lies over it; the boss stands in the bottom right corner
+  for (const [w, h] of [[1280, 720], [390, 760], [360, 560], [760, 360]]) {
     const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true }), p = await c.newPage();
     watch(p, `${w}x${h}`);
     await p.goto(base + '?local&tv');
     await p.waitForFunction(() => window.__claw && document.querySelector('#scene .speech.show s'), null, { timeout: 25000 });
-    await sleep(1500);
+    await p.waitForFunction(() => window.__claw.renderer.founder.u === 1, null, { timeout: 15000 });
     const bad = await p.evaluate(() => {
       const bad = [], out = (r) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
       for (const b of document.querySelectorAll('#title .go')) {
@@ -290,6 +290,10 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
         }
       }
       if (out(document.querySelector('#title .joincard').getBoundingClientRect())) bad.push('the join card is cut off');
+      const r = window.__claw.renderer, f = r.founder, head = r.project(f.p.x, f.p.y + 2.2 * f.size, f.p.z), foot = r.project(f.p.x, f.p.y, f.p.z), floor = r.sheet ? innerHeight * (1 - r.sheet.bottom) : innerHeight;
+      if (f.act !== 'corner' || head.x < innerWidth * 0.7 || head.x > innerWidth || Math.abs(foot.y - floor) > innerHeight * 0.04) bad.push(`the boss is at ${Math.round(head.x)}, ${Math.round(foot.y)}`);
+      const say = document.querySelector('#scene .speech').getBoundingClientRect(), card = document.querySelector('#title .joincard').getBoundingClientRect();
+      if (say.bottom > head.y || (say.top < card.bottom && say.bottom > card.top)) bad.push('the bubble covers the boss or the join card');
       document.querySelector('#title [data-go=settings]').click();
       return bad;
     });
@@ -297,7 +301,14 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
     if (await p.evaluate(() => { const r = document.querySelector('#settings').getBoundingClientRect(); return !r.width || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight; })) bad.push('the settings are cut off');
     await p.keyboard.press('Escape');
     await p.screenshot({ path: path.join(out, `phone-home-${w}x${h}.png`) });
-    ok(!bad.length, `the home screen fits a ${w}x${h} phone${bad.length ? ': ' + bad.join(' | ') : ''}`);
+    // the level select: the whole helicopter shows over the first level, below the buttons
+    await p.evaluate(() => document.querySelector('#title [data-go=levels]').click());
+    await sleep(900);
+    if (await p.evaluate(() => {
+      const heli = document.querySelector('.level-map .heli').getBoundingClientRect(), tabs = document.querySelector('#lobby .tabs').getBoundingClientRect(), box = document.querySelector('#lobby .body').getBoundingClientRect(), panel = document.querySelector('#lobby').getBoundingClientRect();
+      return !heli.width || heli.top < tabs.bottom || heli.top < box.top || heli.left < Math.min(box.left, panel.left + 2);
+    })) bad.push('the helicopter over the level is cut off');
+    ok(!bad.length, `the home screen fits a ${w}x${h} screen, the boss in its corner${bad.length ? ': ' + bad.join(' | ') : ''}`);
     await c.close();
   }
 
