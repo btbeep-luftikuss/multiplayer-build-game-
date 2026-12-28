@@ -127,10 +127,11 @@ const SHOTS = {
     const p = await open(630, 500, scale);
     await p.addStyleTag({ content: '#title .side, #title .joincard, #sound-hint { display: none !important; } #cover { position: fixed; left: 14px; top: 8px; width: 372px; z-index: 9; } #cover svg { width: 100%; overflow: visible; filter: drop-shadow(0 5px 0 rgba(30,21,51,.25)); }' });
     await p.evaluate(() => { const d = document.createElement('div'); d.id = 'cover'; d.appendChild(document.querySelector('#title .logo-art').cloneNode(true)); document.body.appendChild(d);
-      const R = __claw.renderer; Object.defineProperty(R, 'inset', { get: () => 0.4, set() {} }); R.insetNow = 0.4; });
+      const R = __claw.renderer; Object.defineProperty(R, 'inset', { get: () => 0.4, set() {} }); R.insetNow = 0.4; R.showpiece.helisAt = [-4.6, 6.6]; });
     await landed(p);
     await p.evaluate(() => { __claw.scenes.end(); __claw.renderer.founder.corner(); }); // (waving)
-    await sleep(700);
+    await p.waitForFunction(() => __claw.renderer.founder.u === 1);
+    await sleep(300);
     await p.screenshot({ path: path.join(out, scale === 1 ? 'cover-630x500.png' : 'cover-1260x1000.png') });
     await p.context().close();
     console.log(`store/cover (×${scale})`);

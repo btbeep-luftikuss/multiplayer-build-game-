@@ -304,6 +304,7 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
     // the level select: the whole helicopter shows over the first level, below the buttons
     await p.evaluate(() => document.querySelector('#title [data-go=levels]').click());
     await sleep(900);
+    if (h === 720 && await p.evaluate(() => { const b = document.querySelector('#lobby .body'); return b.scrollHeight > b.clientHeight + 2; })) bad.push('the level select needs scrolling on a TV');
     if (await p.evaluate(() => {
       const heli = document.querySelector('.level-map .heli').getBoundingClientRect(), tabs = document.querySelector('#lobby .tabs').getBoundingClientRect(), box = document.querySelector('#lobby .body').getBoundingClientRect(), panel = document.querySelector('#lobby').getBoundingClientRect();
       return !heli.width || heli.top < tabs.bottom || heli.top < box.top || heli.left < Math.min(box.left, panel.left + 2);

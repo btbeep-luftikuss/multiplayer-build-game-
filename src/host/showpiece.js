@@ -23,6 +23,7 @@ export class Showpiece {
     this.t = 0;        // seconds since it opened
     this.out = 0;      // 0: on show … 1: gone
     this.on = false;
+    this.helisAt = [-7.4, -0.6];
     const g = this.stage = new THREE.Group();
     const mat = (c, o) => r.toon(c, o);
     g.add(groundSlab(mat, -70, 70), tufts(r.ramp, -40, 40));
@@ -78,7 +79,7 @@ export class Showpiece {
       this.out = Math.min(1, this.out + dt * 3.2);
     }
     // (at the side of the screen's join card on a wide picture, over the middle on an upright phone)
-    (this.r.sheet ? [-4.6, 6.6] : [-7.4, -0.6]).forEach((x, i) => { this.airlift.helis[i].x = x; });
+    (this.r.sheet ? [-4.6, 6.6] : this.helisAt).forEach((x, i) => { this.airlift.helis[i].x = x; });
     this.airlift.update(dt, this.r.time);
     this.place();
   }
