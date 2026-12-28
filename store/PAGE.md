@@ -21,13 +21,15 @@ Claw Inc.
 
 ## Short description
 
-Build one wobbly tower together with swinging claws. The TV is the game, your phones are the controllers.
+You order it. We stack it. Build one wobbly tower together with swinging claws: the TV is the game, your phones are the controllers.
 
 ## Description
 
-**Grab it. Swing it. Don't let it fall!**
+**You order it. We stack it. Claw Inc. delivers towers anywhere, no matter what!**
 
-Claw Inc. is a couch party game for 1 to 8 players. Everyone gets a claw on a rope and a shelf of blocks, and you all build the same tower. Get it over the finish line before the time runs out, then take your hands off: if it still stands after five seconds, you win.
+A mad scientist builder has founded a new company, and its success is in your hands. A customer calls, two helicopters fly in the bar with the claws, and trucks bring the pieces. Now your crew has to finish the tower before time runs out.
+
+Claw Inc. is a couch party game for 1 to 8 players. Everyone gets a claw on a rope and a truck full of blocks, and you all build the same tower. Get it over the finish line before the time runs out, then take your hands off: if it still stands after five seconds, you win.
 
 Put the game on a TV or a laptop and scan the code with your phones. There's no app and no account.
 
@@ -43,7 +45,7 @@ No phone at hand? One player can use the keyboard, so you can also play alone.
 ## How to play
 
 1. **Join**: scan the QR code with your phone.
-2. **Pick a piece**: tap it on your phone and it lands on your shelf.
+2. **Pick a piece**: tap it on your phone and it lands on your truck.
 3. **Grab it**: drag the pad to move and lower your claw, then press GRAB. Or press DROP: the claw lowers and grabs by itself.
 4. **Build up**: get the tower over the finish line and hold still for five seconds.
 
@@ -52,7 +54,7 @@ No phone at hand? One player can use the keyboard, so you can also play alone.
 | Arrow keys or WASD | move the claw, lower and lift it |
 | Space | grab, let go |
 | X | drop: lower and grab (or let go) by itself |
-| Q, E | turn the new piece on your shelf |
+| Q, E | turn the new piece on your truck |
 | 1 to 9 | take a piece |
 | Esc | menu and pause |
 

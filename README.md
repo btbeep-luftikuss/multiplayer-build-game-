@@ -1,13 +1,19 @@
 # Claw Inc.
 
+> You order it. We stack it. Claw Inc. delivers towers anywhere, no matter what!
+
 A couch co-op party game for 2–8 players. Build **one** free-standing tower together with swinging claws, and get it over the finish line before the clock runs out. Or split into teams in **VS** mode and build against each other, then blast each other's towers with a cannon.
 
 The **TV** (any big screen with a web browser, such as a laptop plugged into the TV) shows the game. Every player's **phone** is their controller: scan the QR code on the TV, type a name, and you're in. Nothing to install.
 
+## The story
+
+A mad scientist builder has founded a new company, and its success is in its workers' hands: yours. A customer calls, two helicopters fly in the bar with the claws, and trucks bring the pieces. Finish the tower before the delivery deadline, and it has to stand for a five-second check. Claw Inc. never says no to a job, so it builds on frozen lakes, over rising lava and in the dark; in VS, two crews compete for the same customer. The game shows all of this and explains none of it: the only line of story is the one on the title screen.
+
 ## How to play
 
-- Everyone has a **claw** hanging on a rope from the bar at the top of the screen, and their own **spawn shelf** out at the edge of the field (shelves stack up like stairs on both sides, leaving the middle for building), stocked with a kit of pieces nobody else has (wood, stone, steel, toys, ice, bricks, junk, candy).
-- **Tap a piece** on your phone to get it. It appears on your shelf, one at a time: pick it up before you take the next.
+- Everyone has a **claw** hanging on a rope from the bar at the top of the screen, and their own **delivery truck** out at the edge of the field (their decks rise like stairs on both sides, leaving the middle for building), stocked with a kit of pieces nobody else has (wood, stone, steel, toys, ice, bricks, junk, candy).
+- **Tap a piece** on your phone to get it. It appears on your truck, one at a time: pick it up before you take the next.
 - Swing it over to the build pad and **let go**. Pieces stack, slide, tip and topple, all fully simulated.
 - Grab anything, anywhere: your pieces, other people's, even pieces already in the tower. Two claws can lift a heavy base together.
 - Once the tower has been over the finish line for **3 seconds**, a **5-second hold** starts: every claw lets go and pulls up, and the helpers vanish. If the tower is still over the line at the end, **everyone wins** right away. If it falls, the claws come back and you keep building.
@@ -26,7 +32,7 @@ Switch the TV lobby (or the first player's ⚙ on their phone) from **Free Play*
 | 3 | Soft Ground | The base is springy jelly: heavy pieces sink where they land |
 | 4 | Rotating Platform | The base slowly rocks from side to side (in a side view, that's how it turns) |
 | 5 | Magnetic Blocks | Red N and blue S blocks: opposites pull together, same colours push apart |
-| 6 | Lava Rising | Lava rises halfway up the tower and burns wood (stone, metal, brick and glass don't burn), so build the bottom half fireproof; the shelves are rafts floating on the lava, and claws can't dip into it |
+| 6 | Lava Rising | Lava rises halfway up the tower and burns wood (stone, metal, brick and glass don't burn), so build the bottom half fireproof; the trucks float on the lava, and claws can't dip into it |
 | 7 | Dual Gravity Zones | Normal gravity on the left, floaty low gravity on the right |
 | 8 | Moving Target Line | The finish line drifts up and down through a shaded band: get above the top of the band to win early, or be over the line when time runs out |
 | 9 | Unstable Claws | Grips slip and ropes stretch at random; glass shatters on hard hits |
@@ -54,7 +60,7 @@ Beating Level 10 also opens the **Endless Remix**: a random mix of two or three 
 Switch the TV lobby (or the leader's ⚙) to **VS** and the players split into teams that build against each other:
 
 - **2, 4 or 6 players**: two teams (Left and Right) of 1, 2 or 3. **3 players**: three teams of one (Left, Middle and Right). VS can't start with 1, 5, 7 or 8 players; the lobby says so.
-- The field is split into one section per team with a **wall** between them: claws and pieces can't cross it. Each team has its own build pad, and the teams' shelves stand against the outer edges of the field (with three teams, the middle team's shelf stands against its left wall).
+- The field is split into one section per team with a **wall** between them: claws and pieces can't cross it. Each team has its own build pad, and the teams' trucks stand against the outer edges of the field (with three teams, the middle team's truck stands against its left wall).
 - Everyone takes from **one shared pile of random pieces**, a new mix every round: as many pieces as everyone's kits put together, of 7 to 12 kinds (more with more players) from all the ordinary pieces in the game. There are always plenty of good building pieces (blocks, bricks, planks, beams) and only a few awkward ones (balls, stars, spires). The lobby shows the pile the round will use. A piece one team takes is gone for everybody, and every phone shows what's left. When the pile is nearly empty, a piece comes back to it every few seconds.
 - Each player gets **one piece every 5 seconds** (only in VS): after taking one, the phone counts down to the next.
 - **Power-ups** (on or off in the settings): every 35–55 seconds every team gets the same one, in that team's own list (tagged TEAM on its phones). Any player on the team can use it, and the other teams can't. A team's magnets, balloons and ropes don't reach over the wall either. There are no rescue power-ups in VS.
@@ -72,7 +78,7 @@ The **☰** button (or Esc) opens the menu. During a round the game is **paused*
 
 ### Playing from a computer
 
-One player can play on the TV's own keyboard: **Play on this keyboard** in the lobby or the settings. Arrow keys or WASD move the claw and the rope, Space grabs and lets go, X drops, Q/E turn the piece on the shelf, and 1–9 take a piece; their pieces show along the bottom of the screen, where they can be clicked too.
+One player can play on the TV's own keyboard: **Play on this keyboard** in the lobby or the settings. Arrow keys or WASD move the claw and the rope, Space grabs and lets go, X drops, Q/E turn the piece on the truck, and 1–9 take a piece; their pieces show along the bottom of the screen, where they can be clicked too.
 
 A computer can be a controller as well. **Controller in a new tab** (in the lobby or the settings) opens one while the TV keeps running in the first tab, and the settings can also switch the screen over to a controller. Any computer can open the game's address with `?join=CODE`, or with `?phone` to type the code in; the keys are the same, and the mouse works on the pad and buttons too.
 
@@ -85,7 +91,7 @@ Touch-screen computers and tablets ask when the game opens: **Show the game on t
 | **The big pad** | Drag left or right (from anywhere on it) to run your claw along the top bar; it swings when you stop. Drag up to reel the rope in (lift), down to let it out (lower); heavy loads reel in slower. Diagonally does both. |
 | **GRAB** | Closes the claw's three prongs on whatever is between them (they close from in front and behind, so any piece fits, however long). Tap again (**LET GO**) to drop it. |
 | **DROP ⤓** | Claw-machine style: lowers the claw on its own, then grabs what it lands on (or lets go of what it carries, gently). |
-| **⟲ ⟳ turn** | Spins the new piece waiting on your shelf 45° (it's a turntable). It waits there, held still, until a claw grabs it. After that it can't be turned again: not in the claw, and not if you put it back down on your shelf. |
+| **⟲ ⟳ turn** | Spins the new piece waiting on your truck 45° (it's a turntable). It waits there, held still, until a claw grabs it. After that it can't be turned again: not in the claw, and not if you put it back down on your truck. |
 | **0° button** | Sets which way up new pieces arrive (shown on the cards). |
 
 The phone shows your claw's state, the **rope** strain and how hard your **grip** is working (an off-centre grab on a heavy beam slips). On the TV your claw, its name tag and the outline of whatever you're holding are in your colour, and a dotted line shows where your piece will land.
@@ -148,6 +154,7 @@ To try it on one computer without phones, open `http://localhost:8080/?local` (t
 - `src/host/`: the TV: [three.js](https://threejs.org/) cartoon rendering of the 2D world (toon shading, outlines), the on-screen display, and synthesized sound (no audio files).
 - `src/host/backdrop.js`: everything behind the field (sky, mountains, city, meadow, and the cars, birds, balloons and sheep in it) and the light for each level: day, dusk, winter, lava, night and so on. `src/host/shapes.js` has the outlined cartoon shapes it's made of.
 - `src/host/screens.js` and `src/host/showpiece.js`: the title screen with its 3D scene, the pause menu, the settings and how to play. `src/host/hud.js` is the lobby and what's on screen during a round.
+- `src/host/delivery.js`: the story's cast: the helicopters with the bar, the trucks (drawn over the physics' plain steps, or "shelves" in the code) and the founder. Pictures only: nothing in it touches the rules or the physics.
 - `src/host/gallery.js` and `src/host/records.js`: the record builds. A won level sends its tower (each piece's type, position and angle, and the outline of the ground it stood on) to the TV, which keeps the fastest one of each level in its browser storage and builds them again, side by side along one street, with the game's own 3D pieces and backdrop (the hills and trees come from `scenery.js`, shared with the field). The street has a WebGL renderer of its own that only draws when the view moves; the field isn't drawn while it's open.
 - `src/assets/` and `src/host/scenery.js`: the scenery behind the field (the city skyline, with its lit windows for Lights Out, and the trees, bushes and clouds), cartoon pictures made with AssetForge by the scripts in `tools/scenery/` (see the README there). `npm run build` copies them to `docs/assets/`.
 - `src/phone/`: the controller. The loading screen's pictures (`src/index.html`) and the phone's join screen are drawn by `src/shared/art.js`, like the logo, the icons and the level pictures.

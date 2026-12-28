@@ -115,7 +115,7 @@ console.log('A wait between pieces');
 {
   const g = vsGame(2);
   const clear = () => { for (const p of [...g.sim.pieces]) g.sim.removePiece(p, 'tidy'); };
-  const i = 0;
+  const i = g.pool.reduce((most, it, k) => (it.n > g.pool[most].n ? k : most), 0); // (a kind that won't run out in the test)
   ok(g.spawn('p0', i, 0) && (clear(), g.spawn('p0', i, 0)), 'in the lobby pieces are free, with no wait');
   clear();
   g.startRound();

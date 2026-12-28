@@ -207,7 +207,7 @@ export class Hud {
       if (!tag) { tag = el('div', 'tag'); tagsEl.appendChild(tag); this.tags.set(slot, tag); }
       // just above the claw head, so it moves with the claw
       const hp = claw.body.getPosition();
-      const pos = r.project(hp.x, hp.y + 0.62, 0.6);
+      const pos = r.project(hp.x + r.airlift.x, hp.y + r.airlift.y + 0.62, 0.6);
       tag.style.transform = `translate(${pos.x}px, ${pos.y}px) translate(-50%, -100%)`;
       tag.style.background = p.color;
       const icon = claw.state === 'holding' ? ' ✊' : '';
@@ -250,13 +250,13 @@ export class Hud {
       intro.innerHTML = `<div class="t">${levelArt(game.levelId)}<span>${game.levelId === 'remix' ? esc(lv.name) : `Level ${game.levelId}: ${esc(lv.name)}`}</span></div><div>${esc(lv.blurb)}</div><div class="goal">Reach <b>${sim.finishHeight.toFixed(1)} m</b> in <b>${fmtTime(lv.time)}</b>${Object.keys(lv.mods).length ? ' · ' + Object.keys(lv.mods).map((k) => `${modIcon(k)} ${esc(MOD_INFO[k].label)}`).join(' · ') : ''}</div>`;
     }
     const gl = $('#gap-label', this.root);
-    gl.classList.toggle('show', !!sim.mods.bridge && phase !== 'result');
+    gl.classList.toggle('show', !!sim.mods.bridge && phase !== 'result' && !showIntro); // (the card would be under it)
     if (sim.mods.bridge) {
       const gp = r.project(0, sim.padTop + 0.35, -1.3);
       gl.style.transform = `translate(${gp.x}px, ${gp.y}px) translate(-50%, 0)`;
     }
     const zl = $('#zone-label', this.root);
-    zl.classList.toggle('show', !!sim.mods.gravity);
+    zl.classList.toggle('show', !!sim.mods.gravity && !showIntro);
     if (sim.mods.gravity) {
       const zp = r.project(sim.layout.padHalf * 0.5, sim.padTop + 0.5, -1.3);
       zl.style.transform = `translate(${zp.x}px, ${zp.y}px) translate(-50%, 0)`;

@@ -60,7 +60,7 @@ const serve = (dir, port, extra) => new Promise((done) => {
     await sleep(3000);
     await page.screenshot({ path: path.join(out, 'embed-title.png'), clip: { x: 0, y: 0, width: 960, height: 540 } });
     const inside = () => frame.evaluate(() => [...document.querySelectorAll('#title button, #title .joincard, #title .logo-art, .panel.show')].filter((b) => b.offsetParent || b.tagName === 'svg').every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.top >= -30 && r.right <= innerWidth && r.bottom <= innerHeight; }));
-    ok(await inside(), 'and all of it fits');
+    ok(await inside() && /no matter what!/.test(await frame.textContent('#title .strap')), 'with the company\'s promise on it, and all of it fits');
     await frame.click('#title [data-go=help]');
     await sleep(500);
     ok(await frame.isVisible('#help .steps') && await inside(), 'how to play opens over it');
@@ -127,9 +127,22 @@ const serve = (dir, port, extra) => new Promise((done) => {
     await phone.click('.leader-bar .settings');
     ok(await phone.isVisible('#overlay .paper [data-mode=vs]'), 'the leader opens the settings on their phone');
     await phone.screenshot({ path: path.join(out, 'phone-settings.png') });
+    // (and watch the delivery: how far off the bar and the trucks are drawn in the countdown, and once it's over)
+    await frame.evaluate(() => {
+      const { game: g, renderer: r } = window.__claw, seen = window.__seen = { bar: 0, truck: 0 };
+      const watch = () => {
+        if (g.phase === 'countdown') { seen.bar = Math.max(seen.bar, r.airlift.y); for (const v of r.platformViews.values()) seen.truck = Math.max(seen.truck, Math.abs(v.dx)); }
+        if (g.phase === 'play' && g.elapsed > 0.2) { seen.after = [r.airlift.y, ...[...r.platformViews.values()].map((v) => v.dx)].map(Math.abs); seen.founder = r.founder.root.visible; return; }
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
     await page.keyboard.press('Enter');
     await frame.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 20000 });
     ok(true, 'Enter starts the round');
+    const seen = await frame.waitForFunction(() => window.__seen.after && window.__seen, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => ({}));
+    ok(seen.bar > 3 && seen.truck > 3 && seen.after?.length === 3 && seen.after.every((d) => d < 1e-6), `the helicopters bring the bar and the trucks drive in, and all are in place at GO (${JSON.stringify(seen)})`);
+    ok(seen.founder, 'the founder is there to watch');
     ok(await phone.waitForFunction(() => !document.querySelector('#overlay').classList.contains('show'), null, { timeout: 5000 }).then(() => true, () => false), 'and they\'re out of the way when the round starts');
     const before = await frame.evaluate(() => window.__claw.game.sim.pieces.size ?? window.__claw.game.sim.pieces.length);
     await page.keyboard.press('1');
@@ -138,7 +151,7 @@ const serve = (dir, port, extra) => new Promise((done) => {
     ok(after.n === before + 1 && /Pick up your piece first/.test(after.help) && after.off > 0, '1 takes the first piece, and the rest wait until it\'s picked up');
     await page.keyboard.press('2');
     await sleep(300);
-    ok(/shelf first/.test(await frame.textContent('#key-bar .msg.show')), 'a second piece too soon: says why not');
+    ok(/truck first/.test(await frame.textContent('#key-bar .msg.show')), 'a second piece too soon: says why not');
     const x0 = await frame.evaluate(() => [...window.__claw.game.sim.claws.values()][window.__claw.game.players.get('keyboard').slot].x);
     const dir = x0 < 0 ? 'ArrowRight' : 'ArrowLeft';
     await page.keyboard.down(dir); await sleep(900); await page.keyboard.up(dir);

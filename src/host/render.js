@@ -8,6 +8,7 @@ import * as TX from './textures.js';
 import { Backdrop, groundSlab, tufts, moodFor } from './backdrop.js';
 import { Showpiece } from './showpiece.js';
 import { INK, outlineMaterial, hullOf, extrude, roundedRect } from './shapes.js';
+import { Airlift, Founder, makeTruck, easeOut } from './delivery.js';
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
 const ROPE_SEGS = 10, ROPE_COLOR = '#b07a3a'; // a rope (power-up) is drawn in this many straight bits
@@ -37,6 +38,7 @@ export class Renderer {
     this.pieceViews = new Map();
     this.clawViews = new Map();
     this.platformViews = new Map();
+    this.arrivals = new Map();    // slot -> { id, t }: how far each player's truck has driven in (0 … 1)
     this.ropeViews = new Map();   // ropes (the rope power-up's), by the rope (or its coil, while one end is loose)
     this.cam = null;
     this.shakeAmt = 0;
@@ -200,23 +202,13 @@ export class Renderer {
       this.zone.position.set(gh / 2, (sim.topY + 2) / 2 - 1, -1.45);
       w.add(this.zone);
     }
-    // the top bar (a gantry): a striped beam held up by two posts at the ends
-    const top = sim.topY;
-    const barMat = this.toon('#ffffff', { map: TX.stripesTexture('#ff9f1c', '#3a3a48', 8) });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(sim.layout.barHalf * 2 + 2, 0.36, 0.7), barMat);
-    bar.material.map.repeat.set(sim.layout.barHalf * 2 / 4, 1);
-    bar.position.set(0, top + 0.18, 0);
-    bar.castShadow = true;
-    w.add(bar);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(sim.layout.barHalf * 2 + 2, 0.08, 0.9), this.toon('#5b5b6e'));
-    rail.position.set(0, top + 0.02, 0);
-    w.add(rail);
-    for (const sx of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, top + 0.6, 0.7), this.toon('#ff9f1c'));
-      post.position.set(sx * (sim.layout.barHalf + 1.3), (top + 0.6) / 2, -0.3);
-      post.castShadow = true;
-      w.add(post);
-    }
+    // the top bar with the claws, carried by two helicopters
+    const half = sim.layout.barHalf + 1;
+    this.airlift = new Airlift(this, { half, top: sim.topY, at: [-0.6 * half, 0.6 * half] });
+    w.add(this.airlift.group);
+    // the company's founder, who can't help watching
+    this.founder = new Founder(this, sim);
+    w.add(this.founder.root);
     // the finish line: one dotted band and a glowing sheet across the build (in a group of its own, which
     // follows the line when it moves)
     const fy = sim.finishY;
@@ -584,76 +576,32 @@ export class Renderer {
     this.pieceViews.delete(id);
   }
 
-  // a player's spawn step: a solid block from the ground up, with a trim board on top and a name sign.
-  // Where a higher step stands beside it (further out), only the open part is drawn.
+  // a player's spawn step: a delivery truck, with containers on it for the higher steps, and the player's
+  // name on its side. Where a higher step stands beside it (further out), only the open part is drawn.
   makePlatformView(slot, player) {
-    const group = new THREE.Group();
     const color = player?.color || '#999999';
     const L = this.sim.layout.slot(slot);
-    if (L.raft) return this.makeRaftView(slot, player, L);
     const hasHigher = this.sim.platforms.has(slot + 2);
-    const w = hasHigher ? 1.8 : LAYOUT.shelfW;
-    const xc = L.x0 + L.side * w / 2;
-    const dark = new THREE.Color(color).multiplyScalar(0.78).getStyle();
-    const block = new THREE.Mesh(new THREE.BoxGeometry(w, L.top, 2.0), [
-      this.toon(dark), this.toon(dark), this.toon('#f4f1ea'), this.toon(dark), this.toon(color), this.toon(dark),
-    ]);
-    block.position.set(xc, L.top / 2, 0);
-    block.castShadow = block.receiveShadow = true;
-    group.add(block);
-    // panel lines down the front, so it reads as a built thing
-    for (let y = 0.9; y < L.top - 0.4; y += 0.9) {
-      const line = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.05, 0.02), this.toon(dark));
-      line.position.set(xc, y, 1.01);
-      group.add(line);
-    }
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.14, 2.12), this.toon('#fffaf0'));
-    trim.position.set(xc, L.top - 0.07, 0);
-    trim.receiveShadow = true;
-    group.add(trim);
-    const signH = Math.min(0.55, L.top - 0.3);
-    const sign = TX.signTexture(`${player?.kit?.icon || ''} ${player?.name || ''}`.trim(), color, '#ffffff', 512, Math.round(512 * signH / (w - 0.2)));
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.2, signH), new THREE.MeshBasicMaterial({ map: sign }));
-    plate.position.set(xc, L.top - 0.2 - signH / 2, 1.03);
-    group.add(plate);
+    // (three teams: the middle team's shelves stand against a wall, with no way in by road)
+    const byAir = this.sim.vs?.teams === 3 && L.team === 1;
+    // (on the lava the trucks float, side by side, riding up as it rises: drawn round the middle of the deck)
+    const body = L.raft ? this.sim.platforms.get(slot) : null, ox = body ? (L.x0 + L.x1) / 2 : 0;
+    const truck = makeTruck(this, {
+      x0: L.x0 - ox, side: L.side, w: hasHigher && !body ? 1.8 : LAYOUT.shelfW, top: body ? 1 : L.top, color, cab: !hasHigher && !byAir, floats: !!body,
+      text: `${player?.kit?.icon || ''} ${player?.name || ''}`.trim(),
+    });
     // the turntable where new pieces arrive (it spins when a piece on it is turned)
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.05, 32), new THREE.MeshToonMaterial({ color, gradientMap: this.ramp, transparent: true, opacity: 0.6 }));
-    disc.position.set(L.x, L.top + 0.03, 0);
+    disc.position.set(L.x - ox, (body ? 1 : L.top) + 0.03, 0);
     for (const a of [0, Math.PI / 2]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 0.1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6 }));
       bar.rotation.y = a;
       bar.position.y = 0.03;
       disc.add(bar);
     }
-    group.add(disc);
-    if (this.outlines) {
-      const o = new THREE.Mesh(hullOf(block.geometry), this.ink());
-      o.position.copy(block.position);
-      group.add(o);
-    }
-    this.scene.add(group);
-    return { group, disc, name: player?.name, color, sign, hasHigher };
-  }
-
-  // a raft on the lava: a dark basalt slab with a coloured rim, riding up as the lava rises
-  makeRaftView(slot, player, L) {
-    const group = new THREE.Group();
-    const color = player?.color || '#999999';
-    const raft = new THREE.Mesh(new THREE.BoxGeometry(LAYOUT.shelfW, 0.5, 2.0), [
-      this.toon('#4a4048'), this.toon('#4a4048'), this.toon('#ffffff', { map: TX.materialTexture('stone', '#6b5f66') }), this.toon('#2e272c'), this.toon('#4a4048'), this.toon('#4a4048'),
-    ]);
-    raft.castShadow = raft.receiveShadow = true;
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(LAYOUT.shelfW + 0.1, 0.12, 2.1), this.toon(color));
-    rim.position.y = 0.2;
-    const sign = TX.signTexture(`${player?.kit?.icon || ''} ${player?.name || ''}`.trim(), color, '#ffffff', 512, 80);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(LAYOUT.shelfW - 0.3, 0.32), new THREE.MeshBasicMaterial({ map: sign }));
-    plate.position.set(0, -0.05, 1.01);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.05, 32), new THREE.MeshToonMaterial({ color, gradientMap: this.ramp, transparent: true, opacity: 0.6 }));
-    disc.position.set(L.x - (L.x0 + L.x1) / 2, 0.28, 0);
-    group.add(raft, rim, plate, disc);
-    if (this.outlines) group.add(new THREE.Mesh(hullOf(raft.geometry), this.ink()));
-    this.scene.add(group);
-    return { group, disc, name: player?.name, color, sign, hasHigher: this.sim.platforms.has(slot + 2), body: this.sim.platforms.get(slot) };
+    truck.group.add(disc);
+    this.scene.add(truck.group);
+    return { ...truck, disc, name: player?.name, color, hasHigher, side: L.side, byAir, body };
   }
 
   // ---------- claws ----------
@@ -943,7 +891,7 @@ export class Renderer {
       }
     }
     for (const slot of sim.platforms.keys()) if (!this.platformViews.has(slot)) this.platformViews.set(slot, this.makePlatformView(slot, playerBySlot.get(slot)));
-    for (const v of this.platformViews.values()) if (v.body) { const p = v.body.getPosition(); v.group.position.set(p.x, p.y, 0); }
+    this.updateArrivals(dt, game, playerBySlot);
     for (const v of this.platformViews.values()) if (v.spin > 0) { v.spin = Math.max(0, v.spin - dt * 2.5); v.disc.rotation.y += dt * 9 * v.spin; v.disc.material.opacity = 0.5 + 0.4 * v.spin; }
 
     // pieces
@@ -952,7 +900,8 @@ export class Renderer {
       let v = this.pieceViews.get(piece.id);
       if (!v) { v = this.makePieceView(piece); this.pieceViews.set(piece.id, v); }
       const pos = piece.body.getPosition();
-      v.group.position.set(pos.x, pos.y, 0);
+      const on = piece.parked ? this.platformViews.get(piece.parkSlot) : null; // (on a truck that's still driving in)
+      v.group.position.set(pos.x + (on?.dx || 0), pos.y + (on?.dy || 0), 0);
       v.group.rotation.z = piece.body.getAngle();
       // cartoon squash and stretch after a knock
       v.phase += dt * 28;
@@ -978,17 +927,18 @@ export class Renderer {
 
     this.updateRopes(sim);
 
-    // claws and ropes
+    // claws and ropes (`air`: how far the helicopters still have to bring them)
+    const air = this.airlift;
     for (const [slot, v] of this.clawViews) if (!sim.claws.has(slot)) { this.disposeClaw(v); this.clawViews.delete(slot); }
     let ri = 0;
     for (const [slot, claw] of sim.claws) {
       let v = this.clawViews.get(slot);
       const player = playerBySlot.get(slot);
       if (!v) { v = this.makeClawView(slot, player?.color || '#cccccc'); this.clawViews.set(slot, v); }
-      const tx = claw.x;
-      v.trolley.position.set(tx, sim.topY - 0.05, 0);
+      const tx = claw.x + air.x;
+      v.trolley.position.set(tx, sim.topY - 0.05 + air.y, 0);
       for (const wh of v.wheels) wh.rotation.y = -tx / 0.17;
-      const bp = claw.body.getPosition();
+      const at = claw.body.getPosition(), bp = { x: at.x + air.x, y: at.y + air.y };
       v.head.position.set(bp.x, bp.y, 0);
       v.head.rotation.z = claw.body.getAngle();
       // turn the prongs towards the camera, so they look even from the TV wherever the claw is (the camera
@@ -1006,8 +956,8 @@ export class Renderer {
       const away = player && !player.connected;
       v.lampMat.color.set(away ? '#555555' : claw.flipUntil > sim.time ? (Math.sin(this.time * 14) > 0 ? '#c77dff' : '#ffffff') : claw.boosted ? (Math.sin(this.time * 20) > 0 ? '#ffd84a' : '#ffffff') : claw.state === 'holding' ? '#3dff7a' : claw.state === 'closed' ? '#9aa0b0' : '#ffffff');
       // rope from the trolley to the claw, sagging when slack, warmer in colour under strain
-      const a = { x: tx, y: sim.topY - 0.28 };
-      const b = claw.body.getWorldPoint({ x: 0, y: CLAW.ropeOnClaw });
+      const a = { x: tx, y: sim.topY - 0.28 + air.y };
+      const tie = claw.body.getWorldPoint({ x: 0, y: CLAW.ropeOnClaw }), b = { x: tie.x + air.x, y: tie.y + air.y };
       const dist = Math.hypot(b.x - a.x, b.y - a.y);
       const slack = Math.max(0, claw.ropeLen - dist);
       const sag = Math.min(2.5, Math.sqrt(slack) * 0.9);
@@ -1258,7 +1208,9 @@ export class Renderer {
     const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2);
     const share = LAYOUT.aspect / (16 / 9); // the rest of the width is the height meter's
     // at its closest the view runs from the top bar down to the grass, filling the screen…
-    const y0 = LAYOUT.frameBottom, y1 = sim.topY + LAYOUT.frameTop;
+    // (while the helicopters bring it, and in the lobby, they're in the picture too)
+    const wide = game.phase === 'lobby' || game.phase === 'countdown';
+    const y0 = LAYOUT.frameBottom, y1 = sim.topY + (wide ? 5 : LAYOUT.frameTop);
     let h = y1 - y0;
     const wMin = h / tall * aspect * share;
     // …and it zooms out to keep every claw and the whole tower in sight (the whole field in the lobby)
@@ -1269,7 +1221,7 @@ export class Renderer {
       const area = sim.aimArea(cv.target);
       x0 = Math.min(area.x0, cv.gun.x) - 0.8; x1 = Math.max(area.x1, cv.gun.x) + 0.8;
     } else {
-      if (game.phase === 'lobby') { x0 = -L.halfW; x1 = L.halfW; }
+      if (wide) { x0 = -L.halfW; x1 = L.halfW; }
       for (const c of sim.claws.values()) {
         const hx = c.body.getPosition().x, r = c.hold ? 2.6 : 1.8;
         x0 = Math.min(x0, c.x - r, hx - r); x1 = Math.max(x1, c.x + r, hx + r);
@@ -1302,8 +1254,38 @@ export class Renderer {
   // and for the title screen: the whole showpiece tower, drifting a little
   titleTarget() {
     const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), aspect = this.camera.aspect * (1 - this.insetNow);
-    const y0 = -1.7, y1 = 13.4, h = Math.max(y1 - y0, 11 / aspect);
+    const y0 = -1.6, y1 = 17.3, h = Math.max(y1 - y0, 15 / aspect);
     return { cx: 0.7 + 0.5 * Math.sin(this.time * 0.13), cy: y0 + h / 2, dist: h / 2 / tan };
+  }
+
+  // the delivery: at the start of a round the helicopters fly the bar in and the trucks back up to the pad (and
+  // whenever someone joins, their truck comes)
+  updateArrivals(dt, game, playerBySlot) {
+    const sim = this.sim, start = game.phase === 'countdown';
+    this.airlift.place(start ? game.phaseT / 2.5 : 1);
+    this.airlift.update(dt, this.time);
+    for (const [slot, a] of this.arrivals) if (playerBySlot.get(slot)?.id !== a.id) this.arrivals.delete(slot);
+    for (const [slot, v] of this.platformViews) {
+      const id = playerBySlot.get(slot)?.id;
+      let a = this.arrivals.get(slot);
+      if (!a) { a = { id, t: 0 }; this.arrivals.set(slot, a); }
+      a.t = start ? clamp((game.phaseT - 0.06 * slot) / 2.1, 0, 1) : Math.min(1, a.t + dt / 1.5);
+      const gone = 1 - easeOut(a.t);
+      v.dx = v.byAir ? 0 : v.side * 17 * gone;
+      v.dy = v.byAir ? 17 * gone : 0;
+      const at = v.body?.getPosition(), p = at ? { x: at.x, y: at.y - 0.75 } : { x: 0, y: 0 }; // (its deck's top is at 1 m)
+      v.group.position.set(p.x + v.dx, p.y + v.dy, 0);
+      v.roll?.(v.dx);
+      if (v.front) {
+        const x = v.front.userData.x + p.x, near = (q, r) => Math.abs(q.x - x) < 1.1 + r && q.y - p.y < 2 + r;
+        let busy = false;
+        for (const c of sim.claws.values()) if (near(c.body.getPosition(), c.hold ? 1.2 : 0.6)) busy = true;
+        for (const q of sim.pieces) if (!q.parked && near(q.body.getPosition(), 0.3)) busy = true;
+        v.ghost(busy && a.t === 1);
+        if (gone > 0.02 && !this.title && Math.random() < dt * 14) this.puff(v.front.userData.exhaust + p.x + v.dx, p.y + 2.75, { n: 1, color: '#d9d5dd', size: 0.22, speed: 0.5, life: 0.7, up: 1 });
+      }
+    }
+    this.founder.update(dt, game, this.title);
   }
 
   updateCamera(dt, game) {

@@ -9,7 +9,7 @@ const IN_ROUND = ['countdown', 'play', 'hold', 'judge', 'cannon'];
 
 const STEPS = [
   ['Join', 'Scan the code with your phone. It becomes your claw\'s controller.'],
-  ['Pick a piece', 'Tap one on your phone and it lands on your shelf at the side.'],
+  ['Pick a piece', 'Tap one on your phone and it lands on your truck at the side.'],
   ['Grab it', 'Drag the pad to move and lower the claw, then GRAB. Or tap DROP: it lowers and grabs by itself.'],
   ['Build up', 'Swing it over, let go, and get the tower over the finish line. Hands off for 5 seconds: does it stand?'],
 ];
@@ -33,7 +33,7 @@ export class Screens {
       <div id="title">
         <div class="side">
           <div class="biglogo">${logoArt()}</div>
-          <p class="strap">Build it together. Don't let it fall!</p>
+          <p class="strap"><b>You order it. We stack it.</b>Claw Inc. delivers towers anywhere, no matter what!</p>
           <nav>
             <button class="go main" data-go="free">${uiIcon('play')}<span>Play</span></button>
             <button class="go" data-go="levels">${uiIcon('levels')}<span>Levels</span><i class="done"></i></button>

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { groundSlab, tufts } from './backdrop.js';
+import { Airlift, easeOut, founderFigure, makeTruck } from './delivery.js';
 
 const PAD = 0.3, TOP = 12.6; // the pad's height and the top bar's
 // [piece, x, y above the pad, angle], bottom to top
@@ -28,13 +29,14 @@ export class Showpiece {
     const stripes = mat('#ffffff', { map: TX.stripesTexture() }), side = mat('#bdb6aa');
     const pad = new THREE.Mesh(new THREE.BoxGeometry(24, PAD, 2.2), [stripes, stripes, mat('#ffffff', { map: TX.concreteTexture() }), side, mat('#ffffff', { map: TX.signTexture('BUILD HERE       ·       BUILD HERE       ·       BUILD HERE', '#ffc21a', '#2a2a2a', 2048, 26) }), side]);
     pad.position.y = PAD / 2;
-    const barMat = mat('#ffffff', { map: TX.stripesTexture('#ff9f1c', '#3a3a48', 8) });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(46, 0.36, 0.7), barMat);
-    bar.position.y = TOP + 0.18;
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(46, 0.08, 0.9), mat('#5b5b6e'));
-    rail.position.y = TOP + 0.02;
-    for (const m of [pad, bar]) { m.castShadow = true; m.receiveShadow = true; }
-    g.add(pad, bar, rail);
+    pad.castShadow = pad.receiveShadow = true;
+    // the delivery: two helicopters with the bar, a truck with more pieces, and the founder, very pleased
+    this.airlift = new Airlift(r, { half: 11.5, top: TOP, at: [-4.6, 6.6] });
+    const truck = this.truck = makeTruck(r, { x0: -4.9, side: -1, w: 3.4, top: 1, color: '#ff4d5e', text: 'CLAW INC.' });
+    [['crate', -5.7, 0.62], ['stone-cube', -6.9, 0.5], ['wood-cube', -7.75, 0.5], ['rubber-ball', -6.95, 1.45]].forEach(([type, x, y]) => { const c = r.pieceGroup(type).group; c.position.set(x, 1 + y, 0); truck.group.add(c); });
+    this.founder = founderFigure(r);
+    this.founder.root.scale.setScalar(1.25);
+    g.add(pad, this.airlift.group, truck.group, this.founder.root);
     r.scene.add(g);
 
     this.pieces = [...TOWER, ...LOOSE].map(([type, x, y, a], i) => {
@@ -77,12 +79,28 @@ export class Showpiece {
       if (this.out === 0) for (const p of this.pieces) this.r.puff(p.x, p.y, { n: 3, color: '#fff6e0', size: 0.2, speed: 2.4, life: 0.5 });
       this.out = Math.min(1, this.out + dt * 3.2);
     }
+    this.airlift.update(dt, this.r.time);
     this.place();
   }
 
   place() {
     const seen = this.visible, k = 1 - this.out;
     this.stage.visible = this.on;
+    // everyone arrives: the bar with its claws, and the truck
+    const air = this.airlift;
+    if (this.on) {
+      air.place(this.t / 2.2);
+      const drive = -15 * (1 - easeOut(this.t / 2.4));
+      this.truck.group.position.set(drive, 0, -2.75);
+      this.truck.roll(drive);
+      // the founder rides in on the bar, and stays up there: waving, and now and then a jump for joy
+      const { root, body, arms, propeller } = this.founder, t = this.t;
+      root.position.set(0.9 + air.x, TOP + 0.36 + air.y + (Math.sin(t * 0.7) > 0.3 ? Math.abs(Math.sin(t * 5)) * 0.35 : 0), 0);
+      propeller.rotation.y = t * 12;
+      body.rotation.y = -0.25 + 0.2 * Math.sin(t * 0.9);
+      arms[0].rotation.z = -2.5 + 0.3 * Math.sin(t * 9);
+      arms[1].rotation.z = 0.7 + 0.12 * Math.sin(t * 2);
+    }
     for (const p of this.pieces) {
       const t = (this.t - p.at) / 0.75, drop = this.on ? 1 - bounce(clamp01(t)) : 0;
       p.group.visible = seen && (!this.on || t > 0);
@@ -93,11 +111,12 @@ export class Showpiece {
     }
     for (const c of this.claws) {
       c.move(this.t, c);
-      const lift = (this.on ? 1 - smooth(0.3, 1.5, this.t) : smooth(0, 1, this.out)) * 9;
-      const L = Math.max(0.6, TOP - c.y - lift), hx = c.tx + L * Math.sin(c.sway), hy = TOP - L * Math.cos(c.sway);
+      // (they come in on the bar, and leave up their ropes)
+      const top = TOP + (this.on ? air.y : 0), tx = c.tx + (this.on ? air.x : 0);
+      const L = Math.max(0.6, TOP - c.y - (this.on ? 0 : smooth(0, 1, this.out) * 9)), hx = tx + L * Math.sin(c.sway), hy = top - L * Math.cos(c.sway);
       const { v } = c;
       v.trolley.visible = v.head.visible = seen;
-      v.trolley.position.set(c.tx, TOP - 0.05, 0);
+      v.trolley.position.set(tx, top - 0.05, 0);
       v.head.position.set(hx, hy, 0);
       v.head.rotation.z = c.sway;
       v.open += (c.grip - v.open) * 0.15;
@@ -110,7 +129,7 @@ export class Showpiece {
         c.held.position.set(hx + d * Math.sin(c.sway), hy - d * Math.cos(c.sway), 0);
         c.held.rotation.z = c.sway;
       }
-      c.rope = [c.tx, TOP - 0.28, hx, hy + 0.22];
+      c.rope = [tx, top - 0.28, hx, hy + 0.22];
     }
   }
 }

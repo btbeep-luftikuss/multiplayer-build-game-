@@ -253,7 +253,7 @@ function renderCards() {
     b.onclick = () => {
       if (!free && it.n <= 0) { toast(`No ${def.name} left`); return; }
       // (the Super Claw doesn't go on the shelf, so it never has to wait)
-      if (def.special !== 'boost' && st?.sb) { toast('Pick up the piece on your shelf first'); buzz(40); return; }
+      if (def.special !== 'boost' && st?.sb) { toast('Pick up the piece on your truck first'); buzz(40); return; }
       if (def.special !== 'boost' && st?.nx > 0) { toast(`Your next piece is ready in ${Math.ceil(st.nx)} s`); buzz(40); return; }
       send({ t: 'spawn', k, a: spawnAngle * Math.PI / 4 });
       buzz(12);
@@ -478,9 +478,9 @@ function renderLeaderBar() {
 }
 
 // how to play: the pictures, then the finer points
-const HOW = [['Join', 'You\'re in! More players can scan the code on the TV.'], ['Pick a piece', 'Tap one: it lands on your shelf. One at a time.'], ['Grab it', 'Drag the big pad to move the claw and the rope, then GRAB. DROP does it by itself.'], ['Build up', 'Everyone builds the same tower. Get it over the line, and it has to stand!']];
+const HOW = [['Join', 'You\'re in! More players can scan the code on the TV.'], ['Pick a piece', 'Tap one: it lands on your truck. One at a time.'], ['Grab it', 'Drag the big pad to move the claw and the rope, then GRAB. DROP does it by itself.'], ['Build up', 'Everyone builds the same tower. Get it over the line, and it has to stand!']];
 const helpHtml = () => `<div class="help"><h3>How to play</h3><div class="how">${HOW.map(([t, d], i) => `<div>${howArt(i)}<b>${t}</b><p>${d}</p></div>`).join('')}</div>` +
-  '<p><b>⟲ ⟳</b> turn the new piece on your shelf. Once it\'s been picked up, it can\'t be turned any more, not even back on the shelf.</p>' +
+  '<p><b>⟲ ⟳</b> turn the new piece on your truck. Once it\'s been picked up, it can\'t be turned any more, not even back on the truck.</p>' +
   '<p><b>VS</b>: your team builds its own tower from one pile of random pieces that everyone shares, a new mix every round. You get a piece every 5 seconds. Power-ups tagged TEAM are your team\'s alone (the other team gets the same ones). The taller tower wins.</p>' +
   '<p><b>Cannons</b> (VS): when the time is up, everyone gets a shot at the other towers. ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece that\'s holding a tower up!</p>' +
   '<p class="keys-hint"><b>On a computer</b>: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.</p></div>';

@@ -183,6 +183,13 @@ export class Sound {
 
   count(n) { this.tone({ type: 'square', f: n === 1 ? 880 : 660, dur: 0.14, vol: 0.14, lp: 3000 }); }
 
+  // a customer calls, the helicopters come, and the trucks back up
+  delivery() {
+    for (let i = 0; i < 8; i++) this.tone({ f: i % 2 ? 1180 : 1480, dur: 0.05, vol: 0.07, when: 0.12 + i * 0.05 });
+    for (let i = 0; i < 26; i++) this.noise({ dur: 0.07, vol: 0.05 + 0.13 * Math.sin(Math.min(1, i / 16) * Math.PI / 2), type: 'lowpass', freq: 260, when: 0.2 + i * 0.095 });
+    for (let i = 0; i < 4; i++) this.tone({ type: 'square', f: 1050, dur: 0.2, vol: 0.035, lp: 2400, when: 0.75 + i * 0.42 });
+  }
+
   go() {
     for (const n of [72, 76, 79, 84]) this.tone({ type: 'sawtooth', f: NOTE(n), dur: 0.6, vol: 0.09, lp: 2500 });
     this.noise({ dur: 0.5, vol: 0.2, type: 'highpass', freq: 5000 });
@@ -299,7 +306,7 @@ export class Sound {
       case 'ropeend': case 'rope': this.tie(); break;
       case 'powerup': case 'teampowerup': this.powerup(); break;
       case 'count': this.count(e.n); break;
-      case 'phase': if (e.phase === 'countdown') this.count(3); this.fast = false; this.calm = e.phase === 'lobby' || e.phase === 'result'; break;
+      case 'phase': if (e.phase === 'countdown') { this.count(3); this.delivery(); } this.fast = false; this.calm = e.phase === 'lobby' || e.phase === 'result'; break;
       case 'go': this.go(); break;
       case 'tick': this.tick(e.n); break;
       case 'warn': this.warn(); if (e.n === 30) this.fast = true; break;

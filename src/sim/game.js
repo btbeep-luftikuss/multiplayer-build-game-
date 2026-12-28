@@ -246,9 +246,9 @@ export class Game {
     if (r === 'turned') return 'platform';
     this.toast(p, {
       blocked: 'No room to turn it there: move your claw away',
-      held: 'Let go of it first: pieces turn on your shelf, not in a claw',
+      held: 'Let go of it first: pieces turn on your truck, not in a claw',
       glued: 'It\'s glued to something, so it can\'t turn',
-      empty: 'Only new pieces turn: on your shelf, before you pick them up',
+      empty: 'Only new pieces turn: on your truck, before you pick them up',
     }[r]);
     return false;
   }
@@ -285,12 +285,12 @@ export class Game {
       return true;
     }
     // one at a time: the last piece has to leave the shelf before the next one arrives
-    if (this.sim.shelfBusy(p.slot)) { this.toast(p, 'Take your last piece off your shelf first'); return false; }
+    if (this.sim.shelfBusy(p.slot)) { this.toast(p, 'Take your last piece off your truck first'); return false; }
     // VS: and a few seconds between pieces
     const wait = this.spawnWait(p);
     if (wait > 0) { this.toast(p, `Your next piece is ready in ${Math.ceil(wait)} s`); return false; }
     const piece = this.sim.spawnOnPlatform(p.slot, item.id, angle);
-    if (!piece) { this.toast(p, 'No room on your shelf: clear it first'); return false; }
+    if (!piece) { this.toast(p, 'No room on your truck: clear it first'); return false; }
     if (free) this.tidyLobby();
     else {
       item.n--;
