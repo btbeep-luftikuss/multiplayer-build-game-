@@ -138,7 +138,7 @@ export class Hud {
     const inLobby = phase === 'lobby';
     this.lobby.classList.toggle('show', inLobby && !this.titled);
     this.seats.classList.toggle('show', inLobby);
-    const resultsUp = phase === 'result' && game.phaseT > 1.2;
+    const resultsUp = phase === 'result' && game.phaseT > 1.2 && !this.scene; // (scene: a cut scene has the screen)
     this.results.classList.toggle('show', resultsUp && !game.smashing);
     // smash time: the results shrink to a bar so the whole tower is in view
     const bar = $('#smash-bar', this.root);
@@ -158,7 +158,7 @@ export class Hud {
 
     // timer
     const timer = $('#timer', this.root);
-    const t = phase === 'lobby' ? game.settings.roundTime : phase === 'countdown' ? game.settings.roundTime : game.timeLeft;
+    const t = phase === 'lobby' || phase === 'countdown' ? game.roundTime() : game.timeLeft;
     $('.t', timer).textContent = fmtTime(Math.ceil(t));
     $('.sub', timer).textContent = phase === 'lobby' ? 'warm-up' : phase === 'judge' || phase === 'hold' ? 'hold it…' : phase === 'cannon' ? 'cannons!' : phase === 'result' ? 'round over' : '';
     timer.classList.toggle('hurry', phase === 'play' && game.timeLeft <= 30);
@@ -243,7 +243,7 @@ export class Hud {
       if (chip._mods !== modsHtml) { $('.mods', chip).innerHTML = modsHtml; chip._mods = modsHtml; }
     }
     const intro = $('#level-intro', this.root);
-    const showIntro = !!lv && (phase === 'countdown' || (phase === 'play' && game.elapsed < 2.5));
+    const showIntro = !!lv && !this.scene && (phase === 'countdown' || (phase === 'play' && game.elapsed < 2.5));
     intro.classList.toggle('show', showIntro);
     if (showIntro && intro._lv !== lv) {
       intro._lv = lv;
@@ -288,7 +288,7 @@ export class Hud {
       $('.as-controller', this.lobby).innerHTML = `${uiIcon('phone')}<span>Controller in a new tab</span>`;
       this.keyMsgT = 0;
     }
-    const show = on && game.phase !== 'result';
+    const show = on && game.phase !== 'result' && !this.scene;
     bar.classList.toggle('show', show);
     r.insetB = show && !this.titled ? 0.15 : 0;
     if (this.keyMsgT > 0) { this.keyMsgT -= dt; if (this.keyMsgT <= 0) $('.msg', bar).classList.remove('show'); }

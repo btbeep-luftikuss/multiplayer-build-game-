@@ -213,7 +213,8 @@ function onStatus(s) {
   $('#pad .grip').classList.toggle('off', s.g !== 2);
   // big numbers for the countdown
   const count = $('#count');
-  if (s.ph === 'countdown') { count.textContent = s.cd; count.className = 'show'; }
+  if (s.cs) { count.innerHTML = '<small>Look at the TV!</small>'; count.className = 'show tv'; }
+  else if (s.ph === 'countdown') { count.textContent = s.cd; count.className = 'show'; }
   else if (s.ph === 'hold') { count.innerHTML = `${s.cd}<small>hands off!</small>`; count.className = 'show hold'; }
   else if (prev?.ph === 'countdown' && s.ph === 'play') { count.textContent = 'GO!'; count.className = 'show go'; setTimeout(() => { if (st.ph === 'play') count.className = ''; }, 900); }
   else if (s.ph !== 'play' || !count.classList.contains('go')) count.className = '';

@@ -43,12 +43,14 @@ const helpers = () => {
 const TOWER = [['stone-slab', 0, 0.41], ['crate', -0.78, 1.53], ['crate', 0.78, 1.53], ['metal-girder', 0, 2.44], ['clay-arch', 0, 3.31], ['rubber-ball', 0, 3.03], ['wood-beam', 0, 4.22], ['candy-cube', -1.25, 4.99], ['glass-cube', 0, 4.99], ['foam-cube', 1.25, 4.99], ['foam-plank', 0, 5.65], ['wood-cube', -0.86, 6.32], ['rubber-cube', 0.86, 6.31]];
 
 const SHOTS = {
-  '1-title': { js: () => {}, landed: true, wait: 800 },
+  // (while the founder says hello)
+  '1-title': { js: () => {}, ready: () => __claw.scenes.scene?.t > 4.5, wait: 50 },
   '2-together': { js: () => { S.go(4, () => { __claw.game.setMode('free'); }); S.put(TOWER); S.run(60); S.fly([[0, -1.3, 9.4], [1, 3.4, 7.2], [2, -4.6, 6.2], [3, 5.6, 3.4]]); S.hold(0, 'stone-brick'); S.hold(1, 'candy-beam'); S.hold(2, 'foam-star'); S.run(30); S.ready(); }, wait: 1600 },
   '4-lava': { js: () => { const g = __claw.game; S.go(3, () => { g.setMode('levels'); g.setLevel(6); }); S.put([['stone-slab', 0, 0.41], ['stone-cube', -0.8, 1.32], ['stone-cube', 0.8, 1.32], ['metal-girder', 0, 2.0], ['stone-cube', -0.8, 2.7], ['stone-cube', 0.8, 2.7], ['wood-beam', 0, 3.4], ['wood-cube', 0, 4.1], ['wood-beam', 0, 4.8]]); S.run(60 * 70); S.fly([[0, -0.4, 7.6], [1, 3.6, 6.6], [2, -4.2, 5.6]]); S.hold(0, 'wood-cube'); S.hold(1, 'stone-cube'); S.run(30); S.ready(); }, wait: 1600 },
   '5-night': { js: () => { const g = __claw.game; S.go(4, () => { g.setMode('levels'); g.setLevel(18); }); S.put([['stone-slab', 0, 0.41], ['glow-cube', -0.8, 1.35], ['glow-cube', 0.8, 1.35], ['metal-girder', 0, 2.1], ['glow-cube', 0, 2.8], ['wood-beam', 0, 3.6], ['glow-cube', -0.7, 4.4], ['glow-cube', 0.7, 4.4]]); S.run(60); S.fly([[0, -0.7, 7.4], [1, 2.6, 5.6], [2, -3.4, 4.6], [3, 5.6, 6.6]]); S.hold(0, 'glow-cube'); S.hold(1, 'wood-beam'); S.run(30); S.ready(); }, wait: 5000 },
   '6-vs': { js: () => { const g = __claw.game; S.go(4, () => { g.setMode('vs'); }); const sec = g.sim.layout.vs.sections; const T = [[['crate', -0.7, 0.7], ['crate', 0.7, 0.7], ['wood-beam', 0, 1.6], ['stone-cube', 0, 2.3], ['wood-beam', 0, 3.0], ['candy-cube', -0.6, 3.7], ['candy-cube', 0.6, 3.7], ['wood-cube', 0, 4.7]], [['stone-cube', -0.8, 0.5], ['stone-cube', 0.8, 0.5], ['metal-girder', 0, 1.2], ['crate', 0, 2.1], ['foam-plank', 0, 3.0], ['wood-cube', -0.5, 3.6], ['rubber-cube', 0.6, 3.6]]]; sec.forEach((s, t) => S.put(T[t].map(([p, x, y]) => [p, s.padX + x, y]))); S.run(90); g.timeLeft = 0.2; for (let i = 0; i < 60 * 40 && !(g.cannon && g.cannon.stage === 'aim'); i++) g.step(1 / 60); const c = g.cannon; S.run(20); const f = g.cannonView().gun.face; c.gy = g.sim.padTop + 3.2; c.a = Math.atan2(0.42, f); c.p = 0.72; S.run(2); S.ready(); window.__fire = () => g.fire(g.shooterId()); }, wait: 1800, then: () => { window.__fire(); }, wait2: 330 },
   '7-levels': { js: () => { const g = __claw.game; g.addPlayer('p0', 'Ana'); g.addPlayer('p1', 'Bo'); g.addPlayer('p2', 'Cy'); g.progress.unlocked = 14; for (let i = 1; i < 14; i++) g.progress.levels[i] = { done: true, best: 60 + i * 7 }; g.setMode('levels'); g.setLevel(13); S.ready(); }, wait: 4500 },
+  '8-scene': { js: () => { const g = __claw.game; for (let i = 0; i < 3; i++) g.addPlayer('p' + i, S.names[i]); g.progress.unlocked = 21; g.setMode('levels'); g.setLevel(6); g.startRound(); }, ready: () => __claw.scenes.holding && __claw.scenes.scene.n === __claw.scenes.scene.line.length, wait: 50 },
 };
 
 (async () => {
@@ -74,7 +76,7 @@ const SHOTS = {
     const d = SHOTS[name], p = await open(1920, 1080);
     await p.addStyleTag({ content: '#sound-hint, .staged #banner, .staged #feed, .staged #level-card { display: none !important; }' });
     await p.evaluate(`(() => { const TOWER = ${JSON.stringify(TOWER)}; (${d.js})(); })()`);
-    if (d.landed) await landed(p);
+    if (d.ready) await p.waitForFunction(d.ready, null, { timeout: 90000, polling: 50 });
     await sleep(d.wait);
     if (d.then) { await p.evaluate(`(${d.then})()`); await sleep(d.wait2); }
     await p.screenshot({ path: path.join(out, `screenshot-${name}.png`) });
@@ -95,6 +97,8 @@ const SHOTS = {
     await tv.waitForFunction(() => __claw.game.players.size === 1);
     await tv.bringToFront();
     await tv.evaluate(() => { __claw.game.setMode('free'); __claw.game.startRound(); });
+    await tv.waitForFunction(() => __claw.scenes.holding);
+    await tv.evaluate(() => __claw.scenes.skip());
     await tv.waitForFunction(() => __claw.game.phase === 'play', null, { timeout: 20000 });
     await sleep(1500);
     await ph.bringToFront();
@@ -124,6 +128,8 @@ const SHOTS = {
     await p.evaluate(() => { const d = document.createElement('div'); d.id = 'cover'; d.appendChild(document.querySelector('#title .logo-art').cloneNode(true)); document.body.appendChild(d);
       const R = __claw.renderer; Object.defineProperty(R, 'inset', { get: () => 0.4, set() {} }); R.insetNow = 0.4; });
     await landed(p);
+    await p.evaluate(() => { __claw.scenes.end(); __claw.renderer.founder.ride(0.9); }); // (waving)
+    await sleep(700);
     await p.screenshot({ path: path.join(out, scale === 1 ? 'cover-630x500.png' : 'cover-1260x1000.png') });
     await p.context().close();
     console.log(`store/cover (×${scale})`);

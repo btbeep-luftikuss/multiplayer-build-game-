@@ -8,6 +8,7 @@ import { Hud } from './hud.js';
 import { Screens } from './screens.js';
 import { Sound } from './audio.js';
 import { Gallery } from './gallery.js';
+import { Cutscenes } from './cutscene.js';
 import css from '../styles/tv.css';
 
 const KEYS = 'keyboard'; // the player on this computer's own keyboard
@@ -73,6 +74,10 @@ const screens = new Screens(ui, {
 });
 const paused = () => screens.paused(game);
 
+// the founder's cut scenes: a word before a round, and one after it
+const scenes = new Cutscenes(ui, renderer, hud, sound);
+addEventListener('pointerdown', (ev) => { if (!ev.target.closest?.('button')) scenes.skip(); });
+
 function menu(act, btn) {
   if (act === 'restart') game.startRound();
   else if (act === 'lobby') game.toLobby();
@@ -109,6 +114,7 @@ function showOptions() {
 }
 document.addEventListener('fullscreenchange', showOptions);
 showTitle(true);
+scenes.hello();
 
 function startOrRestart() {
   if (game.phase === 'lobby' || game.phase === 'result') game.startRound();
@@ -184,6 +190,7 @@ function onPhone(cid, m) {
   const leader = game.isLeader(cid);
   // paused: the claws' buttons do nothing (letting go of the stick still counts, or the claw would drift off after)
   if (paused() && ['grab', 'drop', 'aim', 'rot', 'spawn'].includes(m.t)) return;
+  if (scenes.full && ['grab', 'drop', 'rot', 'spawn'].includes(m.t)) { scenes.skip(); return; }
   switch (m.t) {
     case 'resume': if (leader) screens.openMenu(false); break;
     case 'in': game.input(cid, Number(m.mx), Number(m.ry)); break;
@@ -284,7 +291,7 @@ setInterval(() => {
     const s = lastSent.get(p.id);
     if (s && s.inv !== p.invVersion) sendInventory(p);
     if (s && s.cfg !== cfgKey) sendSettings(p);
-    net.send(p.id, { ...game.statusFor(p.id), gl: gallery.isOpen ? 1 : 0, pz: paused() ? 1 : 0 }, true);
+    net.send(p.id, { ...game.statusFor(p.id), gl: gallery.isOpen ? 1 : 0, pz: paused() ? 1 : 0, cs: scenes.holding ? 1 : 0 }, true);
   }
 }, 100);
 
@@ -321,6 +328,7 @@ addEventListener('keydown', (ev) => {
     else if (k === 'enter' && !focused && !ev.repeat) screens.nav('arrowdown');
     return;
   }
+  if (scenes.full) { if (arrow || k === ' ') ev.preventDefault(); if (!ev.repeat) scenes.skip(); return; }
   // (without a keyboard player the arrows walk through the lobby's and the results' buttons too)
   if (!mine && arrow) {
     const top = game.phase === 'lobby' ? document.getElementById('lobby') : game.phase === 'result' ? document.getElementById(game.smashing ? 'smash-bar' : 'results') : null;
@@ -368,18 +376,19 @@ function frame(now) {
   keyboardInput();
   acc += dt;
   let steps = 0;
-  const still = paused();
+  const still = paused() || scenes.holding; // (the opening scene comes before the 3-2-1)
   if (still) acc = 0;
   while (acc >= STEP && steps < 5) { game.step(STEP); acc -= STEP; steps++; }
   if (steps === 5) acc = 0;
-  sound.setDucked(still);
+  sound.setDucked(paused());
   for (const e of game.drainEvents()) {
     renderer.onEvent(e, game);
     gallery.onEvent(e);
-    hud.onEvent(e, game, renderer);
-    sound.onEvent(e);
+    if (!scenes.onEvent(e, game)) { hud.onEvent(e, game, renderer); sound.onEvent(e); }
     relay(e);
   }
+  const late = scenes.update(paused() ? 0 : dt, game, screens.titleOpen);
+  if (late) { hud.onEvent(late, game, renderer); sound.onEvent(late); }
   // rope sounds: a whirr while reeling, a creak under strain
   let reel = 0, strain = 0;
   for (const c of game.sim.claws.values()) { reel += Math.abs(c.reeling); strain = Math.max(strain, c.tension()); }
@@ -388,6 +397,7 @@ function frame(now) {
   if (strain > 0.8 && creakT <= 0 && !still) { sound.creak(); creakT = 0.6 + Math.random(); }
   renderer.update(dt, game);
   hud.update(game, renderer, dt);
+  scenes.place();
   screens.update(game, gallery.count);
   gallery.update(dt);
   if (!gallery.isOpen) renderer.render(); // (the gallery covers the screen, and draws its own street)
@@ -395,4 +405,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // for automated tests and the curious
-window.__claw = { game, renderer, hud, screens, sound, net, gallery, PIECES };
+window.__claw = { game, renderer, hud, screens, sound, net, gallery, scenes, PIECES };

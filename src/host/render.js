@@ -8,7 +8,8 @@ import * as TX from './textures.js';
 import { Backdrop, groundSlab, tufts, moodFor } from './backdrop.js';
 import { Showpiece } from './showpiece.js';
 import { INK, outlineMaterial, hullOf, extrude, roundedRect } from './shapes.js';
-import { Airlift, Founder, makeTruck, easeOut } from './delivery.js';
+import { Airlift, makeTruck, easeOut } from './delivery.js';
+import { Founder } from './founder.js';
 
 const DEPTH = 1.0;           // how deep (towards the camera) every piece is
 const ROPE_SEGS = 10, ROPE_COLOR = '#b07a3a'; // a rope (power-up) is drawn in this many straight bits
@@ -52,8 +53,12 @@ export class Renderer {
     this.insetBNow = 0;
     this.title = false;      // the title screen is up: its own scene instead of the round's
     this.showpiece = null;
+    this.shot = null;        // a cut scene's camera: { dx, dy, h, cut }, from where the founder is
+    this.flight = null;      // and how long the helicopters still have to fly before the round's own arrival
     this.buildLights();
     this.backdrop = new Backdrop(this.scene, { ramp: this.ramp, lights: { hemi: this.hemi, sun: this.sunLight }, low: quality === 'low' });
+    this.founder = new Founder(this);
+    this.scene.add(this.founder.root);
     this.buildRopes();
     this.buildParticles();
     this.resize();
@@ -170,6 +175,8 @@ export class Renderer {
       }
       this.towerLamp = new THREE.PointLight('#b6ff8a', 0, 9, 1.2);
       w.add(this.towerLamp);
+      this.sceneLamp = new THREE.PointLight('#ffe9b8', 0, 16, 1.1); // (for the founder's cut scenes)
+      w.add(this.sceneLamp);
     }
     this.flash = 0;
     // Meteor Shower: a target where the next one will land, and a beam above it
@@ -206,9 +213,6 @@ export class Renderer {
     const half = sim.layout.barHalf + 1;
     this.airlift = new Airlift(this, { half, top: sim.topY, at: [-0.6 * half, 0.6 * half] });
     w.add(this.airlift.group);
-    // the company's founder, who can't help watching
-    this.founder = new Founder(this, sim);
-    w.add(this.founder.root);
     // the finish line: one dotted band and a glowing sheet across the build (in a group of its own, which
     // follows the line when it moves)
     const fy = sim.finishY;
@@ -1027,6 +1031,7 @@ export class Renderer {
     this.backdrop.setMood(this.title ? 'day' : moodFor(sim, game));
     this.backdrop.update(dt, this.time, this.camera.aspect);
     this.updateParticles(dt);
+    this.founder.update(dt, this.title ? this.showpiece.airlift : this.airlift);
     this.updateCamera(dt, game);
   }
 
@@ -1092,6 +1097,9 @@ export class Renderer {
       for (; i < this.lamps.length; i++) this.lamps[i].intensity = 0;
       this.towerLamp.intensity = sim.tower.count ? 8 : 0;
       this.towerLamp.position.set(sim.tower.x, sim.padTop + sim.tower.height + 0.8, 1.6);
+      const f = this.founder;
+      this.sceneLamp.intensity = f.act ? 13 : 0;
+      this.sceneLamp.position.set(f.p.x - 2, f.p.y + 3.4, f.p.z + 5);
     }
     if (sim.mods.dark) {
       this.flash = Math.max(0, this.flash - dt * 2.2);
@@ -1251,6 +1259,13 @@ export class Renderer {
     return { cx, cy, dist };
   }
 
+  // for a cut scene: close to the founder, who has a side of the picture (and what they say the other)
+  shotTarget({ dx, dy, h }) {
+    const f = this.founder, p = f.act === 'visit' ? f.goal : f.p;
+    const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), H = Math.max(h, h * 1.3 / this.camera.aspect);
+    return { cx: p.x + dx, cy: Math.max(H / 2 + LAYOUT.frameBottom, p.y + dy), dist: H / 2 / tan + p.z };
+  }
+
   // and for the title screen: the whole showpiece tower, drifting a little
   titleTarget() {
     const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), aspect = this.camera.aspect * (1 - this.insetNow);
@@ -1262,7 +1277,7 @@ export class Renderer {
   // whenever someone joins, their truck comes)
   updateArrivals(dt, game, playerBySlot) {
     const sim = this.sim, start = game.phase === 'countdown';
-    this.airlift.place(start ? game.phaseT / 2.5 : 1);
+    if (this.flight !== null && start) this.airlift.fly(this.flight); else this.airlift.place(start ? game.phaseT / 2.5 : 1);
     this.airlift.update(dt, this.time);
     for (const [slot, a] of this.arrivals) if (playerBySlot.get(slot)?.id !== a.id) this.arrivals.delete(slot);
     for (const [slot, v] of this.platformViews) {
@@ -1285,15 +1300,15 @@ export class Renderer {
         if (gone > 0.02 && !this.title && Math.random() < dt * 14) this.puff(v.front.userData.exhaust + p.x + v.dx, p.y + 2.75, { n: 1, color: '#d9d5dd', size: 0.22, speed: 0.5, life: 0.7, up: 1 });
       }
     }
-    this.founder.update(dt, game, this.title);
   }
 
   updateCamera(dt, game) {
     this.insetNow = lerp(this.insetNow, this.inset, 1 - Math.exp(-dt * 4));
     this.insetBNow = lerp(this.insetBNow, this.insetB, 1 - Math.exp(-dt * 4));
-    const target = this.title ? this.titleTarget() : this.playTarget(game);
-    if (!this.cam) this.cam = { ...target };
-    const k = 1 - Math.exp(-dt * 2.2);
+    const shot = !this.title && this.shot;
+    const target = this.title ? this.titleTarget() : shot ? this.shotTarget(shot) : this.playTarget(game);
+    if (!this.cam || shot?.cut) this.cam = { ...target };
+    const k = 1 - Math.exp(-dt * (shot ? 3.4 : 2.2));
     this.cam.cx = lerp(this.cam.cx, target.cx, k);
     this.cam.cy = lerp(this.cam.cy, target.cy, k);
     this.cam.dist = lerp(this.cam.dist, target.dist, k);

@@ -9,7 +9,7 @@ Everything to paste into a game platform's page, written for itch.io. The pictur
 3. On itch.io: **Upload new project**. Kind of project: **HTML**.
 4. Upload the zip and tick **This file will be played in the browser**.
 5. Embed options: **1280 × 720**, with the **fullscreen button** on. Leave "Automatically start on page load" off: the click that starts the game also lets it play sound. Leave "Mobile friendly" off: phones join with the QR code.
-6. Cover: `cover-1260x1000.png` (or `cover-630x500.png` if it wants the exact size). Screenshots: `screenshot-1` to `screenshot-7`, in that order.
+6. Cover: `cover-1260x1000.png` (or `cover-630x500.png` if it wants the exact size). Screenshots: `screenshot-1` to `screenshot-8`, in that order.
 7. Paste the text below. Answer the **generative AI** question truthfully: the code was written with Claude, and the scenery pictures were rendered with AssetForge scripts.
 8. Save as a **draft**, open it, and join with a real phone on mobile data (not only on your Wi-Fi). Then make it public.
 
@@ -38,6 +38,7 @@ Put the game on a TV or a laptop and scan the code with your phones. There's no 
 - **VS**: two or three teams build side by side from one pile of random pieces. Then come the cannons.
 - **Real physics**: every block has weight, grip and balance. Two claws can lift a heavy one together.
 - **Power-ups**: sticky goo, magnets, balloons, rope and the Super Claw.
+- **Short cut scenes**: the boss of Claw Inc. briefs you on each new job, and flies in to see how it went. Any button skips them.
 - **Record builds**: your fastest tower for every level, kept just as it stood.
 
 No phone at hand? One player can use the keyboard, so you can also play alone.

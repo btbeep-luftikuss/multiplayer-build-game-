@@ -120,8 +120,15 @@ const serve = (dir, port, extra) => new Promise((done) => {
     ok(await frame.isVisible('#menu'), 'Esc opens the menu');
     await phone.click('.leader-bar .start');
     ok(await frame.waitForFunction(() => window.__claw.game.phase === 'countdown' && !window.__claw.screens.menuOpen, null, { timeout: 8000 }).then(() => true, () => false), 'and a round started from a phone closes it');
+    // the first round of a mode opens with the founder's briefing; its clock waits, and a key skips it
+    await frame.waitForFunction(() => window.__claw.scenes.holding && window.__claw.scenes.scene.n > 8, null, { timeout: 15000 });
+    ok(await frame.evaluate(() => window.__claw.renderer.founder.root.visible && window.__claw.game.phaseT < 0.2), 'the founder has a word first, and the clock waits');
+    await page.screenshot({ path: path.join(out, 'embed-scene.png'), clip: { x: 0, y: 0, width: 960, height: 540 } });
+    await page.keyboard.press('Space');
+    ok(await frame.waitForFunction(() => !window.__claw.scenes.scene && window.__claw.game.phase === 'countdown' && window.__claw.game.phaseT > 0.1 && document.querySelector('#banner.count').textContent > 0, null, { timeout: 2500 }).then(() => true, () => false), 'Space skips it, and the 3-2-1 starts');
     await frame.evaluate(() => window.__claw.game.toLobby());
     await sleep(400);
+    ok(await frame.evaluate(() => !window.__claw.renderer.founder.root.visible), 'nobody\'s left on the bar in the lobby');
 
     // the leader's phone: its settings, in the way when a round starts on the TV, close by themselves
     await phone.click('.leader-bar .settings');
@@ -132,17 +139,18 @@ const serve = (dir, port, extra) => new Promise((done) => {
       const { game: g, renderer: r } = window.__claw, seen = window.__seen = { bar: 0, truck: 0 };
       const watch = () => {
         if (g.phase === 'countdown') { seen.bar = Math.max(seen.bar, r.airlift.y); for (const v of r.platformViews.values()) seen.truck = Math.max(seen.truck, Math.abs(v.dx)); }
-        if (g.phase === 'play' && g.elapsed > 0.2) { seen.after = [r.airlift.y, ...[...r.platformViews.values()].map((v) => v.dx)].map(Math.abs); seen.founder = r.founder.root.visible; return; }
+        if (g.phase === 'play' && g.elapsed > 0.2) { seen.after = [r.airlift.y, ...[...r.platformViews.values()].map((v) => v.dx)].map(Math.abs); return; }
         requestAnimationFrame(watch);
       };
       watch();
     });
     await page.keyboard.press('Enter');
+    ok(await frame.waitForFunction(() => window.__claw.scenes.scene?.kind === 'again' && window.__claw.renderer.founder.root.visible, null, { timeout: 5000 }).then(() => true, () => false), 'the next round of it gets only a short word, during the 3-2-1');
     await frame.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 20000 });
     ok(true, 'Enter starts the round');
     const seen = await frame.waitForFunction(() => window.__seen.after && window.__seen, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => ({}));
     ok(seen.bar > 3 && seen.truck > 3 && seen.after?.length === 3 && seen.after.every((d) => d < 1e-6), `the helicopters bring the bar and the trucks drive in, and all are in place at GO (${JSON.stringify(seen)})`);
-    ok(seen.founder, 'the founder is there to watch');
+    ok(await frame.waitForFunction(() => !window.__claw.renderer.founder.root.visible, null, { timeout: 15000 }).then(() => true, () => false), 'the founder flies off when the building starts');
     ok(await phone.waitForFunction(() => !document.querySelector('#overlay').classList.contains('show'), null, { timeout: 5000 }).then(() => true, () => false), 'and they\'re out of the way when the round starts');
     const before = await frame.evaluate(() => window.__claw.game.sim.pieces.size ?? window.__claw.game.sim.pieces.length);
     await page.keyboard.press('1');

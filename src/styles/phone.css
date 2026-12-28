@@ -210,6 +210,7 @@ body.has-keys .keys-hint { display: block; }
 #count.show { display: flex; animation: boing 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
 #count.go { color: #5dff8a; font-size: 30vmin; }
 #count.hold { flex-direction: column; color: #5dff8a; background: rgba(30, 21, 51, 0.6); }
+#count.tv { background: rgba(30, 21, 51, 0.72); }
 #count small { font-size: 9vmin; -webkit-text-stroke: 2px #000; color: #fff; }
 @keyframes boing { from { transform: scale(0.3); } to { transform: scale(1); } }
 

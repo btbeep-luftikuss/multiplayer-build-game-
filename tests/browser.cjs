@@ -49,8 +49,17 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await ana.screenshot({ path: path.join(out, 'phone-lobby.png') });
 
   await ana.click('.leader-bar .start');
+  // the opening scene: the founder says what the job is, the round waits, and a phone can skip it
+  await tv.waitForFunction(() => window.__claw.scenes.holding && window.__claw.scenes.scene.n > 5, null, { timeout: 15000 });
+  ok(await tv.evaluate(() => { const { game: g, renderer: r } = window.__claw; return g.phase === 'countdown' && g.phaseT < 0.2 && r.founder.root.visible && document.querySelector('#scene .speech').classList.contains('show'); }), 'a round opens with the founder\'s briefing, and its clock waits');
+  ok(await ana.waitForFunction(() => /Look at the TV/.test(document.querySelector('#count').textContent), null, { timeout: 4000 }).then(() => true, () => false), 'the phones say to look at the TV');
+  await tv.screenshot({ path: path.join(out, 'tv-scene.png') });
+  await ana.screenshot({ path: path.join(out, 'phone-scene.png') });
+  { const b = await ana.locator('.buttons .grab').boundingBox(); await ana.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await ana.mouse.down(); await sleep(60); await ana.mouse.up(); }
+  ok(await tv.waitForFunction(() => !window.__claw.scenes.holding && window.__claw.game.phaseT > 0.1, null, { timeout: 2500 }).then(() => true, () => false), 'a button on a phone skips it, and the countdown starts');
   await tv.waitForFunction(() => window.__claw.game.phase === 'play', null, { timeout: 20000 });
   ok(true, 'the leader starts the round from their phone');
+  ok(await tv.waitForFunction(() => !window.__claw.renderer.founder.root.visible, null, { timeout: 15000 }).then(() => true, () => false), 'and the founder is off when the building starts');
 
   const drag = async (p, sel, dx, dy, ms) => {
     const b = await p.locator(sel).boundingBox();
@@ -85,6 +94,8 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
 
   await tv.evaluate(() => { window.__claw.game.timeLeft = 1; });
   await tv.waitForFunction(() => window.__claw.game.phase === 'result', null, { timeout: 20000 });
+  ok(await tv.waitForFunction(() => window.__claw.scenes.scene?.kind === 'end' && window.__claw.renderer.founder.root.visible, null, { timeout: 5000 }).then(() => true, () => false) && !(await tv.isVisible('#results')), 'the founder flies in to see how it went');
+  await tv.waitForSelector('#results', { state: 'visible', timeout: 30000 });
   ok(true, 'the round ends with results');
   await sleep(2500);
   await tv.screenshot({ path: path.join(out, 'tv-result.png') });
@@ -128,7 +139,7 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await sleep(2400);
   const saved = await tv.evaluate(() => (JSON.parse(localStorage.getItem('claw-records') || '{}')['1'] || {}).pieces?.length || 0);
   ok(won && saved === 9, `a won level's tower is kept on the TV (${saved} pieces)`);
-  ok(await tv.isVisible('#results .saved'), 'and the results say so');
+  ok(await tv.waitForSelector('#results .saved', { state: 'visible', timeout: 30000 }).then(() => true, () => false), 'and the results say so (after the founder\'s visit)');
   await tv.evaluate(() => window.__claw.game.toLobby());
   await ana.waitForSelector('.leader-bar .settings');
   await ana.click('.leader-bar .settings');

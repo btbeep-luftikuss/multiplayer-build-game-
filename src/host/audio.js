@@ -183,9 +183,19 @@ export class Sound {
 
   count(n) { this.tone({ type: 'square', f: n === 1 ? 880 : 660, dur: 0.14, vol: 0.14, lp: 3000 }); }
 
-  // a customer calls, the helicopters come, and the trucks back up
+  // an order: the phone rings
+  ring() { for (const w of [0, 0.42]) for (let i = 0; i < 7; i++) this.tone({ f: i % 2 ? 1180 : 1480, dur: 0.05, vol: 0.07, when: w + i * 0.045 }); }
+
+  // the founder's voice: no words, just a syllable at a time, high when pleased and low when not
+  voice(k, mood, loud) {
+    const base = mood === 'sad' ? 150 : mood === 'happy' ? 285 : mood === 'fret' ? 265 : 215;
+    const f = base * (0.86 + ((k * 7) % 11) * 0.032) * (loud ? 1.22 : 1);
+    this.tone({ type: 'sawtooth', f, f2: f * (k % 2 ? 1.16 : 0.86), dur: 0.1, vol: loud ? 0.15 : 0.11, attack: 0.012, lp: 900 + (k % 5) * 260 });
+    this.tone({ type: 'triangle', f: f * 2.02, dur: 0.07, vol: 0.05, attack: 0.012 });
+  }
+
+  // the helicopters come, and the trucks back up
   delivery() {
-    for (let i = 0; i < 8; i++) this.tone({ f: i % 2 ? 1180 : 1480, dur: 0.05, vol: 0.07, when: 0.12 + i * 0.05 });
     for (let i = 0; i < 26; i++) this.noise({ dur: 0.07, vol: 0.05 + 0.13 * Math.sin(Math.min(1, i / 16) * Math.PI / 2), type: 'lowpass', freq: 260, when: 0.2 + i * 0.095 });
     for (let i = 0; i < 4; i++) this.tone({ type: 'square', f: 1050, dur: 0.2, vol: 0.035, lp: 2400, when: 0.75 + i * 0.42 });
   }
