@@ -43,8 +43,8 @@ const helpers = () => {
 const TOWER = [['stone-slab', 0, 0.41], ['crate', -0.78, 1.53], ['crate', 0.78, 1.53], ['metal-girder', 0, 2.44], ['clay-arch', 0, 3.31], ['rubber-ball', 0, 3.03], ['wood-beam', 0, 4.22], ['candy-cube', -1.25, 4.99], ['glass-cube', 0, 4.99], ['foam-cube', 1.25, 4.99], ['foam-plank', 0, 5.65], ['wood-cube', -0.86, 6.32], ['rubber-cube', 0.86, 6.31]];
 
 const SHOTS = {
-  // (while the founder tells the story)
-  '1-title': { js: () => {}, ready: () => { const s = __claw.scenes.scene; return s?.i === 1 && s.n === s.line.length; }, wait: 50 },
+  // (while the founder says the motto)
+  '1-title': { js: () => {}, ready: () => { const s = __claw.scenes.scene; return s?.kind === 'hello' && s.n === s.line.length; }, wait: 50 },
   '2-together': { js: () => { S.go(4, () => { __claw.game.setMode('free'); }); S.put(TOWER); S.run(60); S.fly([[0, -1.3, 9.4], [1, 3.4, 7.2], [2, -4.6, 6.2], [3, 5.6, 3.4]]); S.hold(0, 'stone-brick'); S.hold(1, 'candy-beam'); S.hold(2, 'foam-star'); S.run(30); S.ready(); }, wait: 1600 },
   '4-lava': { js: () => { const g = __claw.game; S.go(3, () => { g.setMode('levels'); g.setLevel(6); }); S.put([['stone-slab', 0, 0.41], ['stone-cube', -0.8, 1.32], ['stone-cube', 0.8, 1.32], ['metal-girder', 0, 2.0], ['stone-cube', -0.8, 2.7], ['stone-cube', 0.8, 2.7], ['wood-beam', 0, 3.4], ['wood-cube', 0, 4.1], ['wood-beam', 0, 4.8]]); S.run(60 * 70); S.fly([[0, -0.4, 7.6], [1, 3.6, 6.6], [2, -4.2, 5.6]]); S.hold(0, 'wood-cube'); S.hold(1, 'stone-cube'); S.run(30); S.ready(); }, wait: 1600 },
   '5-night': { js: () => { const g = __claw.game; S.go(4, () => { g.setMode('levels'); g.setLevel(18); }); S.put([['stone-slab', 0, 0.41], ['glow-cube', -0.8, 1.35], ['glow-cube', 0.8, 1.35], ['metal-girder', 0, 2.1], ['glow-cube', 0, 2.8], ['wood-beam', 0, 3.6], ['glow-cube', -0.7, 4.4], ['glow-cube', 0.7, 4.4]]); S.run(60); S.fly([[0, -0.7, 7.4], [1, 2.6, 5.6], [2, -3.4, 4.6], [3, 5.6, 6.6]]); S.hold(0, 'glow-cube'); S.hold(1, 'wood-beam'); S.run(30); S.ready(); }, wait: 5000 },

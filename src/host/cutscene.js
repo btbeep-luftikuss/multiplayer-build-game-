@@ -3,12 +3,8 @@
 // opening one (3-2-1 comes after it), and any button skips it.
 
 const LINES = {
-  // the story of the company, on the title screen (or before the first round, if nobody waited for it there)
-  story: [
-    ['Claw\u00a0Inc. delivers towers. Anywhere, no matter what.', 'ride'],
-    ['A customer calls, two helicopters fly in the bar with the claws, and trucks bring the pieces.', 'pitch'],
-    ['Your crew has to finish the tower before time runs out.', 'scheme'],
-  ],
+  // the company's motto, on the title screen (or before the first round, if nobody waited for it there)
+  story: [['You order it. We stack it. Claw\u00a0Inc. delivers towers anywhere, no matter what!', 'ride']],
   // the first time a level is played: what's been ordered this time
   levels: {
     1: ['Our very first order! Nice and easy. Stack it up!', 'pitch'],
@@ -57,7 +53,7 @@ export class Cutscenes {
     Object.assign(this, { ui, r: renderer, hud, sound });
     // { kind: 'hello' | 'open' | 'again' | 'end', lines, i: which one now, line, mood, t: seconds into it, n: letters said, event }
     this.scene = null;
-    this.told = false;    // the story, to the end
+    this.told = false;    // the motto, to the end
     this.met = new Set(); // the levels and modes whose opening they've seen
     this.due = null;      // the event that waited for the scene that's just over
     this.turn = Math.floor(Math.random() * 60);
