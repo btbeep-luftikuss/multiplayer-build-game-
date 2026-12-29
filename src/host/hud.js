@@ -3,7 +3,7 @@
 import { PIECES } from '../shared/pieces.js';
 import { SETTING_CHOICES, vsPlayable, teamInfo } from '../sim/game.js';
 import { LEVELS, REMIX, MOD_INFO } from '../shared/levels.js';
-import { levelArt, modIcon, lockIcon, logoArt, uiIcon, heliArt } from '../shared/art.js';
+import { levelArt, modIcon, lockIcon, logoArt, uiIcon, heliArt, tripArt } from '../shared/art.js';
 import { drawQR } from './qr.js';
 import { pieceIcon } from '../shared/icon.js';
 import { LAYOUT } from '../sim/sim.js';
@@ -142,10 +142,12 @@ export class Hud {
     const phase = game.phase;
     this.root.dataset.phase = phase;
     const inLobby = phase === 'lobby';
+    if (inLobby && !this.titled && !this.lobby.classList.contains('show')) this.lobbyAt = performance.now();
     this.lobby.classList.toggle('show', inLobby && !this.titled);
     this.seats.classList.toggle('show', inLobby);
     const resultsUp = phase === 'result' && game.phaseT > 1.2 && !this.scene; // (scene: a cut scene has the screen)
     this.results.classList.toggle('show', resultsUp && !game.smashing);
+    if (resultsUp && !game.smashing) this.fitResults(game.result);
     // smash time: the results shrink to a bar so the whole tower is in view
     const bar = $('#smash-bar', this.root);
     bar.classList.toggle('show', resultsUp && !!game.smashing);
@@ -474,11 +476,12 @@ export class Hud {
     this.heliAt = i;
     heli.style.setProperty('--c', c); heli.style.setProperty('--r', r); heli.style.setProperty('--rows', Math.ceil(count / COLS));
     const to = heli.getBoundingClientRect();
-    if (was === undefined || !from.width || !to.width || !heli.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (was === undefined || !from.width || !to.width || !heli.animate) return;
     const k = (parseFloat(getComputedStyle(heli).width) || to.width) / to.width, dx = (to.left - from.left) * k, dy = (to.top - from.top) * k; // (k: the lobby's zoom)
     const way = Math.hypot(dx, dy) / (to.width * k), duration = Math.round(Math.min(1150, 420 + 105 * way)), side = Math.abs(dx) > 2 ? Math.sign(dx) : 0;
-    this.flight = heli.animate([{ transform: `translate(${-dx}px, ${-dy}px)` }, { transform: 'translate(0px, 0px)' }], { duration, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
-    if (side) $('svg', heli).animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${side * Math.min(20, 9 + way * 2)}deg)`, offset: 0.3 }, { transform: `rotate(${-side * 5}deg)`, offset: 0.8 }, { transform: 'rotate(0deg)' }], { duration, easing: 'ease-in-out' });
+    const delay = Math.max(0, 600 - (performance.now() - (this.lobbyAt || 0))); // (the level select has just opened: let it settle first)
+    this.flight = heli.animate([{ transform: `translate(${-dx}px, ${-dy}px)` }, { transform: 'translate(0px, 0px)' }], { duration, delay, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'backwards' });
+    if (side && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('svg', heli).animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${side * Math.min(20, 9 + way * 2)}deg)`, offset: 0.3 }, { transform: `rotate(${-side * 5}deg)`, offset: 0.8 }, { transform: 'rotate(0deg)' }], { duration, delay, easing: 'ease-in-out' });
   }
 
   // on its way to the chosen level (or about to be: the lobby shows a new choice a moment after the game has it)
@@ -488,6 +491,16 @@ export class Hud {
   }
 
   spotOf(id) { return id === 'remix' ? LEVELS.length : LEVELS.findIndex((l) => l.id === id); }
+
+  // the results always fit on the screen, whoever played and whatever they won
+  fitResults(res) {
+    const R = this.results, key = `${innerWidth} ${innerHeight}`;
+    if (this.fitted?.res === res && this.fitted.key === key) return;
+    this.fitted = { res, key };
+    R.style.zoom = '';
+    const u = Math.min(1, innerHeight * 0.95 / R.offsetHeight);
+    if (u < 1) R.style.zoom = u.toFixed(3);
+  }
 
   showResult(res) {
     if (res.vs) { this.showVsResult(res); return; }
@@ -500,6 +513,7 @@ export class Hud {
       (res.success ? ` · in <b>${fmtTime(lvl.time)}</b>${res.newBest ? ' <span class="best">New best!</span>' : ''}` : '') +
       (res.success && this.gallery?.saved(res) ? '<div class="saved">📸 This tower is now in the record builds gallery</div>' : '') +
       (res.unlocked ? `<div class="unlock">🔓 ${res.unlocked === 'remix' ? 'Endless Remix' : 'Level ' + res.unlocked}${res.remixOpen ? ' and the Endless Remix' : ''} unlocked!</div>` : '') +
+      (res.success && res.next && res.next !== lvl.id ? tripArt(lvl.id, res.next) : '') +
       (res.allDone ? '<div class="unlock">🏆 Every level beaten! Try the Endless Remix next</div>' : '');
     const btns = $('.buttons', R);
     btns.innerHTML = '';

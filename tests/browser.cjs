@@ -171,9 +171,29 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   const saved = await tv.evaluate(() => (JSON.parse(localStorage.getItem('claw-records') || '{}')['1'] || {}).pieces?.length || 0);
   ok(won && saved === 12, `a won level's tower is kept on the TV (${saved} pieces)`);
   ok(await tv.waitForSelector('#results .saved', { state: 'visible', timeout: 30000 }).then(() => true, () => false), 'and the results say so (after the founder\'s visit)');
-  await tv.evaluate(() => window.__claw.game.toLobby());
+  // the helicopter flies from one level to the next: on the results (TV and phone), then on the level select, where the
+  // next level is picked, and on the leader's phone when they tap another one
+  const trip = (p, q) => p.waitForFunction((q) => { const h = document.querySelector(q + ' .trip .heli'), n = document.querySelector(q + ' .trip .next'); if (!h || !h.getClientRects().length) return false; const a = h.getBoundingClientRect(), b = n.getBoundingClientRect(); return Math.abs(a.left + a.right - b.left - b.right) < b.width * 0.4; }, q, { timeout: 15000 }).then(() => true, () => false);
+  ok(await trip(tv, '#results') && await trip(ana, '#overlay'), 'after a won level the helicopter flies to the next one, on the TV and on the phone');
+  const watchHeli = (box, sel) => new Promise((done) => { // (where it's been, until it hovers over the picked level)
+    const t0 = performance.now(), seen = new Set();
+    const tick = () => {
+      const h = document.querySelector(box + ' .heli')?.getBoundingClientRect(), l = document.querySelector(box + ' ' + sel)?.getBoundingClientRect();
+      if (h?.width) seen.add(Math.round(h.left / 4) + ' ' + Math.round(h.top / 4));
+      const there = h && l && h.top < l.top && h.bottom > l.top && h.left < l.right && h.right > l.left;
+      if (performance.now() - t0 > 6000 || (there && performance.now() - t0 > 2500)) done({ there: !!there, spots: seen.size }); else requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  const onTv = tv.evaluate(`(() => { window.__claw.game.toLobby(); return (${watchHeli})('#lobby .level-map', '.lv.sel'); })()`);
+  const nextUp = await onTv, flown = await tv.evaluate(() => { const f = window.__claw.hud.flight, e = f?.effect; return e ? { ms: e.getTiming().duration, from: e.getKeyframes()[0].transform } : null; }); // (a test computer may draw too few frames to count on seeing it on its way)
+  ok(nextUp.there && flown?.ms > 400 && !/^translate\(-?0px/.test(flown.from) && await tv.evaluate(() => window.__claw.game.levelId) === 2, `the level select has the next level picked, and it flies there (${JSON.stringify(flown)})`);
   await ana.waitForSelector('.leader-bar .settings');
   await ana.click('.leader-bar .settings');
+  await ana.waitForSelector('#overlay .levels [data-level="2"].sel');
+  await sleep(1300);
+  const onPhone = await ana.evaluate(`(() => { document.querySelector('#overlay .levels [data-level="1"]').click(); return (${watchHeli})('#overlay .levels', '.lv.sel'); })()`);
+  ok(onPhone.there && onPhone.spots > 3 && await tv.evaluate(() => window.__claw.game.levelId) === 1, `on the leader's phone it flies to the level they tap (${onPhone.spots} spots on the way)`);
   await ana.click('#overlay [data-act=gallery]');
   await tv.waitForFunction(() => window.__claw.gallery.isOpen && window.__claw.gallery.city && document.querySelector('#gallery .view canvas'), null, { timeout: 15000 });
   await sleep(1500);

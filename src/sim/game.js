@@ -488,6 +488,9 @@ export class Game {
 
   // back to free play (to change settings, or wait for more players)
   toLobby() {
+    // (after a won level, the level select has the next one picked: the helicopter flies on to it)
+    const r = this.phase === 'result' && this.mode === 'levels' ? this.result : null, on = !!r?.success && !!r.next && r.level.id === this.levelId && r.next !== this.levelId;
+    if (on) { this.levelId = r.next; if (r.next === 'remix') this.remixDef = null; }
     this.roundCrew = 0;
     this.newSim();
     this.cannon = null;
@@ -497,6 +500,7 @@ export class Game {
     this.result = null;
     this.timeLeft = this.roundTime();
     this.setPhase('lobby');
+    if (on) this.emit({ type: 'settings' });
   }
 
   // after a round: put the results away so everyone can see (and knock down) the tower

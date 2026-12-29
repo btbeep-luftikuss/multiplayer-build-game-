@@ -4,7 +4,7 @@ import { joinRoom, cleanCode } from '../net/net.js';
 import { PIECES } from '../shared/pieces.js';
 import { pieceIcon } from '../shared/icon.js';
 import { REMIX_AFTER } from '../shared/levels.js';
-import { levelArt, heliArt, lockIcon, logoArt, sceneArt, uiIcon, howArt } from '../shared/art.js';
+import { levelArt, heliArt, tripArt, lockIcon, logoArt, sceneArt, uiIcon, howArt } from '../shared/art.js';
 import css from '../styles/phone.css';
 
 const params = new URLSearchParams(location.search);
@@ -161,7 +161,7 @@ function onMessage(raw) {
     case 'cfg': cfg = m.settings; lvInfo = m.lv || null; renderLeaderBar(); renderOverlay(); break;
     case 'toast': toast(m.text, m.big); break;
     case 'buzz': if (Array.isArray(m.p)) buzz(m.p.slice(0, 10)); break;
-    case 'res': result = m; renderOverlay(); break;
+    case 'res': result = m; resultAt = 0; renderOverlay(); break;
     default: break;
   }
 }
@@ -452,6 +452,8 @@ let askRestart = false; // the menu's Restart was tapped once: ask before ending
 let connDetail = '';   // how far the connection got: server, tv, hello
 let connSince = 0;
 let lvInfo = null;      // Levels mode: which levels there are, which are unlocked and done
+let resultAt = 0;        // when this result was first shown (its helicopter isn't sent off again each time it's drawn)
+let heliOn = null, heliTrip = null; // the level list's helicopter: the level it's at, and the flight it's on
 let resultHidden = false; // the results were put away to smash the tower
 
 function renderLeaderBar() {
@@ -487,6 +489,25 @@ const helpHtml = () => `<div class="help"><h3>How to play</h3><div class="how">$
   '<p><b>Cannons</b> (VS): when the time is up, everyone gets a shot at the other towers. ▲ ▼ move your cannon up and down its wall, the joystick sets the direction and the power (push further for more), then press FIRE. Knock out the piece that\'s holding a tower up!</p>' +
   '<p class="keys-hint"><b>On a computer</b>: arrow keys or WASD move the claw and the rope, Space grabs, X drops, Q/E turn, 1–9 take a piece.</p></div>';
 
+// the level list's helicopter flies from the level it was at to the one that's picked now. (The list is drawn again
+// whenever something changes, such as the TV's answer to a tap: a flight that has begun just carries on)
+function flyHeli(o) {
+  const heli = o.querySelector('.levels .heli');
+  if (!heli?.animate || !lvInfo) return;
+  const now = performance.now(), tile = (id) => o.querySelector(`.levels [data-level="${id}"]`), at = tile(lvInfo.level);
+  if (heliOn !== null && heliOn !== lvInfo.level && tile(heliOn)) {
+    // (from where it is, even if that's in mid-air)
+    let y = tile(heliOn).offsetTop;
+    if (heliTrip && now < heliTrip.t0 + heliTrip.ms) { const u = (now - heliTrip.t0) / heliTrip.ms; y += (heliTrip.y - y) * (1 - u * u * (3 - 2 * u)); }
+    heliTrip = { y, t0: now, ms: Math.min(1150, 420 + 105 * Math.abs(y - at.offsetTop) / 58) };
+  }
+  heliOn = lvInfo.level;
+  if (!heliTrip || now >= heliTrip.t0 + heliTrip.ms) { heliTrip = null; return; }
+  const dy = heliTrip.y - at.offsetTop, lean = 9 * Math.sign(dy) * -1;
+  const fly = heli.animate([{ transform: `translateY(${dy}px) rotate(0deg)` }, { transform: `translateY(${dy * 0.7}px) rotate(${lean}deg)`, offset: 0.35 }, { transform: 'translateY(0px) rotate(0deg)' }], { duration: heliTrip.ms, easing: 'ease-in-out' });
+  fly.currentTime = now - heliTrip.t0;
+}
+
 function renderOverlay() {
   const o = $('#overlay');
   let html = '';
@@ -514,14 +535,14 @@ function renderOverlay() {
     if (mode === 'levels' && lvInfo) {
       html += '<div class="levels">' + lvInfo.list.map((l) => {
         const locked = l.id > lvInfo.unlocked;
-        return `<button class="lv ${lvInfo.level === l.id ? 'sel' : ''} ${l.done ? 'done' : ''}" ${locked ? 'disabled' : ''} data-level="${l.id}">${lvInfo.level === l.id ? heliArt() : ''}${levelArt(l.id)}<b>${l.id}</b> ${locked ? lockIcon() : ''}${esc(l.name)}${l.done ? ` <span class="best">✓ ${l.best !== null ? fmtTime(l.best) : ''}</span>` : ''}</button>`;
-      }).join('') + `<button class="lv ${lvInfo.level === 'remix' ? 'sel' : ''}" ${lvInfo.remix ? '' : 'disabled'} data-level="remix">${lvInfo.level === 'remix' ? heliArt() : ''}${levelArt('remix')}${lvInfo.remix ? '' : lockIcon()}Endless Remix${lvInfo.remix ? ` <span class="best">${lvInfo.remixWins} won</span>` : ` <span class="best">beat Level ${REMIX_AFTER}</span>`}</button></div>`;
+        return `<button class="lv ${lvInfo.level === l.id ? 'sel' : ''} ${l.done ? 'done' : ''}" ${locked ? 'disabled' : ''} data-level="${l.id}">${lvInfo.level === l.id ? `<span class="heli">${heliArt()}</span>` : ''}${levelArt(l.id)}<b>${l.id}</b> ${locked ? lockIcon() : ''}${esc(l.name)}${l.done ? ` <span class="best">✓ ${l.best !== null ? fmtTime(l.best) : ''}</span>` : ''}</button>`;
+      }).join('') + `<button class="lv ${lvInfo.level === 'remix' ? 'sel' : ''}" ${lvInfo.remix ? '' : 'disabled'} data-level="remix">${lvInfo.level === 'remix' ? `<span class="heli">${heliArt()}</span>` : ''}${levelArt('remix')}${lvInfo.remix ? '' : lockIcon()}Endless Remix${lvInfo.remix ? ` <span class="best">${lvInfo.remixWins} won</span>` : ` <span class="best">beat Level ${REMIX_AFTER}</span>`}</button></div>`;
       html += `<button data-act="gallery">${uiIcon('trophy')} Show the record builds on the TV</button>` + '<button class="big" data-act="close">Done</button>';
     } else html += '<h2>Settings</h2>' + Object.entries(SETTINGS).filter(([, s]) => s.modes.includes(mode === 'vs' ? 'vs' : 'free')).map(([k, s]) => `<div class="setting"><div class="t">${s.title}</div><div class="opts">${s.opts.map((v) => `<button class="${cfg[k] === v ? 'sel' : ''}" data-set="${k}" data-val='${JSON.stringify(v)}'>${s.show(v)}</button>`).join('')}</div></div>`).join('') + '<button class="big" data-act="close">Done</button>';
   } else if (st?.ph === 'result' && result && result.lv && !resultHidden) {
     const L = result.lv;
     html = `<h2 class="${result.ok ? 'win' : 'lose'}">${result.ok ? 'LEVEL COMPLETE!' : 'LEVEL FAILED'}</h2>` +
-      `<div class="lvbig">${levelArt(L.id)}</div><p>${L.id === 'remix' ? esc(L.name) : `Level ${L.id}: ${esc(L.name)}`}</p>` +
+      (result.ok && L.next && L.next !== L.id ? tripArt(L.id, L.next, resultAt ? (performance.now() - resultAt) / 1000 : 0) : `<div class="lvbig">${levelArt(L.id)}</div>`) + `<p>${L.id === 'remix' ? esc(L.name) : `Level ${L.id}: ${esc(L.name)}`}</p>` +
       (result.ok ? `<p>in <b>${fmtTime(L.time)}</b>${L.best ? ' · <b>new best!</b>' : ''}</p>` : `<p>${result.h.toFixed(1)} m of ${result.f.toFixed(1)} m</p>`) +
       (L.unlocked ? `<p class="awards">🔓 ${L.unlocked === 'remix' ? 'Endless Remix' : 'Level ' + L.unlocked}${L.remixOpen ? ' and the Endless Remix' : ''} unlocked!</p>` : '') +
       (L.allDone ? `<p class="awards">${uiIcon('trophy')} Every level beaten!</p>` : '') +
@@ -553,6 +574,8 @@ function renderOverlay() {
   }
   o.innerHTML = html && `<div class="paper">${html}</div>`;
   o.classList.toggle('show', !!html);
+  if (!resultAt && o.querySelector('.trip')) resultAt = performance.now();
+  flyHeli(o);
   o.classList.toggle('dismissable', !!html && !st?.pz && !['connecting', 'reconnecting', 'noroom', 'offline', 'full'].includes(connState));
 }
 

@@ -326,3 +326,6 @@ export const howArt = (i) => HOW_ART[i]();
 
 // an SVG as an image address (to draw it on a canvas)
 export const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+
+// a won level: the helicopter flies from it to the next one (late: how long ago that began, in seconds)
+export const tripArt = (from, to, late = 0) => `<div class="trip" style="--late:${-late.toFixed(2)}s"><span class="stop">${levelArt(from)}<i>✓</i></span><span class="way"></span><span class="stop next">${levelArt(to)}</span><span class="heli">${heliArt(true)}</span></div>`;

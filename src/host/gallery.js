@@ -139,7 +139,8 @@ export class Gallery {
     this.panel.classList.add('show');
     this.refresh();
     // start at the level picked in the lobby
-    const i = this.city ? this.city.lots.findIndex((l) => l.id === String(this.game.levelId)) : 0;
+    let i = this.city ? this.city.lots.findIndex((l) => l.id === String(this.game.levelId)) : 0;
+    if (i > 0 && !this.city.lots[i].rec && this.city.lots[i - 1].rec) i--; // (just won: the next level is picked, but the new tower is what they've come to see)
     this.focusLot(Math.max(0, i), true);
   }
 

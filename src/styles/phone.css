@@ -181,14 +181,25 @@ body.has-keys .keys-hint { display: block; }
 .sheet .levels .lv .lvart { width: 42px; height: 42px; flex: none; }
 .sheet .levels .lv:disabled .lvart { filter: grayscale(1); }
 .sheet .levels .lv.done { background: #e4f8e9; }
-.sheet .levels .lv.sel { background: #ffc928; position: relative; }
-.sheet .levels .lv .heli-art { position: absolute; left: -3px; top: -15px; width: 54px; animation: hover 2.2s ease-in-out infinite; }
+.sheet .levels .lv.sel { background: #ffc928; position: relative; z-index: 1; }
+.sheet .levels .lv .heli { position: absolute; left: -3px; top: -15px; width: 54px; pointer-events: none; }
+.sheet .levels .lv .heli-art { display: block; width: 100%; animation: hover 2.2s ease-in-out infinite; }
 .heli-art { overflow: visible; }
 .heli-art .rotor { transform-origin: 54px 5px; animation: rotor 0.18s linear infinite alternate; }
 @keyframes hover { 50% { transform: translateY(-2px); } }
 @keyframes rotor { from { transform: scaleX(1); } to { transform: scaleX(0.28); } }
 .sheet .levels .lv:disabled { opacity: 0.45; }
 .sheet .levels .lv .best { margin-left: auto; font-size: 13px; color: #14713f; white-space: nowrap; }
+/* a won level: the helicopter flies on to the next one */
+.trip { --u: 9px; position: relative; display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 21); margin: calc(var(--u) * 2.6) auto calc(var(--u) * 0.6); }
+.trip .stop { position: relative; flex: none; width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); }
+.trip .stop .lvart { display: block; width: 100%; height: 100%; }
+.trip .stop i { position: absolute; right: calc(var(--u) * -0.7); bottom: calc(var(--u) * -0.5); width: calc(var(--u) * 2.1); height: calc(var(--u) * 2.1); border-radius: 50%; background: #1f9d55; color: #fff; font: 800 calc(var(--u) * 1.5)/calc(var(--u) * 2.1) var(--font); }
+.trip .way { flex: 1; margin: 0 calc(var(--u) * 1.3); border-top: calc(var(--u) * 0.45) dotted rgba(30, 21, 51, 0.4); }
+.trip .heli { position: absolute; left: calc(var(--u) * -1.1); top: calc(var(--u) * -3.5); width: calc(var(--u) * 7.6); animation: trip 1.5s cubic-bezier(0.45, 0, 0.2, 1) calc(1.1s + var(--late)) both; }
+.trip .stop.next { animation: trip-next 0.4s ease-out calc(2.5s + var(--late)) backwards; }
+@keyframes trip { from { transform: translate(0, 0) rotate(0deg); } 25% { transform: translate(calc(var(--u) * 2.2), calc(var(--u) * -0.8)) rotate(12deg); } 80% { transform: translate(calc(var(--u) * 14.6), calc(var(--u) * -0.5)) rotate(-4deg); } to { transform: translate(calc(var(--u) * 15.6), 0) rotate(0deg); } }
+@keyframes trip-next { from { transform: scale(0.8); filter: grayscale(1); opacity: 0.6; } 60% { transform: scale(1.12); } }
 .sheet .lvbig .lvart { width: 96px; height: 96px; }
 .lockic { width: 1.2em; height: 1.2em; flex: none; }
 .sheet .help { text-align: left; border-top: 3px dashed rgba(30, 21, 51, 0.25); padding-top: 10px; margin-top: 4px; display: flex; flex-direction: column; gap: 9px; }
