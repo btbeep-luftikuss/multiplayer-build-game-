@@ -145,6 +145,8 @@ export class Hud {
     if (inLobby && !this.titled && !this.lobby.classList.contains('show')) this.lobbyAt = performance.now();
     this.lobby.classList.toggle('show', inLobby && !this.titled);
     this.seats.classList.toggle('show', inLobby);
+    // (the level select's helicopter comes along with every round, so afterwards it sets off from the level just played)
+    if (!inLobby && game.mode === 'levels' && this.heliAt !== undefined) this.flyTo(this.spotOf(game.levelId), LEVELS.length + 1);
     const resultsUp = phase === 'result' && game.phaseT > 1.2 && !this.scene; // (scene: a cut scene has the screen)
     this.results.classList.toggle('show', resultsUp && !game.smashing);
     if (resultsUp && !game.smashing) this.fitResults(game.result);
@@ -498,7 +500,7 @@ export class Hud {
     if (this.fitted?.res === res && this.fitted.key === key) return;
     this.fitted = { res, key };
     R.style.zoom = '';
-    const u = Math.min(1, innerHeight * 0.95 / R.offsetHeight);
+    const u = Math.min(1, innerHeight * (innerHeight > innerWidth ? 0.86 : 0.95) / R.offsetHeight);
     if (u < 1) R.style.zoom = u.toFixed(3);
   }
 

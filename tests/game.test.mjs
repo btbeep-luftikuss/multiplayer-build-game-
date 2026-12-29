@@ -200,5 +200,16 @@ ok(!g.players.has('bb') && g.players.has('aa'), 'a player gone for 45 s loses th
 const back = g.addPlayer('aa', 'Ana');
 ok(back === a && back.slot === 0, 'rejoining with the same id keeps the slot');
 
+// from the results straight to another mode (or level): back to the lobby, in a world made for it
+{
+  const g = new Game({ progress: { unlocked: 9, levels: {} } });
+  g.addPlayer('a', 'A'); g.addPlayer('b', 'B');
+  const over = () => { g.startRound(); for (let i = 0; i < 200; i++) g.step(); g.finishRound(true); };
+  over(); g.setMode('vs');
+  ok(g.phase === 'lobby' && !g.result && !!g.sim.vs && g.statusFor('a').tms.length === 2, 'from the results to VS: its lobby, with two teams');
+  g.setLevel(5); over();
+  ok(g.setLevel(5) && g.phase === 'lobby' && g.levelId === 5, 'from the results to a level: that one');
+}
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nall game checks passed');
 process.exit(failures ? 1 : 0);

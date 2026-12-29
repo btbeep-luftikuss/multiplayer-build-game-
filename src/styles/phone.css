@@ -231,6 +231,18 @@ body.has-keys .keys-hint { display: block; }
 @keyframes boing { from { transform: scale(0.3); } to { transform: scale(1); } }
 
 /* on a computer screen: keep the controller a comfortable width, in the middle */
+/* a short phone held upright (its browser's bars take some of the screen too): everything has to fit, also with the leader's buttons */
+@media (orientation: portrait) and (max-height: 660px) {
+  #pad .leader-bar button { font-size: 17px; padding: 3px 8px; }
+  #pad .leader-bar .settings { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  #pad .leader-bar .lvname, #pad .leader-bar .wait { font-size: 13px; padding: 1px 8px; }
+  #pad .inventory { height: 98px; }
+  #pad .sticks, #pad .stick.both { min-height: 96px; }
+  #pad .buttons { grid-template-rows: 46px 84px; gap: 7px; }
+  #pad .buttons button { font-size: 24px; }
+  #pad .buttons .grab { font-size: 38px; }
+  body.cannon #pad .buttons { grid-template-rows: 84px; }
+}
 @media (min-width: 760px) and (min-height: 600px) {
   #pad.show { left: 50%; right: auto; width: 560px; transform: translateX(-50%); }
   body.touch-big #pad.show { width: min(760px, 96vw); }

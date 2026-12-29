@@ -236,8 +236,7 @@ function sendSettings(p) {
   if (s) s.cfg = key;
 }
 
-function resultFor(p) {
-  const r = game.result;
+function resultFor(p, r = game.result) {
   const me = r.players.find((x) => x.slot === p.slot);
   const lv = r.level ? { id: r.level.id, name: r.level.name, time: r.level.time, best: !!r.newBest, unlocked: r.unlocked || null, next: r.next || null, remixOpen: !!r.remixOpen, allDone: !!r.allDone } : null;
   // VS: every team's tower, who won, and which team this player was on
@@ -280,7 +279,7 @@ function relay(e) {
     for (const p of game.players.values()) {
       if (!p.connected) continue;
       const won = e.result.vs ? e.result.winner >= 0 && game.teamOf(p) === e.result.winner : e.result.success;
-      net.send(p.id, resultFor(p));
+      net.send(p.id, resultFor(p, e.result)); // (the event's: someone may have started the next round already)
       net.send(p.id, { t: 'buzz', p: won ? [50, 50, 50, 50, 250] : [500] });
     }
   }

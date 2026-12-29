@@ -192,8 +192,26 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
   await ana.click('.leader-bar .settings');
   await ana.waitForSelector('#overlay .levels [data-level="2"].sel');
   await sleep(1300);
+  // a name being typed isn't lost when the TV sends something, and a new name survives a lost connection
+  await bo.click('#pad .menu-btn');
+  await bo.fill('#overlay .rename input', 'Bobby');
+  await tv.evaluate(() => { const g = window.__claw.game; g.setSetting('powerups', !g.settings.powerups); g.setSetting('powerups', !g.settings.powerups); g.setSetting('difficulty', 'easy'); });
+  await sleep(600);
+  ok(await bo.inputValue('#overlay .rename input') === 'Bobby', 'typing a new name goes on while the leader changes the settings');
+  await bo.click('#overlay [data-act=rename]');
+  await tv.waitForFunction(() => [...window.__claw.game.players.values()].some((p) => p.name === 'Bobby'), null, { timeout: 5000 });
+  await tv.evaluate(() => { const c = window.__claw, send = c.net.send, bo = [...c.game.players.values()].find((p) => p.name === 'Bobby').id; c.game.setSetting('difficulty', 'normal'); c.net.send = (id, ...a) => { if (id !== bo) send(id, ...a); }; setTimeout(() => { c.net.send = send; }, 5500); });
+  await bo.waitForFunction(() => window.__pad.state.connState !== 'open', null, { timeout: 9000 });
+  await bo.waitForFunction(() => window.__pad.state.connState === 'open', null, { timeout: 9000 });
+  await sleep(300);
+  ok(await tv.evaluate(() => [...window.__claw.game.players.values()].map((p) => p.name).join()) === 'Ana,Bobby', 'and the new name is still there after a lost connection');
   const onPhone = await ana.evaluate(`(() => { document.querySelector('#overlay .levels [data-level="1"]').click(); return (${watchHeli})('#overlay .levels', '.lv.sel'); })()`);
   ok(onPhone.there && onPhone.spots > 3 && await tv.evaluate(() => window.__claw.game.levelId) === 1, `on the leader's phone it flies to the level they tap (${onPhone.spots} spots on the way)`);
+  // someone presses a button at the very moment a round ends: nothing breaks
+  const errorsBefore = errors.length;
+  await tv.evaluate(() => { const g = window.__claw.game; g.startRound(); for (let i = 0; i < 200; i++) g.step(); g.finishRound(false); g.toLobby(); });
+  await sleep(800);
+  ok(errors.length === errorsBefore && await tv.evaluate(() => window.__claw.game.phase) === 'lobby', 'leaving at the very moment a round ends breaks nothing');
   await ana.click('#overlay [data-act=gallery]');
   await tv.waitForFunction(() => window.__claw.gallery.isOpen && window.__claw.gallery.city && document.querySelector('#gallery .view canvas'), null, { timeout: 15000 });
   await sleep(1500);
@@ -359,6 +377,27 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
     ok(!bad.length, `the home screen fits a ${w}x${h} screen, the boss in its corner${bad.length ? ': ' + bad.join(' | ') : ''}`);
     await c.close();
   }
+
+  // rounds don't pile up in the graphics card's memory (left over pieces, trucks, claws and signs)
+  const memory = await tv.evaluate(async () => {
+    const { game: g, renderer: r } = window.__claw, nap = (ms) => new Promise((q) => setTimeout(q, ms)), mem = [];
+    for (let k = 0; k < 4; k++) {
+      g.toLobby(); g.setLevel(1); await nap(250); g.startRound(); for (let i = 0; i < 200; i++) g.step();
+      for (let j = 0; j < 6; j++) g.sim.createPiece(['wood-post', 'stone-cube', 'sp-balloon'][j % 3], 0, j * 1.5 - 4, g.sim.padTop + 2, 0);
+      await nap(450); g.finishRound(false); await nap(250);
+      mem.push([r.renderer.info.memory.geometries, r.renderer.info.memory.textures]);
+    }
+    return mem;
+  });
+  ok(memory[3][0] - memory[1][0] < 20 && memory[3][1] - memory[1][1] < 4, `round after round, the graphics memory stays the same (${memory.map((m) => m.join('/')).join(', ')})`);
+  // the leader's controls all fit on a short phone
+  await tv.evaluate(() => window.__claw.game.toLobby());
+  await ana.setViewportSize({ width: 320, height: 568 });
+  await ana.waitForSelector('.leader-bar .start');
+  await sleep(400);
+  const low = await ana.evaluate(() => Math.round(document.querySelector('#pad .grab').getBoundingClientRect().bottom - innerHeight));
+  ok(low <= 0, `the leader's controls fit on a short phone (${-low} px to spare)`);
+  await ana.setViewportSize({ width: 390, height: 780 });
 
   // the developer's menu: only with ?dev, and nothing done there is kept
   ok(await tv.evaluate(() => !document.querySelector('#dev') && !window.__claw.dev), 'no dev menu for players');

@@ -145,7 +145,7 @@ export class Renderer {
 
   // the parts of the play area that depend on the round (bar height, finish line)
   buildWorld(sim, game) {
-    if (this.world) { this.scene.remove(this.world); this.world.traverse((o) => o.geometry && !o.userData.shared && o.geometry.dispose()); }
+    if (this.world) this.discard(this.world);
     const w = this.world = new THREE.Group();
     const gh = sim.layout.groundHalf;
     // ground: a slab with the earth showing in front (grass, snow, sand…: see places.js; in two halves either side
@@ -385,7 +385,7 @@ export class Renderer {
   // night (Lights Out): a starry sky, dim moonlight and a dark veil over the scenery
   buildPad(sim, w) {
     this.padViews = [];
-    const signMat = () => this.toon('#ffffff', { map: TX.signTexture('BUILD HERE       ·       BUILD HERE       ·       BUILD HERE', '#ffc21a', '#2a2a2a', 2048, 26) });
+    const signMat = () => { const map = TX.signTexture('BUILD HERE       ·       BUILD HERE       ·       BUILD HERE', '#ffc21a', '#2a2a2a', 2048, 26); map.userData.own = true; return this.toon('#ffffff', { map }); };
     const stripes = this.toon('#ffffff', { map: TX.stripesTexture() });
     const concrete = this.toon('#ffffff', { map: TX.concreteTexture() });
     const rock = this.toon('#ffffff', { map: TX.materialTexture('stone', '#a39486') });
@@ -406,6 +406,7 @@ export class Renderer {
       } else if (pb.kind === 'belt') {
         // a conveyor: a belt with chevrons running along the top, rollers in front
         const map = TX.beltTexture().clone();
+        map.userData = { own: true };
         map.needsUpdate = true;
         map.repeat.set(pb.hw * 2, 1);
         this.beltMat = new THREE.MeshToonMaterial({ color: '#ffffff', map, gradientMap: this.ramp });
@@ -475,12 +476,10 @@ export class Renderer {
   // ---------- following the simulation ----------
 
   setSim(sim, game) {
-    for (const v of this.pieceViews.values()) this.scene.remove(v.group);
-    this.pieceViews.clear();
+    for (const id of [...this.pieceViews.keys()]) this.removePieceView(id);
     for (const v of this.clawViews.values()) this.disposeClaw(v);
     this.clawViews.clear();
-    for (const v of this.platformViews.values()) this.scene.remove(v.group);
-    this.platformViews.clear();
+    for (const slot of [...this.platformViews.keys()]) this.removePlatformView(slot);
     for (const v of this.ropeViews.values()) this.scene.remove(v.group);
     this.ropeViews.clear();
     this.sim = sim;
@@ -573,6 +572,25 @@ export class Renderer {
       group.add(plate);
     }
     return { group, mesh, outline };
+  }
+
+  // something that won't be seen again: off the screen, and out of the graphics card's memory (its shapes, and the
+  // pictures painted just for it). Without this every round would leave a little more behind
+  discard(root) {
+    this.scene.remove(root);
+    root.traverse((o) => {
+      if (o.geometry && !o.userData.shared) o.geometry.dispose();
+      if (o.isInstancedMesh) o.dispose();
+      for (const m of [].concat(o.material || [])) if (m.map?.userData.own) m.map.dispose();
+    });
+  }
+
+  removePlatformView(slot) {
+    const v = this.platformViews.get(slot);
+    if (!v) return;
+    this.discard(v.group);
+    v.sign?.dispose();
+    this.platformViews.delete(slot);
   }
 
   removePieceView(id) {
@@ -719,7 +737,7 @@ export class Renderer {
   }
 
   disposeClaw(v) {
-    this.scene.remove(v.trolley, v.head, v.aim, v.ring);
+    for (const o of [v.trolley, v.head, v.aim, v.ring]) this.discard(o);
   }
 
   buildRopes() {
@@ -892,10 +910,7 @@ export class Renderer {
     for (const [slot, v] of this.platformViews) {
       const p = playerBySlot.get(slot);
       if (!sim.platforms.has(slot) || !p || p.name !== v.name || sim.platforms.has(slot + 2) !== v.hasHigher) {
-        this.scene.remove(v.group);
-        v.group.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
-        v.sign?.dispose();
-        this.platformViews.delete(slot);
+        this.removePlatformView(slot);
       }
     }
     for (const slot of sim.platforms.keys()) if (!this.platformViews.has(slot)) this.platformViews.set(slot, this.makePlatformView(slot, playerBySlot.get(slot)));

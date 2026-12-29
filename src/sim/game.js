@@ -387,7 +387,9 @@ export class Game {
 
   // a different mode or level: in the lobby, show it (a fresh world with that level's ground and finish line)
   afterLevelChange() {
-    if (this.phase === 'lobby') this.toLobby();
+    // (after a round too: its results belong to the mode and level it was played in)
+    this.result = null;
+    this.toLobby();
     this.emit({ type: 'settings' });
   }
 

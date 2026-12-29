@@ -96,6 +96,7 @@ nameIn.value = store.get('name') || FUN_NAMES[Math.floor(Math.random() * FUN_NAM
 codeIn.addEventListener('input', () => { codeIn.value = cleanCode(codeIn.value); });
 
 let link = null;
+let hello = null;       // who this phone says it is, each time it connects
 let me = null;          // welcome info
 let st = null;          // the latest status
 let inv = { items: [] };
@@ -120,7 +121,7 @@ function join() {
   connState = 'connecting';
   renderOverlay();
   link = joinRoom({
-    code, local, hello: { cid, name }, relays: params.get('relay') ? params.get('relay').split(',') : undefined,
+    code, local, hello: (hello = { cid, name }), relays: params.get('relay') ? params.get('relay').split(',') : undefined,
     onMessage: onMessage,
     onStatus: (s, detail) => { connState = s; connDetail = detail || (s === 'open' ? 'hello' : connDetail); if (s === 'connecting' && !connSince) connSince = Date.now(); renderOverlay(); },
     onClose: () => { connState = 'reconnecting'; renderOverlay(); },
@@ -216,7 +217,7 @@ function onStatus(s) {
   if (s.cs) { count.innerHTML = '<small>Look at the TV!</small>'; count.className = 'show tv'; }
   else if (s.ph === 'countdown') { count.textContent = s.cd; count.className = 'show'; }
   else if (s.ph === 'hold') { count.innerHTML = `${s.cd}<small>hands off!</small>`; count.className = 'show hold'; }
-  else if (prev?.ph === 'countdown' && s.ph === 'play') { count.textContent = 'GO!'; count.className = 'show go'; setTimeout(() => { if (st.ph === 'play') count.className = ''; }, 900); }
+  else if (prev?.ph === 'countdown' && s.ph === 'play') { count.textContent = 'GO!'; count.className = 'show go'; setTimeout(() => { if (st?.ph === 'play') count.className = ''; }, 900); }
   else if (s.ph !== 'play' || !count.classList.contains('go')) count.className = '';
   // the pieces wait: for the last one to leave the shelf, or in VS for the few seconds between pieces
   const invBox = $('#pad .inventory');
@@ -358,8 +359,7 @@ function sendAim(force = false) {
     sendAim(true);
     setTimeout(() => { aim.dragging = false; }, 250); // (until the TV has the last of it)
   };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, end);
 })();
 
 // ---------- the sticks ----------
@@ -404,8 +404,7 @@ function stick(el) {
     input.mx = 0; input.ry = 0;
     pushInput();
   };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, end); // (lost: another screen came up over it)
 }
 stick($('#pad .stick.both'));
 
@@ -572,7 +571,9 @@ function renderOverlay() {
       `<button data-act="fullscreen">Full screen</button><button data-act="code">Leave the game</button><button class="big" data-act="close">Back</button>` +
       helpHtml();
   }
-  o.innerHTML = html && `<div class="paper">${html}</div>`;
+  // (the same as before: leave it be, or a name being typed would be lost whenever the TV sends something)
+  const key = html.replace(/--late:[^"]*/, '');
+  if (key !== o._key) { o.innerHTML = html && `<div class="paper">${html}</div>`; o._key = key; }
   o.classList.toggle('show', !!html);
   if (!resultAt && o.querySelector('.trip')) resultAt = performance.now();
   flyHeli(o);
@@ -588,7 +589,7 @@ $('#overlay').addEventListener('click', (e) => {
   switch (t.dataset.act) {
     case 'retry': connSince = 0; join(); break;
     case 'next': send({ t: 'next' }); break;
-    case 'code': link?.close(); link = null; me = null; connState = 'idle'; menuOpen = false; renderOverlay(); show('join'); break;
+    case 'code': link?.close(); link = null; me = null; st = null; result = null; lvInfo = null; cfg = null; inv = { items: [] }; heliOn = null; settingsOpen = false; resultHidden = false; connSince = 0; connState = 'idle'; menuOpen = false; renderOverlay(); show('join'); break;
     case 'close': settingsOpen = false; menuOpen = false; renderOverlay(); break;
     case 'gallery': send({ t: 'gallery', on: true }); settingsOpen = false; renderOverlay(); break;
     case 'again': send({ t: 'start' }); break;
@@ -604,7 +605,7 @@ $('#overlay').addEventListener('click', (e) => {
     case 'fullscreen': document.documentElement.requestFullscreen?.().catch(() => {}); menuOpen = false; renderOverlay(); break;
     case 'rename': {
       const v = t.parentElement.querySelector('input').value.trim().slice(0, 12);
-      if (v) { send({ t: 'name', name: v }); store.set('name', v); if (me) me.name = v; $('#pad .nm').textContent = v; }
+      if (v) { send({ t: 'name', name: v }); store.set('name', v); nameIn.value = v; if (hello) hello.name = v; if (me) me.name = v; $('#pad .nm').textContent = v; }
       menuOpen = false; renderOverlay();
       break;
     }

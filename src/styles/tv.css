@@ -558,8 +558,12 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 
 /* sideways on a phone: everything sized by the height would be tiny, so it's all made bigger */
 /* the results on a screen held upright: as wide as it is, with the buttons in rows */
+@media (max-aspect-ratio: 3/2) { #lobby .level-grid .lv .tick { font-size: 0.95vh; padding: 0.1vh 0.25vh; } } /* (smaller level tiles) */
 @media (max-aspect-ratio: 1/1) {
-  #results { width: min(94vw, 70vh); padding: 2.4vh 3vw; }
+  #results { top: 54%; width: min(94vw, 70vh); padding: 2.4vh 3vw; } /* (under the menu button) */
+  #smash-bar { width: 94vw; flex-wrap: wrap; justify-content: center; }
+  #smash-bar .msg { flex: 1 0 100%; margin: 0; text-align: center; white-space: normal; font-size: min(5vw, 2.4vh); }
+  #ui[data-phase=lobby] #key-bar { display: none; } /* (no room next to the level select: it's there once the round starts) */
   #results .verdict { font-size: min(11vw, 8vh); }
   #results.vs .verdict { font-size: min(9.5vw, 7vh); }
   #results .stars { font-size: min(13vw, 8vh); letter-spacing: 0.5vh; }
