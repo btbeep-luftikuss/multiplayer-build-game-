@@ -1,11 +1,10 @@
-// The cut scenes: the company's founder rides in with the bar and says what the job is, and after a round flies in
-// to see how it went. It's the only time they're there. Pictures, words and sounds: the round's clock waits for the
+// The cut scenes: the company's founder pops up out of his round window in the corner and says what the job is, and
+// after a round how it went. It's the only time he's there. Pictures, words and sounds: the round's clock waits for the
 // opening one (3-2-1 comes after it), and any button skips it.
-import { BESIDE } from './founder.js';
 
 const LINES = {
   // the company's motto, on the title screen (or before the first round, if nobody waited for it there)
-  story: [['You order it. We stack it. Claw\u00a0Inc. delivers towers anywhere, no matter what!', 'ride']],
+  story: [['You order it. We stack it. Claw\u00a0Inc. delivers towers anywhere, no matter what!', 'wave']],
   // the first time a level is played: what's been ordered this time
   levels: {
     1: ['Our very first order! Nice and easy. Stack it up!', 'pitch'],
@@ -75,6 +74,7 @@ export class Cutscenes {
 
   start(kind, lines, more) {
     this.scene = { kind, lines, ...more };
+    this.aside = kind === 'again';
     this.say(0, more?.lead || LEAD);
   }
 
@@ -92,13 +92,12 @@ export class Cutscenes {
     this.box.dataset.kind = s?.kind || '';
     this.hud.scene = full;
     this.bubble.classList.toggle('show', !!s && s.t > s.lead - 0.25);
-    if (!s || !full) this.r.shot = null;
     if (!this.holding) this.r.flight = null;
   }
 
   // the title screen, the first time it's up
   hello() {
-    this.r.founder.corner();
+    this.r.founder.come(0.6);
     this.start('hello', LINES.story, { lead: 1.6 });
   }
 
@@ -109,9 +108,9 @@ export class Cutscenes {
     if (e.phase === 'countdown' && game.phase === 'countdown') {
       const key = game.mode === 'levels' ? game.levelId : game.mode, first = !this.met.has(key);
       this.met.add(key);
-      f.ride(Math.min(6.4, this.r.airlift.helis[1].x - BESIDE)); // (clear of the level's name and the big numbers, and of the helicopter)
+      f.come();
       this.sound.ring();
-      if (!first) { this.start('again', [this.pick(LINES.again)], { right: true }); return false; }
+      if (!first) { this.start('again', [this.pick(LINES.again)]); return false; }
       const [line, mood] = game.mode === 'levels' ? LINES.levels[key] || LINES.free : LINES[key] || LINES.free;
       const job = [line.replace('#', game.sim.vs?.teams === 3 ? 'three' : 'two'), mood];
       this.start('open', this.told ? [job] : [...LINES.story, job], { event: e });
@@ -122,27 +121,22 @@ export class Cutscenes {
     else {
       if (this.scene && this.scene.kind !== 'hello') this.end();
       this.due = null;
-      if (f.act === 'ride' && e.phase === 'play') f.leave(); else if (e.phase !== 'play' && !this.scene) f.off();
+      if (e.phase !== 'play') f.off();
     }
     return false;
   }
 
-  // how it went: they fly in beside the tower (the winners', in VS)
+  // how it went
   verdict(game) {
-    const { sim, result: res } = game, L = sim.layout, tw = sim.tower;
-    let x = tw.x || 0, y = tw.count ? tw.topY : sim.padTop, line, mood = 'happy';
+    const res = game.result;
+    let line, mood = 'happy';
     if (res.vs) {
-      const win = tw.teams?.[res.winner];
-      if (win) { x = win.x; y = sim.padTop + win.h; line = `The ${res.teams[res.winner].name} crew wins the order!`; } else [line, mood] = [LINES.draw, 'fret'];
+      const win = res.teams[res.winner];
+      if (win) line = `The ${win.name} crew wins the order!`; else [line, mood] = [LINES.draw, 'fret'];
     } else if (res.success) line = res.allDone && res.level?.id !== 'remix' ? LINES.allDone : this.pick(LINES.won);
     else [line, mood] = [game.best < 1.5 ? LINES.none : this.pick(res.height < game.best * 0.5 ? LINES.fell : res.height > res.finish * 0.8 ? LINES.close : LINES.short), 'sad'];
-    // next to the top of a tower that stands; on the ground by one that doesn't
-    let edge = x;
-    for (const q of tw.set) { const p = q.body.getPosition(); if (Math.abs(p.x - x) < 5) edge = Math.max(edge, p.x); }
-    const floor = sim.mods.lava ? Math.max(sim.padTop + 0.4, sim.lavaY + 0.6) : sim.mods.bridge || sim.padTop > 0.9 ? sim.padTop + 0.3 : 0;
-    const high = mood === 'happy' ? Math.max(floor, y - 2.4) : floor;
-    this.r.founder.visit({ x: Math.min(L.halfW - 2, edge + 2.7), y: high, z: 1.7 }, high > 0.05);
-    this.start('end', [[line, mood]], { lead: 1.1, right: true });
+    this.r.founder.come(0.3);
+    this.start('end', [[line, mood]], { lead: 1.1 });
   }
 
   // enough: on with the game
@@ -154,8 +148,7 @@ export class Cutscenes {
     this.scene = null;
     this.show();
     f.talking = false;
-    // (after the opening they stay on the bar until GO, waving)
-    if (s.kind === 'open' || s.kind === 'again') f.mood = 'ride'; else f.leave();
+    f.leave();
     if (s.event) this.due = s.event;
   }
 
@@ -173,10 +166,9 @@ export class Cutscenes {
       this.said.textContent = s.line.slice(0, n);
       this.rest.textContent = s.line.slice(n);
     }
-    f.mood = s.kind === 'end' && s.t < 0.5 ? 'ride' : s.mood;
+    f.mood = s.mood;
     f.talking = s.t - s.spoke < 0.2 && n < s.line.length;
     if (this.full) {
-      this.r.shot = s.kind === 'open' ? { dx: -1.9, dy: 1.55, h: 6.6, cut: true } : { dx: 0.3, dy: 1.6, h: 9 };
       if (s.kind === 'open') this.r.flight = s.lines.slice(s.i + 1).reduce((a, [l]) => a + NEXT + l.length / SPEED + TAIL, Math.max(0, s.len - s.t));
     }
     this.show();
@@ -185,24 +177,22 @@ export class Cutscenes {
     return null;
   }
 
-  // (after the picture's been worked out) the bubble goes next to their head, on the side with room; in the corner of the
-  // title screen it's above them
+  // (after the picture's been worked out) his window in the corner, and the bubble to the left of it, or above it where
+  // there's no room (or it's the title screen's)
   place() {
-    if (!this.scene) return;
-    const f = this.r.founder, b = this.bubble, W = innerWidth, H = innerHeight, w = b.offsetWidth, h = b.offsetHeight, edge = H * 0.02, reach = 1.42; // (reach: how far their hair, and a hand that's waving, stand out)
-    const above = this.scene.kind === 'hello';
-    b.classList.toggle('above', above);
-    if (above) {
-      const c = this.r.cornerSpot(), top = this.r.project(c.x, c.y + 3.7 * c.size, c.z), x = Math.max(edge, W - w - edge);
-      b.classList.remove('flip');
-      b.style.setProperty('--tail', `${Math.round(Math.min(w * 0.85, top.x - x))}px`);
-      b.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(edge, top.y - h - H * 0.03))}px)`;
-      return;
+    const bar = this.full ? 0.09 : 0;
+    let { x: cx, y: cy, r } = this.r.placeWindow(bar, this.aside);
+    if (this.aside && this.scene) { // (a squarer screen: the level's card is in the way, so he goes above it)
+      const c = document.getElementById('level-intro').getBoundingClientRect();
+      this.above = c.width && c.right > cx - r * 1.2 && c.top < cy + r && c.bottom > cy - r * 1.3 ? c.top - r * 1.3 : 0;
     }
-    const left = this.r.project(f.p.x - reach, f.p.y + 2.0, f.p.z), right = this.r.project(f.p.x + reach, f.p.y + 2.0, f.p.z);
-    const flip = this.scene.right ? right.x + w + H * 0.04 < W - edge : left.x - w - H * 0.04 < edge; // (right: the tower, or the timer, is on their other side)
-    const x = flip ? right.x + H * 0.03 : left.x - w - H * 0.03;
-    b.classList.toggle('flip', flip);
-    b.style.transform = `translate(${Math.round(Math.min(W - w - edge, Math.max(edge, x)))}px, ${Math.round(Math.max(edge, Math.min(H - h - edge, left.y - h * 0.6)))}px)`;
+    if (this.aside && this.above) cy = this.r.founder.spot.y = this.above;
+    if (!this.scene) return;
+    const b = this.bubble, W = innerWidth, H = innerHeight, w = b.offsetWidth, h = b.offsetHeight, edge = H * 0.02, side = cx - r * 1.25 - H * 0.03 - w; // (his hair, and a hand that's waving, stand out over the rim)
+    const above = this.scene.kind !== 'open' && this.scene.kind !== 'end' || side < edge, x = above ? Math.max(edge, Math.min(W - w - edge, this.aside ? cx + r * 1.1 - w : W)) : side;
+    const y = above ? cy - r * 1.31 - h - H * 0.035 : cy - r * 0.5 - h * 0.6;
+    b.classList.toggle('above', above);
+    b.style.setProperty('--tail', `${Math.round(Math.min(w * 0.85, cx - x))}px`);
+    b.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(edge, Math.min(H - h - edge, y)))}px)`;
   }
 }

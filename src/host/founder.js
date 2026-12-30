@@ -1,12 +1,13 @@
 // The mad scientist builder who founded Claw Inc.: the model (built of the same chunky blocks as everything else in
-// the game, with a hat like the claws', a mad scientist's hair and big rubber gloves; its parts never run into each
-// other, whatever the mood: tests/boss.test.mjs), how they hold themselves in each mood, and how they come
-// and go. Pictures only, like the rest of the delivery. When they're there, and what they say: cutscene.js.
+// the game, with a builder's hard hat, a mad scientist's hair and big rubber gloves; its parts never run into each
+// other, whatever the mood: tests/boss.test.mjs), how he holds himself in each mood, and the round window in the
+// corner of the picture that he pops up out of. When he's there, and what he says: cutscene.js.
 import * as THREE from 'three';
 import { Kit, extrude, roundedRect } from './shapes.js';
 import { build, shade } from './delivery.js';
+import { stripesTexture } from './textures.js';
 
-const SKIN = '#ffc99a', COAT = '#ffffff', HAIR = '#ffffff', HAIR2 = '#cfd9ee', BLACK = '#1e1533', DARK = '#3d3a5c', YELLOW = '#ffc928', ORANGE = '#ff9f1c', STEEL = '#aab2c4', BOOT = '#b06a35', RED = '#ff4d5e';
+const SKIN = '#ffc99a', COAT = '#ffffff', HAIR = '#ffffff', HAIR2 = '#cfd9ee', BLACK = '#1e1533', DARK = '#3d3a5c', YELLOW = '#ffc928', YELLOW2 = '#ffdb5c', ORANGE = '#ff9f1c', BOOT = '#b06a35', RED = '#ff4d5e';
 const SHIRT = '#7a52d6', TIE = '#4be27f', GLOVE = '#ff9f1c', GLOVE2 = '#e07f0a';
 const ARM = { upper: 0.25 };
 const HEAD = { w: 1.16, h: 1.14, d: 0.84, y: 0.67 }; // (y: its middle, above the top of the neck's joint)
@@ -89,6 +90,14 @@ const coatPaint = () => paint(512, 448, (g) => {
   poly(g, [[350, 278], [456, 278], [450, 372], [404, 388], [358, 372]], '#f1f4fc');
 });
 
+// the badge on the hat: one of the game's claws
+const badgePaint = () => paint(208, 160, (g) => {
+  g.lineWidth = 15; g.strokeStyle = BLACK;
+  g.beginPath(); g.moveTo(104, 8); g.lineTo(104, 46); g.stroke();
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(104 + s * 18, 60); g.quadraticCurveTo(104 + s * 74, 74, 104 + s * 52, 116); g.lineTo(104 + s * 26, 142); g.stroke(); }
+  dot(g, 104, 60, 25, ORANGE, 11);
+});
+
 // the mouths (on a clear patch on the front of the face)
 const MOUTHS = {
   grin(g) { // a wide, scheming grin, up on one side
@@ -165,25 +174,14 @@ export class FounderFigure {
       const open = new Kit().add(block(0.29, 0.22, 0.17, { r: 0.085, bevel: 0.05 }), GLOVE, [0, -0.1, 0]);
       for (const q of [-1, 0, 1]) open.add(limb([[0, 0.05], [-0.1 - (q ? 0 : 0.025), 0.05]], 10), GLOVE, [q * 0.106, -0.235, 0], { turn: [0, 0, q * 0.2] });
       open.add(limb([[0, 0.052], [-0.1, 0.05]], 10), GLOVE, [s * 0.185, -0.085, 0.01], { turn: [0, 0, s * 1.05] });
-      // and closed, round the handle of something
-      const shut = new Kit().add(block(0.3, 0.25, 0.1, { r: 0.07, bevel: 0.04 }), GLOVE, [0, -0.13, -0.125]).add(block(0.29, 0.09, 0.33, { r: 0.04, bevel: 0.03 }), GLOVE, [0, -0.285, 0]);
-      for (const q of [-1, 0, 1]) shut.add(block(0.088, 0.2, 0.09, { r: 0.04, bevel: 0.03 }), GLOVE, [q * 0.098, -0.15, 0.125]);
-      const [a, b] = [open, shut].map((kit) => build(r, kit, { ink: 0.03 }));
-      b.visible = false;
-      hand.add(a, b);
+      const palm = build(r, open, { ink: 0.03 });
+      hand.add(palm);
       arm.add(fore);
       arm.position.set(s * 0.6, 1.02, 0.03);
-      arm.userData = { fore, hand, open: a, shut: b };
+      arm.userData = { fore, hand, open: palm };
       body.add(arm);
       return arm;
     });
-    // the big spanner, for the moments that call for one
-    const wrench = new Kit().add(block(0.13, 0.62, 0.11, { r: 0.05, bevel: 0.03 }), STEEL, [0, 0, 0]);
-    for (const e of [-1, 1]) wrench.add(new THREE.TorusGeometry(0.14, 0.065, 6, 12, Math.PI * 1.5), STEEL, [0, e * 0.42, 0], { turn: [0, 0, e > 0 ? Math.PI * 0.75 : -Math.PI * 0.25] });
-    this.wrench = build(r, wrench, { ink: 0.034 });
-    this.wrench.position.set(0, -0.475, 0);
-    this.wrench.rotation.z = Math.PI / 2;
-    this.arms[1].userData.fore.add(this.wrench);
 
     // the head, on a short neck: a block too, with wild white hair on both sides, and more of it behind
     const head = this.head = new THREE.Group(), cy = HEAD.y, z = HEAD.d / 2, side = HEAD.w / 2, k = new Kit();
@@ -231,25 +229,26 @@ export class FounderFigure {
     this.flat = flat;
     this.face('grin');
 
-    // the hard hat: the shape of the game's claws, stripe, lamp and all, with a propeller on top
-    const hat = this.hat = new THREE.Group();
+    // the hard hat, a builder's: a round shell with three ridges from front to back, a brim with a peak, and a badge
+    const hat = this.hat = new THREE.Group(), deep = 0.86;
     hat.position.set(0, cy + HEAD.h / 2 + 0.02, 0);
-    const dome = [[0, 0], [0.49, 0], [0.45, 0.2], [0.36, 0.35], [0.2, 0.44], [0, 0.46]].map((p) => new THREE.Vector2(...p));
-    const h = new Kit().add(new THREE.LatheGeometry(dome, 26), YELLOW, [0, 0.05, 0]).add(new THREE.CylinderGeometry(0.58, 0.6, 0.09, 26), YELLOW, [0, 0.045, 0]);
-    h.add(new THREE.CylinderGeometry(0.462, 0.488, 0.085, 26, 1, true), '#ffffff', [0, 0.18, 0], { ink: false });
-    h.add(ball(0.075, 12, 8), '#4be27f', [0, 0.32, 0.36], { scale: [1, 1, 0.7] });
-    h.tube(0.05, 0.06, 0.16, DARK, [0, 0.56, 0], { sides: 10 });
+    const dome = [[0.6, 0], [0.59, 0.14], [0.54, 0.29], [0.43, 0.41], [0.25, 0.495], [0, 0.52]], shell = [[0, 0], ...dome].map((q) => new THREE.Vector2(...q));
+    const h = new Kit().add(new THREE.LatheGeometry(shell, 30), YELLOW, [0, 0.06, 0], { scale: [1, 1, deep] });
+    h.add(new THREE.CylinderGeometry(0.67, 0.69, 0.085, 30), YELLOW, [0, 0.043, 0], { scale: [1, 1, deep] });
+    h.add(block(0.86, 0.46, 0.075, { r: 0.2, bevel: 0.03 }), YELLOW, [0, 0.043, 0.55], { turn: [Math.PI / 2, 0, 0] });
+    for (const [x, w, out] of [[0, 0.17, 0.055], [-0.27, 0.11, 0.035], [0.27, 0.11, 0.035]]) {
+      const k = Math.sqrt(1 - (x / 0.6) ** 2), arc = dome.map(([a, b]) => [(a * k + out) * deep, b * k + (b ? out : 0)]);
+      h.add(extrude([...arc, ...arc.slice(0, -1).reverse().map(([a, b]) => [-a, b])], 0.02, w), YELLOW2, [x, 0.06, 0], { turn: [0, Math.PI / 2, 0], ink: false });
+    }
+    h.add(block(0.34, 0.27, 0.07, { r: 0.07, bevel: 0.03 }), '#ffffff', [0, 0.27, 0.535], { turn: [-0.22, 0, 0] });
     hat.add(build(r, h, { ink }));
-    const blades = new Kit().add(ball(0.09), ORANGE, [0, 0.01, 0]);
-    for (const s of [-1, 1]) blades.add(block(0.5, 0.2, 0.06, { r: 0.09, bevel: 0.02 }), RED, [s * 0.32, 0, 0], { turn: [Math.PI / 2 + s * 0.35, 0, 0] });
-    this.propeller = build(r, blades, { ink: 0.034 });
-    this.propeller.position.y = 0.66;
-    hat.add(this.propeller);
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.2), once('badge', () => flat(badgePaint())));
+    badge.position.set(0, 0.279, 0.576);
+    badge.rotation.x = -0.22;
+    hat.add(badge);
     head.add(hat);
 
     this.now = {};
-    this.held = 0;
-    this.spin = 0;
   }
 
   face(name) {
@@ -259,34 +258,33 @@ export class FounderFigure {
   }
 
   // hold themselves as the mood has it (talk: the mouth is open just now)
-  pose(mood, dt, t, { flying = false, look = 0, talk = false } = {}) {
+  pose(mood, dt, t, { look = 0, talk = false } = {}) {
     const s = damp(11, dt), n = this.now, ease = (k, v, q = s) => (n[k] = n[k] === undefined ? v : n[k] + (v - n[k]) * q);
     const wave = Math.sin(t * 9), jitter = Math.sin(t * 34);
     // each arm: [out to the side, to the front (for a raised arm: −), elbow (+ on outwards, − back in), forearm to the
     // front]. Raised hands stay in front of the hair, or they'd be lost in it.
-    let L, R, brow = [0, 0], lift = 0, eye = [look * 0.05, 0.01, 1], mouth = 'grin', nod = 0, tilt = 0, turn = look * 0.5, lean = 0, tool = 0, thumb = [0, 0]; // (thumbs: 0 to the outside, 1 to the front, 2 to the inside)
+    let L, R, brow = [0, 0], lift = 0, eye = [look * 0.05, 0.01, 1], mouth = 'grin', nod = 0, tilt = 0, turn = look * 0.5, lean = 0, thumb = [0, 0]; // (thumbs: 0 to the outside, 1 to the front, 2 to the inside)
     if (mood === 'happy') {
-      L = [2.05 + 0.2 * wave, -0.72, 0.3 - 0.3 * wave, 0]; R = [1.7 - 0.2 * wave, -0.62, 0.15 + 0.3 * wave, 0];
-      mouth = 'joy'; lift = 0.05; brow = [0.1, 0.1]; eye = [0, 0.02, 1.2]; nod = -0.2; tool = 1; tilt = 0.12 * wave; turn = 0;
+      L = [1.42 + 0.1 * wave, -0.8, 1.55 + 0.22 * wave, -0.25]; R = [1.42 - 0.1 * wave, -0.8, 1.55 - 0.22 * wave, -0.25];
+      mouth = 'joy'; lift = 0.05; brow = [0.1, 0.1]; eye = [0, 0.02, 1.2]; nod = -0.1; tilt = 0.07 * wave; turn = 0;
     } else if (mood === 'fret') { // both hands to the head, and shaking
       L = [1.5, -0.72, 1.75 + 0.03 * jitter, -0.3]; R = [1.5, -0.72, 1.75 - 0.03 * jitter, -0.3];
       mouth = 'grit'; lift = 0.045; brow = [0.42, 0.42]; eye = [look * 0.06 + 0.006 * jitter, 0.025, 0.62]; nod = -0.08; tilt = 0.025 * jitter; lean = 0.06;
     } else if (mood === 'sad') {
       L = [0.18, 0.3, -0.12, 0]; R = [0.18, 0.3, -0.12, 0]; thumb = [0.5, 0.5];
       mouth = 'sad'; lift = -0.01; brow = [0.52, 0.52]; eye = [0, -0.03, 0.9]; nod = 0.2; turn = 0.3 * Math.sin(t * 2.6); lean = 0.12;
-    } else if (mood === 'ride') { // one hand by the hip, a big wave with the other
-      L = [2.0, -0.85, 0.55 + 0.45 * wave, 0]; R = [1.08, 0.05, -1.0, 0.1]; thumb = [0, 0.5];
+    } else if (mood === 'wave') { // one hand by the hip, a big wave with the other
+      L = [1.4, -0.8, 1.5 + 0.3 * wave, -0.25]; R = [0.5, 0.3, -0.55, 0.1]; thumb = [0, 0.5];
       mouth = 'joy'; lift = 0.045; brow = [0.08, -0.12]; eye = [0.03 * Math.sin(t * 0.9), 0.01, 1.05]; tilt = 0.07 * Math.sin(t * 2.2); nod = -0.06;
-    } else if (mood === 'pitch') { // telling it with one hand, the spanner in the other
+    } else if (mood === 'pitch') { // telling it with one hand, the other by the hip
       const beat = Math.sin(t * 5.2), slow = Math.sin(t * 2.3);
-      L = [1.3 + 0.28 * slow, -0.7, 0.95 + 0.4 * beat, -0.2]; R = [0.8 + 0.1 * slow, -0.45, 0.7 + 0.12 * beat, 0];
-      lift = 0.03 + 0.02 * beat; brow = [-0.05, 0.14]; tilt = 0.08 * slow; nod = -0.04 + 0.05 * beat; tool = 1; lean = 0.03;
+      L = [1.25 + 0.12 * slow, -0.8, 1.6 + 0.24 * beat, -0.25]; R = [0.5, 0.3, -0.55, 0.1]; thumb = [0, 0.5];
+      lift = 0.03 + 0.02 * beat; brow = [-0.05, 0.14]; tilt = 0.08 * slow; nod = -0.04 + 0.05 * beat; lean = 0.03;
     } else { // scheming: rubbing the hands together, up to something
       const rub = 0.14 * Math.sin(t * 10);
       L = [0.5, 1.2, -1.15 + rub, 0.3]; R = [0.5, 1.2, -1.15 - rub, 0.3]; thumb = [2, 2];
       brow = [-0.2, 0.1]; lift = 0.01; tilt = 0.09 * Math.sin(t * 1.7); lean = 0.05;
     }
-    if (flying && (mood === 'ride' || mood === 'pitch')) { L = [1.25 + 0.12 * wave, -0.3, 0.35, 0]; R = [1.15 - 0.12 * wave, -0.3, 0.3, 0]; mouth = 'joy'; thumb = [0, 0]; }
     if (talk) mouth = 'talk';
     this.face(mouth);
     this.arms.forEach((arm, i) => {
@@ -297,7 +295,7 @@ export class FounderFigure {
     });
     this.legs.forEach((leg, i) => {
       const side = i ? 1 : -1;
-      leg.rotation.x = ease('l' + i, flying ? 0.25 + 0.3 * Math.sin(t * 4 + i * 2.4) : 0, damp(20, dt));
+      leg.rotation.x = 0;
       leg.rotation.z = side * ease('w' + i, mood === 'happy' ? 0.28 : 0.05);
     });
     this.torso.scale.y = 1 + 0.012 * Math.sin(t * 2.4);
@@ -314,78 +312,105 @@ export class FounderFigure {
     });
     const up = clamp(ease('lift', lift) * 0.5, -0.015, 0.02);
     this.brows.forEach((b, i) => { const side = i ? 1 : -1, a = clamp(ease('b' + i, brow[i]) * 0.5, -0.24, 0.24); b.rotation.z = -side * a; b.position.y = b.userData.y + up; });
-    this.held += (tool - this.held) * s;
-    this.wrench.visible = this.held > 0.03;
-    this.wrench.scale.setScalar(Math.max(0.01, this.held));
-    const { open, shut } = this.arms[1].userData;
-    open.visible = !this.wrench.visible; shut.visible = this.wrench.visible;
-    this.spin += dt * (flying || mood === 'happy' ? 27 : mood === 'fret' ? 13 : 3.5);
-    this.propeller.rotation.y = this.spin;
   }
 }
 
 // ---------- coming and going ----------
 
-// how far from the middle of a helicopter (its nose to the right) they stand on the bar, to its left: clear of its tail
-export const BESIDE = 6.3;
+// The round window he comes out of, in the bottom right corner: a striped rim and something bright behind him. He pops
+// up from below, and what's above the middle of it stands out over the rim. It's a little picture of its own, drawn over
+// the game's (metres, from the middle of the window; the camera is `EYE` in front of it).
+const RIM = 1.5, EYE = 15, BACK = 4.1;
+const far = (EYE + BACK) / EYE; // (how much bigger things at the back have to be, to fit the front)
+const TALL = 1.36, STAND = -2.07; // (how big he is, and where his boots are: well below the rim)
+export const DEEP = { tall: TALL, at: -2.3, back: -BACK }; // (he stands between the back and the rim, at 0: tests/boss.test.mjs)
+const swing = (u) => 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2; // (0 … 1, a little too far on the way)
+const part = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
+
+const windowPaint = () => paint(512, 512, (g) => {
+  g.fillStyle = '#5b35c9'; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#7148e6';
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; g.beginPath(); g.moveTo(256, 290); g.lineTo(256 + 600 * Math.cos(a), 290 + 600 * Math.sin(a)); g.lineTo(256 + 600 * Math.cos(a + 0.224), 290 + 600 * Math.sin(a + 0.224)); g.fill(); }
+  g.fillStyle = 'rgba(30, 21, 51, 0.22)';
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 24; x++) dot(g, x * 22 + (y % 2) * 11, 512 - y * 19, 9 - y, 'rgba(30, 21, 51, 0.22)');
+});
 
 export class Founder {
   constructor(r) {
     this.r = r;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(20, 1, 1, 40);
+    this.camera.position.z = EYE;
+    const sun = new THREE.DirectionalLight('#fff3df', 2.1);
+    sun.position.set(-5, 8, 12);
+    this.scene.add(new THREE.HemisphereLight('#f2f4ff', '#d9c2ff', 1.35), sun);
+    const root = this.root = new THREE.Group(); // (all of it: it grows as the window opens)
+    this.scene.add(root);
+    const back = new THREE.Mesh(new THREE.CircleGeometry(RIM * far, 48), new THREE.MeshBasicMaterial({ map: windowPaint() }));
+    back.position.z = -BACK;
+    // what hides him below the middle, outside the window: it isn't seen, but nothing behind it is either
+    const hole = new THREE.Shape([[-9, 0], [-RIM, 0], ...Array.from({ length: 31 }, (_, i) => { const a = Math.PI * (1 + (i + 1) / 32); return [RIM * Math.cos(a), RIM * Math.sin(a)]; }), [RIM, 0], [9, 0], [9, -9], [-9, -9]].map((q) => new THREE.Vector2(...q)));
+    const mask = new THREE.Mesh(new THREE.ShapeGeometry(hole), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }));
+    mask.renderOrder = -1;
+    // the rim: all of it behind him, and the lower half again in front
+    const tape = stripesTexture('#ffc928', BLACK, 2).clone();
+    tape.repeat.set(12, 1);
+    tape.needsUpdate = true;
+    const ring = (arc) => {
+      const g = new THREE.Group(), n = arc > 4 ? 72 : 36;
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(RIM, 0.12, 12, n, arc), arc > 4 ? tapes[0] : tapes[1]), new THREE.Mesh(new THREE.TorusGeometry(RIM, 0.165, 10, n, arc), new THREE.MeshBasicMaterial({ color: BLACK, side: THREE.BackSide })));
+      g.rotation.z = Math.PI;
+      return g;
+    };
+    const half = tape.clone();
+    half.repeat.set(6, 1);
+    half.needsUpdate = true;
+    const tapes = [tape, half].map((map) => new THREE.MeshToonMaterial({ map, gradientMap: r.ramp }));
+    const behind = ring(Math.PI * 2);
+    behind.position.z = 0.2 - BACK;
+    behind.scale.setScalar((EYE + BACK - 0.2) / EYE);
     this.figure = new FounderFigure(r);
-    this.root = this.figure.root;
-    this.p = { x: 0, y: 0, z: 0 };
-    this.mood = 'ride';
-    this.talking = false;
+    this.figure.root.position.z = DEEP.at;
+    this.figure.root.scale.setScalar(TALL);
+    const front = ring(Math.PI); // (in front of what hides him, outline and all)
+    front.position.z = 0.3;
+    front.scale.setScalar((EYE - 0.3) / EYE);
+    root.add(mask, back, behind, front, this.figure.root);
+    this.spot = { x: 0, y: 0, r: 1 };
     this.off();
   }
 
-  off() { this.act = null; this.size = 1; this.root.visible = false; }
+  off() { Object.assign(this, { act: null, mood: 'wave', talking: false, u: 0 }); this.root.visible = false; }
 
-  // on the helicopters' bar, x along it from the middle
-  ride(x) { this.act = 'ride'; this.x = x; this.mood = 'ride'; }
+  // the window opens and he pops up (late: seconds before it does)
+  come(late = 0) { Object.assign(this, { act: 'in', u: -late, mood: 'wave', talking: false }); }
 
-  // flying in to a place, with the propeller hat (hover: and staying in the air there)
-  visit(goal, hover) {
-    Object.assign(this, { act: 'visit', goal, hover, from: { x: goal.x + 6, y: goal.y + 9, z: goal.z }, u: 0 });
+  // and down again
+  leave() { if (this.act === 'in') { this.act = 'out'; this.u = Math.min(1, Math.max(0, this.u)); this.talking = false; this.mood = 'wave'; } }
+
+  update(dt) {
+    if (!this.act) return;
+    const t = this.r.time, f = this.figure;
+    this.u = this.act === 'in' ? Math.min(1, this.u + dt / 0.85) : this.u - dt / 0.6;
+    if (this.act === 'out' && this.u <= 0) { this.off(); return; }
+    const up = part(this.u, 0.35, 1), open = part(this.u, 0, 0.45), hop = this.mood === 'happy' && this.u === 1 ? 0.13 * Math.abs(Math.sin(t * 6.3)) : 0;
+    this.root.visible = open > 0;
+    this.root.scale.setScalar(Math.max(0.001, swing(open)));
+    f.root.position.y = STAND - 3.9 * (1 - swing(up)) + hop;
+    f.body.rotation.y = -0.16; // (towards the game, and what he says)
+    f.pose(this.mood, dt, t, { talk: this.talking && Math.sin(t * 24) > -0.2, look: this.mood === 'fret' ? 0.6 * Math.sin(t * 3) : -0.15 });
   }
 
-  // in the bottom right corner of the picture, in front of everything (the title screen)
-  corner() { Object.assign(this, { act: 'corner', u: -0.6 }); }
-
-  // and away
-  leave() { if (this.act) { this.drift = this.act === 'ride' ? -0.12 : 0.4; this.act = 'leave'; this.v = 0; this.talking = false; this.mood = 'ride'; } }
-
-  update(dt, air) {
-    if (!this.act) return;
-    const { p, root } = this, t = this.r.time;
-    let flying = false, up = 0;
-    if (this.act === 'ride') Object.assign(p, { x: this.x + air.x, y: air.top + 0.36 + air.y, z: 0 });
-    else if (this.act === 'visit') {
-      this.u = Math.min(1, this.u + dt / 0.95);
-      const k = 1 - (1 - this.u) ** 3;
-      for (const a of ['x', 'y', 'z']) p[a] = this.from[a] + (this.goal[a] - this.from[a]) * k;
-      flying = this.hover || this.u < 0.9;
-      if (this.hover) up = 0.16 * Math.sin(t * 2.1);
-      else if (this.mood === 'happy' && this.u === 1) up = Math.abs(Math.sin(t * 6.3)) * 0.5;
-    } else if (this.act === 'corner') {
-      const c = this.r.cornerSpot();
-      this.u = Math.min(1, this.u + dt / 0.95);
-      const k = (1 - Math.max(0, this.u)) ** 3;
-      this.size = c.size;
-      Object.assign(p, { x: c.x + 3 * c.size * k, y: c.y + 9 * c.size * k, z: c.z });
-      flying = this.u < 0.9;
-    } else {
-      this.v += dt * 22;
-      p.y += this.v * dt;
-      p.x += this.v * this.drift * dt; // (clear of the helicopters)
-      flying = true;
-      if (this.v > 34) { this.off(); return; }
-    }
-    root.visible = true;
-    root.position.set(p.x, p.y + up, p.z);
-    root.scale.setScalar(1.12 * this.size);
-    this.figure.body.rotation.y = this.act === 'leave' && this.drift > 0 ? 0.5 : -0.12; // (towards what's on their left: the tower, and what they say)
-    this.figure.pose(this.mood, dt, t, { flying, talk: this.talking && Math.sin(t * 24) > -0.2, look: this.mood === 'fret' ? 0.6 * Math.sin(t * 3) : -0.15 });
+  // over the game's picture; W, H: the screen, and the window's middle and radius on it (`spot`), all in CSS pixels
+  draw(gl, W, H) {
+    if (!this.root.visible) return;
+    const { x, y, r } = this.spot, c = this.camera;
+    c.aspect = W / H;
+    c.fov = 2 * Math.atan((H * RIM / r) / 2 / EYE) * 180 / Math.PI;
+    c.setViewOffset(W, H, W / 2 - x, H / 2 - y, W, H);
+    gl.autoClear = false;
+    gl.clearDepth();
+    gl.render(this.scene, c);
+    gl.autoClear = true;
   }
 }

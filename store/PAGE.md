@@ -40,7 +40,7 @@ Put the game on a TV or a laptop and scan the code with your phones. There's no 
 - **VS**: two or three teams build side by side, each with the same pile of random pieces. Then come the cannons.
 - **Real physics**: every block has weight, grip and balance. Two claws can lift a heavy one together.
 - **Power-ups**: sticky goo, magnets, balloons, rope and the Super Claw.
-- **Short cut scenes**: the boss of Claw Inc. briefs you on each new job, and flies in to see how it went. Any button skips them.
+- **Short cut scenes**: the boss of Claw Inc. pops up in the corner to brief you on each new job, and to say how it went. Any button skips them.
 - **Record builds**: your fastest tower for every level, kept just as it stood.
 
 No phone at hand? One player can use the keyboard, so you can also play alone.

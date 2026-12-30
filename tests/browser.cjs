@@ -340,10 +340,12 @@ const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); i
         }
       }
       if (out(document.querySelector('#title .joincard').getBoundingClientRect())) bad.push('the join card is cut off');
-      const r = window.__claw.renderer, f = r.founder, head = r.project(f.p.x, f.p.y + 2.2 * f.size, f.p.z), foot = r.project(f.p.x, f.p.y, f.p.z), floor = r.sheet ? innerHeight * (1 - r.sheet.bottom) : innerHeight;
-      if (f.act !== 'corner' || head.x < innerWidth * 0.7 || head.x > innerWidth || Math.abs(foot.y - floor) > innerHeight * 0.04) bad.push(`the boss is at ${Math.round(head.x)}, ${Math.round(foot.y)}`);
+      // (his round window in the bottom right corner, with his hat and hair standing out over its rim)
+      const r = window.__claw.renderer, { x, y, r: R } = r.founder.spot, floor = r.sheet ? innerHeight * (1 - r.sheet.bottom) : innerHeight, hat = y - R * 1.25;
+      if (r.founder.act !== 'in' || x - R < innerWidth * 0.5 || x + R * 1.1 > innerWidth || y + R * 1.1 > floor || y < floor * 0.6) bad.push(`the boss is at ${Math.round(x)}, ${Math.round(y)}, ${Math.round(R)}`);
+      for (const b of document.querySelectorAll('#title .go')) { const q = b.getBoundingClientRect(); if (q.right > x - R * 1.2 && q.bottom > hat && q.top < y + R * 1.1) bad.push('the boss covers a button'); }
       const say = document.querySelector('#scene .speech').getBoundingClientRect(), card = document.querySelector('#title .joincard').getBoundingClientRect();
-      if (say.bottom > head.y || (say.top < card.bottom && say.bottom > card.top)) bad.push('the bubble covers the boss or the join card');
+      if (say.bottom > hat || (say.top < card.bottom && say.bottom > card.top)) bad.push('the bubble covers the boss or the join card');
       document.querySelector('#title [data-go=settings]').click();
       return bad;
     });

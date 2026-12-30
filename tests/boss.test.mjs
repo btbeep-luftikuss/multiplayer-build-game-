@@ -21,7 +21,7 @@ Kit.prototype.add = function (geo, color, at = [0, 0, 0], opts = {}) {
   return this;
 };
 Kit.prototype.build = function (...a) { const g = build.apply(this, a); madeOf.set(g, this.named); return g; };
-const { FounderFigure } = await import('../src/host/founder.js');
+const { FounderFigure, DEEP } = await import('../src/host/founder.js');
 
 let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '  ok ' : 'FAIL '} ${msg}`); if (!cond) failures++; };
@@ -59,30 +59,28 @@ const take = (name, group, list) => { group.traverse((o) => { madeOf.get(o)?.for
 const own = (g) => g.children.find((c) => madeOf.has(c));
 f.legs.forEach((l, i) => take('leg' + i, l));
 take('coat', own(f.torso));
-f.arms.forEach((a, i) => { take('sleeve' + i, own(a)); take('fore' + i, own(a.userData.fore)); take('hand' + i, a.userData.open); take('fist' + i, a.userData.shut); });
-take('spanner', f.wrench);
+f.arms.forEach((a, i) => { take('sleeve' + i, own(a)); take('fore' + i, own(a.userData.fore)); take('hand' + i, a.userData.open); });
 take('head', own(f.head), ['neck', 'face', ...Array(8).fill('hair behind'), ...Array(8).fill('hair left'), ...Array(8).fill('hair right'), 'strap', 'goggles', 'goggles', 'goggles', 'goggles']);
 f.brows.forEach((b, i) => take('eyebrow ' + (i ? 'right' : 'left'), b));
 take('hat', own(f.hat));
-take('propeller', f.propeller);
 const names = new Set(parts.map((p) => p.name));
-ok(['face', 'goggles', 'hat', 'propeller', 'hair behind', 'hair left', 'hair right', 'eyebrow left', 'eyebrow right', 'hand0', 'hand1', 'fist1', 'spanner', 'coat', 'leg0'].every((n) => names.has(n)), `${parts.length} parts found: ${[...names].join(', ')}`);
+ok(['face', 'goggles', 'hat', 'hair behind', 'hair left', 'hair right', 'eyebrow left', 'eyebrow right', 'hand0', 'hand1', 'coat', 'leg0'].every((n) => names.has(n)), `${parts.length} parts found: ${[...names].join(', ')}`);
 // joints: what's meant to be fastened together
-const joined = new Set(['sleeve0 fore0', 'sleeve1 fore1', 'fore0 hand0', 'fore1 hand1', 'fore1 fist1', 'fist1 spanner', 'hair left face', 'hair right face', 'hair behind face', 'hair left hair behind', 'hair right hair behind', 'hair left strap', 'hair right strap', 'hair behind strap', 'sleeve0 coat', 'sleeve1 coat', 'leg0 coat', 'leg1 coat', 'neck coat', 'neck face', 'face strap', 'face goggles', 'goggles strap', 'hat propeller']);
+const joined = new Set(['sleeve0 fore0', 'sleeve1 fore1', 'fore0 hand0', 'fore1 hand1', 'hair left face', 'hair right face', 'hair behind face', 'hair left hair behind', 'hair right hair behind', 'hair left strap', 'hair right strap', 'hair behind strap', 'sleeve0 coat', 'sleeve1 coat', 'leg0 coat', 'leg1 coat', 'neck coat', 'neck face', 'face strap', 'face goggles', 'goggles strap', 'hat propeller']);
 const ok2 = (a, b) => a === b || joined.has(`${a} ${b}`) || joined.has(`${b} ${a}`);
-for (const mood of ['ride', 'scheme', 'pitch', 'fret', 'happy', 'sad']) {
+for (const mood of ['wave', 'scheme', 'pitch', 'fret', 'happy', 'sad']) {
   const hits = new Map();
-  for (const flying of mood === 'ride' || mood === 'pitch' ? [false, true] : [false]) {
-    for (let t = 0; t < 1.5; t += 1 / 60) f.pose(mood, 1 / 60, t, { flying, look: -0.15 }); // (settle into it)
+  {
+    for (let t = 0; t < 1.5; t += 1 / 60) f.pose(mood, 1 / 60, t, { look: -0.15 }); // (settle into it)
     for (let k = 0; k < 40; k++) {
       const t = 3 + k * 0.137;
-      for (let i = 0; i < 6; i++) f.pose(mood, 1 / 60, t, { flying, look: mood === 'fret' ? 0.6 * Math.sin(t * 3) : -0.15 });
+      for (let i = 0; i < 6; i++) f.pose(mood, 1 / 60, t, { look: mood === 'fret' ? 0.6 * Math.sin(t * 3) : -0.15 });
       f.root.updateMatrixWorld(true);
-      const now = parts.filter((p) => p.name !== 'fist0' && p.name !== (f.wrench.visible ? 'hand1' : 'fist1') && (f.wrench.visible || p.name !== 'spanner')).map((p) => { const w = p.pts.map((v) => v.clone().applyMatrix4(p.o.matrixWorld)), box = new THREE.Box3().setFromPoints(w); const c = box.getCenter(new THREE.Vector3()); return { name: p.name, w: w.map((v) => v.sub(c).multiplyScalar(0.985).add(c)), box }; });
+      const now = parts.map((p) => { const w = p.pts.map((v) => v.clone().applyMatrix4(p.o.matrixWorld)), box = new THREE.Box3().setFromPoints(w); const c = box.getCenter(new THREE.Vector3()); return { name: p.name, w: w.map((v) => v.sub(c).multiplyScalar(0.985).add(c)), box }; });
       for (let i = 0; i < now.length; i++) for (let j = i + 1; j < now.length; j++) {
         const a = now[i], b = now[j];
         if (ok2(a.name, b.name) || !a.box.intersectsBox(b.box)) continue;
-        if (overlap(a.w, b.w)) { const key = `${a.name} × ${b.name}${flying ? ' (flying)' : ''}`; hits.set(key, (hits.get(key) || 0) + 1); }
+        if (overlap(a.w, b.w)) { const key = `${a.name} × ${b.name}`; hits.set(key, (hits.get(key) || 0) + 1); }
       }
     }
   }
@@ -90,7 +88,7 @@ for (const mood of ['ride', 'scheme', 'pitch', 'fret', 'happy', 'sad']) {
 }
 { // the eyebrows keep clear of the goggles and the hat with their outlines too (as seen from the front)
   let gap = 9;
-  for (const mood of ['ride', 'scheme', 'pitch', 'fret', 'happy', 'sad']) for (let k = 0; k < 60; k++) {
+  for (const mood of ['wave', 'scheme', 'pitch', 'fret', 'happy', 'sad']) for (let k = 0; k < 60; k++) {
     for (let i = 0; i < 8; i++) f.pose(mood, 1 / 60, 3 + k * 0.1, {});
     f.head.rotation.set(0, 0, 0); f.root.updateMatrixWorld(true);
     const span = (re) => parts.filter((p) => re.test(p.name)).flatMap((p) => p.pts.map((v) => v.clone().applyMatrix4(p.o.matrixWorld).y));
@@ -99,24 +97,14 @@ for (const mood of ['ride', 'scheme', 'pitch', 'fret', 'happy', 'sad']) {
   }
   ok(gap > 0.05, `the eyebrows never reach the goggles or the hat (at least ${gap.toFixed(3)} m between them)`);
 }
-{ // riding in on the bar, and leaving it: clear of both helicopters, whatever the bar's length
-  const { Airlift } = await import('../src/host/delivery.js'), { Founder, BESIDE } = await import('../src/host/founder.js');
-  const r = { ramp: null, outlines: false, time: 0, toon: () => new THREE.MeshBasicMaterial(), placeSegment() {} };
-  const boxes = (g) => { const list = []; g.traverse((o) => madeOf.get(o)?.forEach((pts) => list.push(new THREE.Box3().setFromPoints((pts.slices ? pts.flat() : pts).map((v) => v.clone().applyMatrix4(o.matrixWorld)))))); return list; };
-  for (const [name, half, at, x] of [['title', 11.5, [-4.6, 6.6], 0.45], ...[11, 12, 13, 14, 15, 17, 20, 23].map((h) => [`a bar of ${h * 2} m`, h, [-0.84 * h, 0.84 * h], Math.min(6.4, 0.84 * h - BESIDE)])]) {
-    const air = new Airlift(r, { half, top: 14, at }), boss = new Founder(r); let hits = 0, near = 99;
-    air.place(1); boss.ride(x);
-    for (let i = 0; i < 260; i++) {
-      r.time += 1 / 60;
-      if (i === 140) boss.leave();
-      air.update(1 / 60, r.time); boss.update(1 / 60, air);
-      if (!boss.act) break;
-      if (i % 4) continue;
-      boss.root.updateMatrixWorld(true); air.group.updateMatrixWorld(true);
-      for (const h of air.helis) for (const a of boxes(h.group)) for (const b of boxes(boss.root)) { if (a.intersectsBox(b)) hits++; if (i < 140) near = Math.min(near, Math.max(a.min.x - b.max.x, b.min.x - a.max.x, a.min.y - b.max.y, b.min.y - a.max.y, a.min.z - b.max.z, b.min.z - a.max.z)); }
-    }
-    ok(!hits, `${name}: the helicopters and the boss keep apart (${near.toFixed(2)} m at the closest)`);
+{ // in his round window: behind the rim and in front of the back of it, however he leans, bows or waves
+  let near = -9, deep = 9;
+  for (const mood of ['wave', 'scheme', 'pitch', 'fret', 'happy', 'sad']) for (let k = 0; k < 60; k++) {
+    for (let i = 0; i < 8; i++) f.pose(mood, 1 / 60, 3 + k * 0.1, {});
+    f.root.updateMatrixWorld(true);
+    for (const p of parts) for (const v of p.pts) { const z = DEEP.at + DEEP.tall * v.clone().applyMatrix4(p.o.matrixWorld).z; near = Math.max(near, z); deep = Math.min(deep, z); }
   }
+  ok(near < -0.1 && deep > DEEP.back + 0.1, `he stays inside his window (${(-near).toFixed(2)} m behind the rim, ${(deep - DEEP.back).toFixed(2)} m in front of the back)`);
 }
 console.log(failures ? `\n${failures} check(s) failed` : '\nall boss checks passed');
 process.exit(failures ? 1 : 0);

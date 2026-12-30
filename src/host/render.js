@@ -57,12 +57,10 @@ export class Renderer {
     this.sheet = null;       // the title on an upright phone: { top, bottom }, the shares its logo and buttons take
     this.title = false;      // the title screen is up: its own scene instead of the round's
     this.showpiece = null;
-    this.shot = null;        // a cut scene's camera: { dx, dy, h, cut }, from where the founder is
     this.flight = null;      // and how long the helicopters still have to fly before the round's own arrival
     this.buildLights();
     this.backdrop = new Backdrop(this.scene, { ramp: this.ramp, lights: { hemi: this.hemi, sun: this.sunLight }, low: quality === 'low' });
     this.founder = new Founder(this);
-    this.scene.add(this.founder.root);
     this.buildRopes();
     this.buildParticles();
     this.resize();
@@ -179,8 +177,6 @@ export class Renderer {
       }
       this.towerLamp = new THREE.PointLight('#b6ff8a', 0, 9, 1.2);
       w.add(this.towerLamp);
-      this.sceneLamp = new THREE.PointLight('#ffe9b8', 0, 16, 1.1); // (for the founder's cut scenes)
-      w.add(this.sceneLamp);
     }
     this.flash = 0;
     // Meteor Shower: a target where the next one will land, and a beam above it
@@ -1054,7 +1050,7 @@ export class Renderer {
     this.backdrop.weather.feel = this.title ? CALM : feelOf(sim);
     this.backdrop.update(dt, this.time, this.camera.aspect);
     this.updateParticles(dt);
-    this.founder.update(dt, this.title ? this.showpiece.airlift : this.airlift);
+    this.founder.update(dt);
     this.updateCamera(dt, game);
   }
 
@@ -1122,9 +1118,6 @@ export class Renderer {
       for (; i < this.lamps.length; i++) this.lamps[i].intensity = 0;
       this.towerLamp.intensity = sim.tower.count ? 8 : 0;
       this.towerLamp.position.set(sim.tower.x, sim.padTop + sim.tower.height + 0.8, 1.6);
-      const f = this.founder;
-      this.sceneLamp.intensity = f.act ? 13 : 0;
-      this.sceneLamp.position.set(f.p.x - 2, f.p.y + 3.4, f.p.z + 5);
     }
     if (sim.mods.dark) {
       this.flash = Math.max(0, this.flash - dt * 2.2);
@@ -1284,14 +1277,7 @@ export class Renderer {
     return { cx, cy, dist };
   }
 
-  // for a cut scene: close to the founder, who has a side of the picture (and what they say the other)
-  shotTarget({ dx, dy, h }) {
-    const f = this.founder, p = f.act === 'visit' ? f.goal : f.p;
-    const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), H = Math.max(h, h * 1.3 / this.camera.aspect);
-    return { cx: p.x + dx, cy: Math.max(H / 2 + LAYOUT.frameBottom, p.y + dy), dist: H / 2 / tan + p.z };
-  }
-
-  // and for the title screen: the whole showpiece tower, drifting a little
+  // for the title screen: the whole showpiece tower, drifting a little
   titleTarget() {
     const tan = Math.tan((this.camera.fov * Math.PI / 180) / 2), aspect = this.camera.aspect * (1 - this.insetNow);
     const y0 = -1.6, y1 = 17.9, h = Math.max(y1 - y0, 15 / aspect);
@@ -1336,14 +1322,13 @@ export class Renderer {
   updateCamera(dt, game) {
     this.insetNow = lerp(this.insetNow, this.inset, 1 - Math.exp(-dt * 4));
     this.insetBNow = lerp(this.insetBNow, this.insetB, 1 - Math.exp(-dt * 4));
-    const shot = !this.title && this.shot;
-    const target = this.title ? this.titleTarget() : shot ? this.shotTarget(shot) : this.playTarget(game);
+    const target = this.title ? this.titleTarget() : this.playTarget(game);
     // (turned upright, or back: straight there)
     const turned = !this.sheet !== !this.hadSheet;
     this.hadSheet = this.sheet;
     if (turned) { this.insetNow = this.inset; this.insetBNow = this.insetB; }
-    if (!this.cam || shot?.cut || turned) this.cam = { ...target };
-    const k = 1 - Math.exp(-dt * (shot ? 3.4 : 2.2));
+    if (!this.cam || turned) this.cam = { ...target };
+    const k = 1 - Math.exp(-dt * 2.2);
     this.cam.cx = lerp(this.cam.cx, target.cx, k);
     this.cam.cy = lerp(this.cam.cy, target.cy, k);
     this.cam.dist = lerp(this.cam.dist, target.dist, k);
@@ -1369,14 +1354,14 @@ export class Renderer {
     this.camera.updateProjectionMatrix();
   }
 
-  // the bottom right corner of the picture (above the title's sheet of buttons, on an upright phone), a little in front
-  // of the ground: where the founder stands there, and how big they are
-  cornerSpot() {
-    const el = this.renderer.domElement, W = el.clientWidth || 1, H = el.clientHeight || 1, z = 5;
-    const tall = this.sheet ? Math.min(0.2 * H, 0.42 * W) : 0.38 * H, foot = this.sheet ? H * (1 - this.sheet.bottom) + tall * 0.03 : H * 0.985;
-    const eye = this.camera.position, to = tmpP.set(((W - tall * 0.53) / W) * 2 - 1, 1 - (foot / H) * 2, 0.5).unproject(this.camera).sub(eye);
-    const k = (z - eye.z) / to.z, x = eye.x + to.x * k, y = eye.y + to.y * k;
-    return { x, y, z, size: tall / (3.6 * Math.max(1, this.project(x, y, z).y - this.project(x, y + 1, z).y)) };
+  // the founder's window: the bottom right corner of the picture (above the title's sheet of buttons on an upright phone,
+  // the cut scene's dark bar, or the keyboard player's pieces). aside: smaller, between the level's card and the height
+  // meter, for a word during the 3-2-1
+  placeWindow(bar, aside) {
+    const el = this.renderer.domElement, W = el.clientWidth || 1, H = el.clientHeight || 1, gap = 0.035 * H;
+    const r = this.sheet ? Math.min(0.095 * H, 0.2 * W) : this.title ? 0.18 * H : aside ? Math.min(0.118 * H, 0.16 * W) : Math.min(0.205 * H, 0.25 * W);
+    const foot = this.sheet ? H * (1 - this.sheet.bottom) - 0.012 * H : H * (1 - Math.max(bar, this.title ? 0 : this.insetB)) - gap;
+    return Object.assign(this.founder.spot, { x: W - r * 1.14 - (this.sheet ? 0.03 * W : aside ? 0.105 * H : gap), y: foot - r * 1.1, r });
   }
 
   // where a point in the world is on screen, in CSS pixels
@@ -1394,5 +1379,9 @@ export class Renderer {
     this.camera.updateProjectionMatrix();
   }
 
-  render() { this.renderer.render(this.scene, this.camera); }
+  render() {
+    this.renderer.render(this.scene, this.camera);
+    const el = this.renderer.domElement;
+    if (this.founder.act) this.founder.draw(this.renderer, el.clientWidth || 1, el.clientHeight || 1);
+  }
 }

@@ -124,8 +124,6 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
 #scene .speech::after { margin: 0.55vh 0 0 -0.2vh; border-width: 0.95vh 0 0.95vh 1.9vh; border-left-color: var(--paper); }
 #scene .speech.above::before, #scene .speech.above::after { left: var(--tail); top: calc(100% + 0.45vh); border-width: 2.8vh 1.5vh 0; border-color: var(--ink) transparent transparent; transform: translateX(-50%); }
 #scene .speech.above::after { margin: 0; top: calc(100% - 0.1vh); border-width: 1.9vh 0.95vh 0; border-top-color: var(--paper); }
-#scene .speech.flip::before, #scene .speech.flip::after { left: auto; right: 100%; transform: scaleX(-1); }
-#scene .speech.flip::after { margin: 0.55vh -0.2vh 0 0; }
 
 #pops .pop { position: absolute; transform: translate(-50%, -50%); font-weight: 800; font-size: 2.6vh; -webkit-text-stroke: 0.25vh var(--ink); paint-order: stroke fill; animation: rise 1.3s ease-out forwards; white-space: nowrap; }
 @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -260%) scale(1); } }
@@ -512,6 +510,8 @@ body.tv { cursor: default; user-select: none; -webkit-user-select: none; }
   #title .joincard b { font-size: calc(4 * var(--u)); align-self: end; }
   #title .joincard .how { grid-row: 2; font-size: calc(3.5 * var(--u)); align-self: start; }
   #title .joincard .code { grid-row: 1 / 3; grid-column: 2; font-size: calc(8.6 * var(--u)); letter-spacing: calc(0.9 * var(--u)); }
+  #scene .speech { max-width: 60vw; font-size: min(3.4vh, 4.8vw); }
+  #ui.scene #scene .speech, #ui.scene #scene[data-kind=end] .speech { max-width: 86vw; font-size: min(4.8vh, 6.6vw); }
   #scene[data-kind=hello] .speech { max-width: 56vw; font-size: calc(3.8 * min(1vw, 0.52vh)); padding: 1vh 1.6vh 1.1vh; border-radius: 2.2vh; }
   #ui.titled #sound-hint { display: none; }
 
