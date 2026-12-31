@@ -1359,7 +1359,7 @@ export class Renderer {
   // meter, for a word during the 3-2-1
   placeWindow(bar, aside) {
     const el = this.renderer.domElement, W = el.clientWidth || 1, H = el.clientHeight || 1, gap = 0.035 * H;
-    const r = this.sheet ? Math.min(0.095 * H, 0.2 * W) : this.title ? 0.18 * H : aside ? Math.min(0.118 * H, 0.16 * W) : Math.min(0.205 * H, 0.25 * W);
+    const r = this.sheet ? Math.min(0.077 * H, 0.162 * W) : this.title ? 0.143 * H : aside ? Math.min(0.1 * H, 0.14 * W) : Math.min(0.163 * H, 0.2 * W);
     const foot = this.sheet ? H * (1 - this.sheet.bottom) - 0.012 * H : H * (1 - Math.max(bar, this.title ? 0 : this.insetB)) - gap;
     return Object.assign(this.founder.spot, { x: W - r * 1.14 - (this.sheet ? 0.03 * W : aside ? 0.105 * H : gap), y: foot - r * 1.1, r });
   }

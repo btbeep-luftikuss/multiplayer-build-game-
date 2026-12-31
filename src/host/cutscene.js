@@ -181,16 +181,17 @@ export class Cutscenes {
   // there's no room (or it's the title screen's)
   place() {
     const bar = this.full ? 0.09 : 0;
-    let { x: cx, y: cy, r } = this.r.placeWindow(bar, this.aside);
+    let { x: cx, y: cy, r } = this.r.placeWindow(bar, this.aside), card = null;
     if (this.aside && this.scene) { // (a squarer screen: the level's card is in the way, so he goes above it)
-      const c = document.getElementById('level-intro').getBoundingClientRect();
+      const c = card = document.getElementById('level-intro').getBoundingClientRect();
       this.above = c.width && c.right > cx - r * 1.2 && c.top < cy + r && c.bottom > cy - r * 1.3 ? c.top - r * 1.3 : 0;
     }
     if (this.aside && this.above) cy = this.r.founder.spot.y = this.above;
     if (!this.scene) return;
     const b = this.bubble, W = innerWidth, H = innerHeight, w = b.offsetWidth, h = b.offsetHeight, edge = H * 0.02, side = cx - r * 1.25 - H * 0.03 - w; // (his hair, and a hand that's waving, stand out over the rim)
     const above = this.scene.kind !== 'open' && this.scene.kind !== 'end' || side < edge, x = above ? Math.max(edge, Math.min(W - w - edge, this.aside ? cx + r * 1.1 - w : W)) : side;
-    const y = above ? cy - r * 1.31 - h - H * 0.035 : cy - r * 0.5 - h * 0.6;
+    let y = above ? cy - r * 1.31 - h - H * 0.035 : cy - r * 0.5 - h * 0.6;
+    if (card?.width && x < card.right && y < card.bottom && y + h > card.top - H * 0.012) y = card.top - h - H * 0.012; // (nor does the bubble cover the card)
     b.classList.toggle('above', above);
     b.style.setProperty('--tail', `${Math.round(Math.min(w * 0.85, cx - x))}px`);
     b.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(edge, Math.min(H - h - edge, y)))}px)`;
